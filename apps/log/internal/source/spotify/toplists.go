@@ -50,7 +50,7 @@ type records struct {
 	items       identities
 }
 
-type weighedList[E any] struct {
+type weightedList[E any] struct {
 	list        topList[E]
 	checkedDays int
 }
@@ -69,19 +69,19 @@ func distinctCheckedDays(checked []checkedDay) []string {
 	return slices.Compact(slices.Sorted(slices.Values(days)))
 }
 
-func weighedLists[E any](lists []topList[E], checked []checkedDay) []weighedList[E] {
+func weightedLists[E any](lists []topList[E], checked []checkedDay) []weightedList[E] {
 	days := distinctCheckedDays(checked)
 	ordered := inListOrder(lists)
-	weighed := make([]weighedList[E], 0, len(ordered))
+	weighted := make([]weightedList[E], 0, len(ordered))
 	for i, list := range ordered {
 		from, _ := slices.BinarySearch(days, list.day)
 		until := len(days)
 		if i+1 < len(ordered) && ordered[i+1].timeRange == list.timeRange {
 			until, _ = slices.BinarySearch(days, ordered[i+1].day)
 		}
-		weighed = append(weighed, weighedList[E]{list: list, checkedDays: max(until-from, 0)})
+		weighted = append(weighted, weightedList[E]{list: list, checkedDays: max(until-from, 0)})
 	}
-	return weighed
+	return weighted
 }
 
 func summedPlaces[E any](list topList[E], score func(entry E, points float64)) {

@@ -271,9 +271,9 @@ func inMeasureOrder(a, b rule.Measure) int {
 
 func weights(r records, mainArtists []mainArtist) (albums, artists map[int64]float64) {
 	albums = map[int64]float64{}
-	for _, weighed := range weighedLists(r.trackLists, r.checked) {
-		factor := rangeFactors[weighed.list.timeRange] * float64(weighed.checkedDays)
-		summedPlaces(weighed.list, func(entry topTrackEntry, points float64) {
+	for _, weighted := range weightedLists(r.trackLists, r.checked) {
+		factor := rangeFactors[weighted.list.timeRange] * float64(weighted.checkedDays)
+		summedPlaces(weighted.list, func(entry topTrackEntry, points float64) {
 			if itemID, known := r.items.albums[entry.Album]; known {
 				albums[itemID] += factor * points
 			}
@@ -285,9 +285,9 @@ func weights(r records, mainArtists []mainArtist) (albums, artists map[int64]flo
 		}
 	}
 	artists = map[int64]float64{}
-	for _, weighed := range weighedLists(r.artistLists, r.checked) {
-		factor := rangeFactors[weighed.list.timeRange] * float64(weighed.checkedDays)
-		summedPlaces(weighed.list, func(entry string, points float64) {
+	for _, weighted := range weightedLists(r.artistLists, r.checked) {
+		factor := rangeFactors[weighted.list.timeRange] * float64(weighted.checkedDays)
+		summedPlaces(weighted.list, func(entry string, points float64) {
 			if itemID, known := r.items.artists[entry]; known {
 				artists[itemID] += factor * points
 			}

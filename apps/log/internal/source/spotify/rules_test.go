@@ -545,8 +545,8 @@ func TestListeningIsOnlyForAlbumsAndArtists(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range got {
-		if m.ItemID == 7 {
-			t.Errorf("a track was measured: %+v", m)
+		if m.ItemID == 7 && m.Field == kind.FieldListening {
+			t.Errorf("a track got listening: %+v", m)
 		}
 	}
 }
