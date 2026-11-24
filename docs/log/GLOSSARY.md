@@ -61,6 +61,18 @@ when.
 and tagged with the readers version. Everything above records reads
 readings, not claims.
 
+**Top list** — one observation of a Spotify top list: a range, a day, its
+entries in place order and its depth ([ADR 11](./adr/0011-top-lists-are-stored-once-per-change.md)).
+Written only when the entries differ from the newest stored list of that
+range. A list is current from its day until the next one.
+
+**Top lists checked** — one observation per day the sync looked at the top
+lists. It says which days a list was still current: a list's weight is the
+number of checked days it was current.
+
+**Depth** — how far down a top list was fetched: `top-100`, or `all` for
+lists recorded before 2026-11-25.
+
 **`spotify-track-id`** — an identity with no claim of its own: a Spotify
 track id, named by an album's tracklist so its tracks link to it.
 
@@ -232,7 +244,8 @@ never ranked. One read from an outside take suggests a division while ap
 rates. _Replaces outside, crowd and activity axes._
 
 **Listening** — how much ap listens to an artist or album, from 0 to 100,
-a measure Spotify's rules work out from observations. Public. _Replaces the
+a measure Spotify's rules work out from observations; sums read places 1
+to 100 of every top list. Public. _Replaces the
 `spotify-listening` claim._
 
 ## Presentation
@@ -281,7 +294,8 @@ listening.
 **track** — a recording, the same item on every release it appears on,
 identity its ISRC, or its Spotify id when it has none. Remasters and live
 versions have their own ISRCs and stay apart. Statuses `untriaged`,
-`listened`.
+`listened`. Measures: `plays` and `all_time_rank`, shown per track on the
+album's page.
 
 ## Sources
 
@@ -317,9 +331,10 @@ plays, saves and unsaves are observations.
   of the newest day any top-artist list was recorded, `listened` otherwise.
 - Every saved album is logged, `want` until any of its tracks has been in a
   top-track list or played, then `listened`. Unsaving withdraws nothing.
-- Listening scores each top-list appearance at rank r of N as
-  (N − r + 1) / N, times 3 for all-time, 2 for six months, 1 for four
-  weeks. An album sums its tracks' appearances plus 0.1 per play; an artist
+- Top lists are fetched 100 deep and stored when they change. Listening
+  scores a place r from 1 to 100 as (101 − r) / 100, times 3 for all-time,
+  2 for six months, 1 for four weeks, for each checked day the list was
+  current. An album sums its tracks' places plus 0.1 per play; an artist
   sums its own plus every album it is `by`. The stored value is the
   percentile among the kind's logged entries.
 - Tracklists are fetched for logged albums only, in batches of 50 when out
