@@ -17,7 +17,8 @@ import {
   bannerOf,
   TIME_SPENT_LABELS,
   titleOf,
-  toListed
+  toListed,
+  trackListeningOf
 } from '../../../../../lib/log/present'
 import { logPublic, type PublicItem, type PublicParts } from '../../../../../lib/log/public-api'
 import { baseUrl } from '../../../../sitemap'
@@ -127,6 +128,7 @@ const Parts = ({ parts }: { parts: PublicParts }) => (
             <MetaLine>
               <ScoreParts kind={part.kind} scores={part.scores} />
               {lengthOf(part.fields) && <span>{lengthOf(part.fields)}</span>}
+              {trackListeningOf(part.fields) && <span>{trackListeningOf(part.fields)}</span>}
             </MetaLine>
           </li>
         ))}

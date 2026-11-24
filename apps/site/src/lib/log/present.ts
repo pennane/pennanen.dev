@@ -334,3 +334,18 @@ export const pageFieldsOf = (item: PublicItem, presentation: Presentation): Page
     ]
   })
 }
+
+const positiveField = (fields: Fields, name: string) => {
+  const value = numberField(fields, name)
+  return value !== undefined && value > 0 ? value : undefined
+}
+
+export const trackListeningOf = (fields: Fields) => {
+  const plays = positiveField(fields, 'plays')
+  const rank = positiveField(fields, 'all_time_rank')
+  const shown = [
+    plays === undefined ? [] : [`${plays} ${plays === 1 ? 'play' : 'plays'}`],
+    rank === undefined ? [] : [`#${rank} all time`]
+  ].flat()
+  return shown.length > 0 ? shown.join(' · ') : undefined
+}
