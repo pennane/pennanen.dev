@@ -264,22 +264,18 @@ func TestASyncRecordsTodaysSnapshot(t *testing.T) {
 	if status, _ := h.status(t, b); status != kind.Want {
 		t.Fatalf("saved album = %q, want want", status)
 	}
-	if got := len(h.observations(t, x, "top-artist")) + len(h.observations(t, y, "top-artist")); got != 3 {
-		t.Fatalf("top-artist observations = %d", got)
+	for timeRange, want := range map[spotify.TimeRange]string{spotify.ShortTerm: `["X"]`, spotify.MediumTerm: `[]`, spotify.LongTerm: `["X","Y"]`} {
+		artistLists := h.lists(t, record.SignalTopArtistList, timeRange)
+		if len(artistLists) != 1 || !sameJSON(t, decodeTopList(t, artistLists[0]).Entries, want) {
+			t.Fatalf("top artists %s = %+v, want %s", timeRange, artistLists, want)
+		}
 	}
-	topTracks := h.observations(t, a, "top-track")
-	if len(topTracks) != 1 || topTracks[0].Key != "top-track:short_term:2026-11-15:T" {
-		t.Fatalf("top-track = %+v", topTracks)
+	trackLists := h.lists(t, record.SignalTopTrackList, spotify.ShortTerm)
+	if len(trackLists) != 1 || trackLists[0].Key != "top-track-list:short_term:2026-11-15" || trackLists[0].ObservedAt != "2026-11-15T03:00:00Z" {
+		t.Fatalf("top tracks = %+v", trackLists)
 	}
-	var topTrack struct {
-		Range     string `json:"range"`
-		Rank      int    `json:"rank"`
-		Day       string `json:"day"`
-		TrackID   string `json:"trackId"`
-		TrackName string `json:"trackName"`
-	}
-	if err := json.Unmarshal(topTracks[0].Data, &topTrack); err != nil || topTrack.Rank != 1 || topTrack.Range != "short_term" || topTrack.TrackName != "Track" {
-		t.Fatalf("top-track data = %s, %v", topTracks[0].Data, err)
+	if list := decodeTopList(t, trackLists[0]); list.Range != "short_term" || list.Day != "2026-11-15" || list.Depth != "top-100" || !sameJSON(t, list.Entries, `[{"track":"T","album":"A"}]`) {
+		t.Fatalf("top tracks data = %s", trackLists[0].Data)
 	}
 	saved := h.observations(t, b, "saved")
 	if len(saved) != 1 || saved[0].ObservedAt != "2026-11-10T09:00:00Z" {
@@ -292,7 +288,7 @@ func TestASyncRecordsTodaysSnapshot(t *testing.T) {
 	if err != nil || !strings.Contains(string(claim.Data), `"label":"Label A"`) {
 		t.Fatalf("album claim = %s, %v", claim.Data, err)
 	}
-	if report.Counts[spotify.CountSaves] != 1 || report.Counts[spotify.CountSnapshots] != 4 {
+	if report.Counts[spotify.CountSaves] != 1 || report.Counts[spotify.CountSnapshots] != 6 {
 		t.Fatalf("counts = %v", report.Counts)
 	}
 }
@@ -315,15 +311,24 @@ func assertRelation(t *testing.T, h *harness, albumID, artistID int64) {
 func TestRunningTwiceADayAddsNothing(t *testing.T) {
 	h := newHarness(t, newFake(), spotify.Connected)
 	h.run(t)
-	a := h.item(t, record.SourceSpotifyAlbum, "A")
-	x := h.item(t, record.SourceSpotifyArtist, "X")
-	before := len(h.observations(t, a, "top-track")) + len(h.observations(t, x, "top-artist")) + len(h.observations(t, a, "play"))
+	before := h.spotifyRows(t)
 	report := h.run(t)
-	after := len(h.observations(t, a, "top-track")) + len(h.observations(t, x, "top-artist")) + len(h.observations(t, a, "play"))
+	after := h.spotifyRows(t)
 	if before != after || report.Counts[spotify.CountSnapshots] != 0 || report.Counts[spotify.CountPlays] != 0 || report.Counts[spotify.CountSaves] != 0 {
 		t.Fatalf("before = %d, after = %d, counts = %v", before, after, report.Counts)
 	}
 }
+
+func (h *harness) spotifyRows(t *testing.T) int {
+	t.Helper()
+	var rows int
+	if err := h.db.QueryRow(`SELECT count(*) FROM record_observation WHERE source = ?`, spotify.ObservationSource).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+var trackT = record.Identity{Source: record.SourceSpotifyTrackID, ExternalID: "T"}
 
 func TestUnsavedOnceAfterPort(t *testing.T) {
 	fake := newFake()
@@ -448,15 +453,12 @@ func TestRunningAgainTheSameDayWithAnotherOrderRecordsNoSecondSnapshot(t *testin
 	fake := newFake()
 	h := newHarness(t, fake, spotify.Connected)
 	h.run(t)
-	x := h.item(t, record.SourceSpotifyArtist, "X")
-	y := h.item(t, record.SourceSpotifyArtist, "Y")
-	before := len(h.observations(t, x, "top-artist")) + len(h.observations(t, y, "top-artist"))
 
 	fake.topArtists["long_term"] = "[" + fullY + "," + fullX + "]"
 	report := h.run(t)
-	after := len(h.observations(t, x, "top-artist")) + len(h.observations(t, y, "top-artist"))
-	if before != after || report.Counts[spotify.CountSnapshots] != 0 {
-		t.Fatalf("before = %d, after = %d, counts = %v", before, after, report.Counts)
+	lists := h.lists(t, record.SignalTopArtistList, spotify.LongTerm)
+	if len(lists) != 1 || !sameJSON(t, decodeTopList(t, lists[0]).Entries, `["X","Y"]`) || report.Counts[spotify.CountSnapshots] != 0 {
+		t.Fatalf("lists = %+v, counts = %v", lists, report.Counts)
 	}
 }
 
@@ -701,14 +703,13 @@ func TestPlaysAreRecordedByTheirOwnSync(t *testing.T) {
 	if report := h.runPlays(t); report.State != syncs.Succeeded || report.Counts[spotify.CountPlays] != 2 {
 		t.Fatalf("report = %+v", report)
 	}
-	a := h.item(t, record.SourceSpotifyAlbum, "A")
 
 	fake.plays = playedAt("2026-11-14T20:05:00.000Z", "2026-11-14T21:00:00.000Z")
 	report := h.runPlays(t)
 	if report.State != syncs.Succeeded || report.Counts[spotify.CountPlays] != 1 {
 		t.Fatalf("second report = %+v", report)
 	}
-	if got := h.observations(t, a, "play"); len(got) != 3 {
+	if got := h.recorded(t, trackT, record.SignalPlay); len(got) != 3 {
 		t.Fatalf("plays = %+v, want one observation per play", got)
 	}
 }
@@ -719,8 +720,7 @@ func TestTheNightlySyncLeavesPlaysAlone(t *testing.T) {
 	if report.Counts[spotify.CountPlays] != 0 {
 		t.Fatalf("counts = %v", report.Counts)
 	}
-	a := h.item(t, record.SourceSpotifyAlbum, "A")
-	if got := h.observations(t, a, "play"); len(got) != 0 {
+	if got := h.recorded(t, trackT, record.SignalPlay); len(got) != 0 {
 		t.Fatalf("plays = %+v", got)
 	}
 }
@@ -754,8 +754,7 @@ func TestThePlaysSyncAndTheNightlySyncCanOverlap(t *testing.T) {
 			t.Fatalf("report = %+v", report)
 		}
 	}
-	a := h.item(t, record.SourceSpotifyAlbum, "A")
-	if got := h.observations(t, a, "play"); len(got) != 1 {
+	if got := h.recorded(t, trackT, record.SignalPlay); len(got) != 1 {
 		t.Fatalf("plays = %+v, want the one play once", got)
 	}
 }
@@ -803,7 +802,7 @@ func TestAnArtistApTaggedBeforeAnySyncStillGetsItsComputedStatus(t *testing.T) {
 	if err := h.store.ChangeEntry(context.Background(), z, store.EntryChange{AddTags: []string{"favorite"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.store.Observe(context.Background(), record.Observation{About: record.Identity{Source: record.SourceSpotifyArtist, ExternalID: "Z"}, Source: spotify.ObservationSource, Signal: record.SignalTopArtist, Key: "top-artist:long_term:2026-11-15:Z", ObservedAt: "2026-11-15T03:00:00Z", Data: json.RawMessage(`{}`)}); err != nil {
+	if _, err := h.store.Observe(context.Background(), record.Observation{About: topList(record.SignalTopArtistList, spotify.LongTerm), Source: spotify.ObservationSource, Signal: record.SignalTopArtistList, Key: "top-artist-list:long_term:2026-11-14", ObservedAt: "2026-11-14T03:00:00Z", Data: json.RawMessage(`{"range":"long_term","day":"2026-11-14","depth":"top-100","entries":["Z"]}`)}); err != nil {
 		t.Fatal(err)
 	}
 	h.run(t)
@@ -1151,7 +1150,7 @@ func TestARerunTheSameDayAfterACrashKeepsTheStreak(t *testing.T) {
 	x := h.item(t, record.SourceSpotifyArtist, "X")
 	h.day = "2026-11-16"
 	h.run(t)
-	if _, err := h.db.Exec(`DELETE FROM record_observation WHERE signal = ? AND key LIKE '%:2026-11-16'`, record.SignalTopArtistsListed); err != nil {
+	if _, err := h.db.Exec(`DELETE FROM record_observation WHERE signal = ? AND key = 'top-lists-checked:2026-11-16'`, record.SignalTopListsChecked); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1163,13 +1162,12 @@ func TestARerunTheSameDayAfterACrashKeepsTheStreak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []store.StatusProposal{{Rule: spotify.RuleArtist, Value: kind.Listening, ChangedAt: "2026-11-15T03:00:00Z"}}
-	if v.Entry.Status != kind.Listening || !reflect.DeepEqual(v.Entry.StatusProposals, want) {
-		t.Fatalf("X after a rerun the same day = %+v", v.Entry)
+	if checked := h.checkedDays(t); len(checked) != 2 || checked[1].Key != "top-lists-checked:2026-11-16" {
+		t.Fatalf("checked = %+v", checked)
 	}
-	var listingsAfterTheDaysArtists int
-	if err := h.db.QueryRow(`SELECT count(*) FROM record_observation WHERE signal = ? AND key LIKE ? AND observed_at > '2026-11-16T03:00:00Z'`, record.SignalTopArtistsListed, record.SignalTopArtistsListed+":short_term:%").Scan(&listingsAfterTheDaysArtists); err != nil || listingsAfterTheDaysArtists != 0 {
-		t.Fatalf("listings without that day's artists = %d, %v", listingsAfterTheDaysArtists, err)
+	want := []store.StatusProposal{{Rule: spotify.RuleArtist, Value: kind.Listening, ChangedAt: "2026-11-15T03:00:00Z"}}
+	if v.Entry == nil || v.Entry.Status != kind.Listening || !reflect.DeepEqual(v.Entry.StatusProposals, want) {
+		t.Fatalf("X after a rerun the same day = %+v", v.Entry)
 	}
 }
 
@@ -1181,5 +1179,138 @@ func TestAFailedProposalMidSyncIsAProblemAndTheSyncGoesOn(t *testing.T) {
 	report := h.run(t)
 	if report.State != syncs.Succeeded || !slices.ContainsFunc(report.Problems, func(p string) bool { return strings.Contains(p, "a rule broke") }) {
 		t.Fatalf("report = %+v", report)
+	}
+}
+
+func (h *harness) recorded(t *testing.T, about record.Identity, signal string) []record.Observation {
+	t.Helper()
+	rows, err := h.db.Query(`
+		SELECT key, observed_at, data FROM record_observation
+		WHERE about_source = ? AND about_external_id = ? AND source = ? AND signal = ?
+		ORDER BY observed_at, id`, about.Source, about.ExternalID, spotify.ObservationSource, signal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	found := []record.Observation{}
+	for rows.Next() {
+		o := record.Observation{About: about, Source: spotify.ObservationSource, Signal: signal}
+		var data string
+		if err := rows.Scan(&o.Key, &o.ObservedAt, &data); err != nil {
+			t.Fatal(err)
+		}
+		o.Data = json.RawMessage(data)
+		found = append(found, o)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+func topList(signal string, timeRange spotify.TimeRange) record.Identity {
+	return record.Identity{Source: record.SourceSpotify, ExternalID: signal + ":" + string(timeRange)}
+}
+
+var topListsChecked = record.Identity{Source: record.SourceSpotify, ExternalID: record.SignalTopListsChecked}
+
+func (h *harness) lists(t *testing.T, signal string, timeRange spotify.TimeRange) []record.Observation {
+	t.Helper()
+	return h.recorded(t, topList(signal, timeRange), signal)
+}
+
+func (h *harness) checkedDays(t *testing.T) []record.Observation {
+	t.Helper()
+	return h.recorded(t, topListsChecked, record.SignalTopListsChecked)
+}
+
+type storedTopList struct {
+	Range   string          `json:"range"`
+	Day     string          `json:"day"`
+	Depth   string          `json:"depth"`
+	Entries json.RawMessage `json:"entries"`
+}
+
+func decodeTopList(t *testing.T, o record.Observation) storedTopList {
+	t.Helper()
+	var list storedTopList
+	if err := json.Unmarshal(o.Data, &list); err != nil {
+		t.Fatalf("%s: %v", o.Data, err)
+	}
+	return list
+}
+
+func sameJSON(t *testing.T, got json.RawMessage, want string) bool {
+	t.Helper()
+	var a, b any
+	if err := json.Unmarshal(got, &a); err != nil {
+		t.Fatalf("%s: %v", got, err)
+	}
+	if err := json.Unmarshal([]byte(want), &b); err != nil {
+		t.Fatalf("%s: %v", want, err)
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+func topTracks(tracks ...[2]string) string {
+	items := []string{}
+	for _, track := range tracks {
+		items = append(items, fmt.Sprintf(`{"id":%q,"name":"Track %s","album":{"id":%q,"name":"Album %s","artists":[{"id":"X","name":"Xena"}]},"artists":[{"id":"X","name":"Xena"}]}`, track[0], track[0], track[1], track[1]))
+	}
+	return "[" + strings.Join(items, ",") + "]"
+}
+
+func TestAnUnchangedTopListWritesNothing(t *testing.T) {
+	h := newHarness(t, newFake(), spotify.Connected)
+	h.run(t)
+	h.day = "2026-11-16"
+	h.run(t)
+	for _, timeRange := range spotify.TimeRanges {
+		for _, signal := range []string{record.SignalTopTrackList, record.SignalTopArtistList} {
+			if got := h.lists(t, signal, timeRange); len(got) != 1 || got[0].Key != signal+":"+string(timeRange)+":2026-11-15" {
+				t.Fatalf("%s %s = %+v, want the first day's list only", signal, timeRange, got)
+			}
+		}
+	}
+	if got := h.checkedDays(t); len(got) != 2 {
+		t.Fatalf("checked = %+v, want two days", got)
+	}
+	h.hourUTC = 9
+	h.run(t)
+	checked := h.checkedDays(t)
+	if len(checked) != 2 || checked[1].Key != "top-lists-checked:2026-11-16" || !sameJSON(t, checked[1].Data, `{"day":"2026-11-16"}`) {
+		t.Fatalf("checked after a rerun = %+v", checked)
+	}
+}
+
+func TestAChangedTopListIsWrittenWhole(t *testing.T) {
+	fake := newFake()
+	fake.shortTermTracks = topTracks([2]string{"T1", "A"}, [2]string{"T2", "B"})
+	h := newHarness(t, fake, spotify.Connected)
+	h.run(t)
+	fake.shortTermTracks = topTracks([2]string{"T2", "B"}, [2]string{"T1", "A"})
+	h.day = "2026-11-16"
+	h.run(t)
+	got := h.lists(t, record.SignalTopTrackList, spotify.ShortTerm)
+	if len(got) != 2 || got[1].Key != "top-track-list:short_term:2026-11-16" || got[1].ObservedAt != "2026-11-16T03:00:00Z" {
+		t.Fatalf("lists = %+v", got)
+	}
+	list := decodeTopList(t, got[1])
+	if list.Range != "short_term" || list.Day != "2026-11-16" || list.Depth != "top-100" || !sameJSON(t, list.Entries, `[{"track":"T2","album":"B"},{"track":"T1","album":"A"}]`) {
+		t.Fatalf("list = %+v, entries %s", list, list.Entries)
+	}
+}
+
+func TestPlaysAreAboutTheTrack(t *testing.T) {
+	h := newHarness(t, newFake(), spotify.Connected)
+	if report := h.runPlays(t); report.State != syncs.Succeeded || len(report.Problems) != 0 {
+		t.Fatalf("report = %+v", report)
+	}
+	plays := h.recorded(t, record.Identity{Source: record.SourceSpotifyTrackID, ExternalID: "T"}, record.SignalPlay)
+	if len(plays) != 1 || plays[0].Key != "play:2026-11-14T20:00:00.000Z:T" || !sameJSON(t, plays[0].Data, `{"trackId":"T","trackName":"Track","playedAt":"2026-11-14T20:00:00.000Z","albumId":"A"}`) {
+		t.Fatalf("plays = %+v", plays)
+	}
+	if _, err := h.store.ClaimOf(context.Background(), record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: "A"}, record.SourceSpotifyAlbum); err != nil {
+		t.Fatalf("album claim: %v", err)
 	}
 }

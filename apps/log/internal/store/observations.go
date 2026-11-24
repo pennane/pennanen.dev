@@ -112,14 +112,6 @@ func (s *Store) NewestObservation(ctx context.Context, about record.Identity) (r
 	return o, nil
 }
 
-func (s *Store) HasObservationKeyWithPrefix(ctx context.Context, source, prefix string) (bool, error) {
-	var found bool
-	err := s.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM record_observation WHERE source = ? AND substr(key, 1, length(?)) = ?)`,
-		source, prefix, prefix).Scan(&found)
-	return found, err
-}
-
 func (s *Store) itemIDs(ctx context.Context, query string, args ...any) ([]int64, error) {
 	return s.itemIDsWith(ctx, s.db, query, args...)
 }

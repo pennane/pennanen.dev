@@ -21,11 +21,11 @@ const (
 )
 
 const (
-	SignalTopArtist        = "top-artist"
-	SignalTopArtistsListed = "top-artists-listed"
-	SignalTopTrack         = "top-track"
-	SignalPlay             = "play"
-	SignalSaved            = "saved"
-	SignalUnsaved          = "unsaved"
-	SignalWatched          = "watched"
+	SignalTopArtistList   = "top-artist-list"
+	SignalTopListsChecked = "top-lists-checked"
+	SignalTopTrackList    = "top-track-list"
+	SignalPlay            = "play"
+	SignalSaved           = "saved"
+	SignalUnsaved         = "unsaved"
+	SignalWatched         = "watched"
 )

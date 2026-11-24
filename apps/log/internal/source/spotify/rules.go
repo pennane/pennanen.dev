@@ -20,6 +20,12 @@ const (
 	RuleAlbum  = "spotify-album"
 )
 
+const (
+	retiredTopArtist        = "top-artist"
+	retiredTopArtistsListed = "top-artists-listed"
+	retiredTopTrack         = "top-track"
+)
+
 const secondLayout = "2006-01-02T15:04:05Z"
 
 var Proposer = rule.Proposer{Source: record.SourceSpotify, Propose: loadAndPropose, Measure: measureListening}
@@ -50,12 +56,12 @@ func propose(observations []observation, mainArtists []mainArtist) []rule.Propos
 	albums := map[int64]heardTimes{}
 	artists := map[int64]listedTimes{}
 	var snapshots []string
-	shortTermPrefix := fmt.Sprintf("%s:%s:", record.SignalTopArtist, ShortTerm)
-	shortTermListingPrefix := fmt.Sprintf("%s:%s:", record.SignalTopArtistsListed, ShortTerm)
+	shortTermPrefix := fmt.Sprintf("%s:%s:", retiredTopArtist, ShortTerm)
+	shortTermListingPrefix := fmt.Sprintf("%s:%s:", retiredTopArtistsListed, ShortTerm)
 	for _, o := range observations {
 		at := atSecond(o.observedAt)
 		switch o.signal {
-		case record.SignalTopArtistsListed:
+		case retiredTopArtistsListed:
 			if strings.HasPrefix(o.key, shortTermListingPrefix) {
 				snapshots = append(snapshots, at)
 			}
@@ -63,11 +69,11 @@ func propose(observations []observation, mainArtists []mainArtist) []rule.Propos
 			album := albums[o.itemID]
 			album.firstSaved = earlier(album.firstSaved, at)
 			albums[o.itemID] = album
-		case record.SignalTopTrack, record.SignalPlay:
+		case retiredTopTrack, record.SignalPlay:
 			album := albums[o.itemID]
 			album.firstHeard = earlier(album.firstHeard, at)
 			albums[o.itemID] = album
-		case record.SignalTopArtist:
+		case retiredTopArtist:
 			artist := artists[o.itemID]
 			artist.firstListed = earlier(artist.firstListed, at)
 			if strings.HasPrefix(o.key, shortTermPrefix) {
@@ -190,7 +196,7 @@ func spotifyObservations(ctx context.Context, q record.Queryer) ([]observation, 
 		SELECT item_id, signal, key, observed_at FROM observation
 		WHERE source = ? AND signal IN (?, ?, ?, ?)
 		ORDER BY item_id, observed_at, id`,
-		ObservationSource, record.SignalTopArtist, record.SignalTopTrack, record.SignalPlay, record.SignalSaved)
+		ObservationSource, retiredTopArtist, retiredTopTrack, record.SignalPlay, record.SignalSaved)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +217,7 @@ func topArtistListings(ctx context.Context, q record.Queryer) ([]observation, er
 		SELECT signal, key, observed_at FROM record_observation
 		WHERE source = ? AND signal = ?
 		ORDER BY observed_at, id`,
-		ObservationSource, record.SignalTopArtistsListed)
+		ObservationSource, retiredTopArtistsListed)
 	if err != nil {
 		return nil, err
 	}
@@ -288,11 +294,11 @@ func measureListening(ctx context.Context, q record.Queryer) ([]rule.Measure, er
 }
 
 func listeningWeights(ctx context.Context, q record.Queryer) (albums, artists map[int64]float64, err error) {
-	trackPoints, err := topListPoints(ctx, q, record.SignalTopTrack)
+	trackPoints, err := topListPoints(ctx, q, retiredTopTrack)
 	if err != nil {
 		return nil, nil, err
 	}
-	artistPoints, err := topListPoints(ctx, q, record.SignalTopArtist)
+	artistPoints, err := topListPoints(ctx, q, retiredTopArtist)
 	if err != nil {
 		return nil, nil, err
 	}

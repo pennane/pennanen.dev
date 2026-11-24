@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
@@ -82,6 +83,7 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 		p.ChangedData()
 		snap.topTracks(ctx, timeRange, tracks)
 	}
+	snap.topListsChecked(ctx)
 	saved, err := s.Client.SavedAlbums(ctx)
 	if err != nil {
 		return err
@@ -106,83 +108,115 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 	return ctx.Err()
 }
 
-func (n snapshot) listAlreadyRecorded(ctx context.Context, signal string, timeRange TimeRange) bool {
-	prefix := fmt.Sprintf("%s:%s:%s", signal, timeRange, n.day)
-	recorded, err := n.recorder.Store.HasObservationKeyWithPrefix(ctx, ObservationSource, prefix)
-	if err != nil {
-		n.p.Problem("%s %s: %v", signal, timeRange, err)
-		return true
-	}
-	return recorded
+const topHundred = "top-100"
+
+type topTrackEntry struct {
+	Track string `json:"track"`
+	Album string `json:"album"`
+}
+
+type topListData struct {
+	Range   TimeRange `json:"range"`
+	Day     string    `json:"day"`
+	Depth   string    `json:"depth"`
+	Entries any       `json:"entries"`
 }
 
 func (n snapshot) topArtists(ctx context.Context, timeRange TimeRange, artists []json.RawMessage) {
-	skip := n.listAlreadyRecorded(ctx, record.SignalTopArtist, timeRange) || n.listAlreadyRecorded(ctx, record.SignalTopArtistsListed, timeRange)
-	for i, raw := range artists {
+	entries := []string{}
+	for _, raw := range artists {
 		about, err := n.recorder.KnowArtist(ctx, n.p, raw, Full)
 		if err != nil {
 			n.p.Problem("top artist: %v", err)
 			continue
 		}
-		if skip {
-			continue
-		}
-		var ref reference
-		if err := json.Unmarshal(raw, &ref); err != nil {
-			n.p.Problem("top artist: %v", err)
-			continue
-		}
-		key := fmt.Sprintf("%s:%s:%s:%s", record.SignalTopArtist, timeRange, n.day, ref.ID)
-		data := map[string]any{"range": timeRange, "rank": i + 1, "day": n.day}
-		if _, err := n.recorder.Observe(ctx, n.p, about, record.SignalTopArtist, key, n.start, CountSnapshots, data); err != nil {
-			n.p.Problem("%s: %v", ref.Name, err)
-		}
+		entries = append(entries, about.ExternalID)
 	}
-	if !skip {
-		n.topArtistsListed(ctx, timeRange, len(artists))
-	}
-}
-
-func (n snapshot) topArtistsListed(ctx context.Context, timeRange TimeRange, count int) {
-	data, err := json.Marshal(map[string]any{"range": timeRange, "day": n.day, "count": count})
-	if err != nil {
-		n.p.Problem("top artists listed %s: %v", timeRange, err)
-		return
-	}
-	_, err = n.recorder.Store.Observe(ctx, record.Observation{
-		About:      record.Identity{Source: ObservationSource, ExternalID: fmt.Sprintf("%s:%s", record.SignalTopArtistsListed, timeRange)},
-		Source:     ObservationSource,
-		Signal:     record.SignalTopArtistsListed,
-		Key:        fmt.Sprintf("%s:%s:%s", record.SignalTopArtistsListed, timeRange, n.day),
-		ObservedAt: n.start,
-		Data:       data,
-	})
-	if err != nil {
-		n.p.Problem("top artists listed %s: %v", timeRange, err)
-	}
+	n.topList(ctx, record.SignalTopArtistList, timeRange, entries)
 }
 
 func (n snapshot) topTracks(ctx context.Context, timeRange TimeRange, tracks []json.RawMessage) {
-	skip := n.listAlreadyRecorded(ctx, record.SignalTopTrack, timeRange)
-	for i, raw := range tracks {
+	entries := []topTrackEntry{}
+	for _, raw := range tracks {
 		var t track
 		if err := json.Unmarshal(raw, &t); err != nil {
 			n.p.Problem("top track: %v", err)
 			continue
 		}
-		about, err := n.recorder.KnowAlbum(ctx, n.p, t.Album, Simplified)
+		album, err := n.recorder.KnowAlbum(ctx, n.p, t.Album, Simplified)
 		if err != nil {
 			n.p.Problem("top track %s: %v", t.Name, err)
 			continue
 		}
-		if skip {
-			continue
-		}
-		key := fmt.Sprintf("%s:%s:%s:%s", record.SignalTopTrack, timeRange, n.day, t.ID)
-		data := map[string]any{"range": timeRange, "rank": i + 1, "day": n.day, "trackId": t.ID, "trackName": t.Name}
-		if _, err := n.recorder.Observe(ctx, n.p, about, record.SignalTopTrack, key, n.start, CountSnapshots, data); err != nil {
-			n.p.Problem("top track %s: %v", t.Name, err)
-		}
+		entries = append(entries, topTrackEntry{Track: t.ID, Album: album.ExternalID})
+	}
+	n.topList(ctx, record.SignalTopTrackList, timeRange, entries)
+}
+
+func (n snapshot) topList(ctx context.Context, signal string, timeRange TimeRange, entries any) {
+	about := record.Identity{Source: ObservationSource, ExternalID: fmt.Sprintf("%s:%s", signal, timeRange)}
+	unchanged, err := n.sameAsNewestList(ctx, about, entries)
+	if err != nil {
+		n.p.Problem("%s %s: %v", signal, timeRange, err)
+		return
+	}
+	if unchanged {
+		return
+	}
+	key := fmt.Sprintf("%s:%s:%s", signal, timeRange, n.day)
+	data := topListData{Range: timeRange, Day: n.day, Depth: topHundred, Entries: entries}
+	if _, err := n.recorder.Observe(ctx, n.p, about, signal, key, n.start, CountSnapshots, data); err != nil {
+		n.p.Problem("%s %s: %v", signal, timeRange, err)
+	}
+}
+
+func (n snapshot) sameAsNewestList(ctx context.Context, about record.Identity, entries any) (bool, error) {
+	newest, err := n.recorder.Store.NewestObservation(ctx, about)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var stored struct {
+		Entries []any `json:"entries"`
+	}
+	if err := json.Unmarshal(newest.Data, &stored); err != nil {
+		return false, err
+	}
+	fresh, err := asPlainJSON(entries)
+	if err != nil {
+		return false, err
+	}
+	return reflect.DeepEqual(stored.Entries, fresh), nil
+}
+
+func asPlainJSON(entries any) ([]any, error) {
+	encoded, err := json.Marshal(entries)
+	if err != nil {
+		return nil, err
+	}
+	var plain []any
+	err = json.Unmarshal(encoded, &plain)
+	return plain, err
+}
+
+func (n snapshot) topListsChecked(ctx context.Context) {
+	data, err := json.Marshal(map[string]string{"day": n.day})
+	if err != nil {
+		n.p.Problem("top lists checked: %v", err)
+		return
+	}
+	_, err = n.recorder.Store.Observe(ctx, record.Observation{
+		About:      record.Identity{Source: ObservationSource, ExternalID: record.SignalTopListsChecked},
+		Source:     ObservationSource,
+		Signal:     record.SignalTopListsChecked,
+		Key:        fmt.Sprintf("%s:%s", record.SignalTopListsChecked, n.day),
+		ObservedAt: n.start,
+		Data:       data,
+	})
+	if err != nil {
+		n.p.Problem("top lists checked: %v", err)
 	}
 }
 
@@ -193,13 +227,14 @@ func (n snapshot) plays(ctx context.Context, plays []Play) {
 			n.p.Problem("play: %v", err)
 			continue
 		}
-		about, err := n.recorder.KnowAlbum(ctx, n.p, t.Album, Simplified)
+		album, err := n.recorder.KnowAlbum(ctx, n.p, t.Album, Simplified)
 		if err != nil {
 			n.p.Problem("play %s: %v", t.Name, err)
 			continue
 		}
+		about := record.Identity{Source: record.SourceSpotifyTrackID, ExternalID: t.ID}
 		key := fmt.Sprintf("%s:%s:%s", record.SignalPlay, play.PlayedAt, t.ID)
-		data := map[string]any{"trackId": t.ID, "trackName": t.Name, "playedAt": play.PlayedAt}
+		data := map[string]any{"trackId": t.ID, "trackName": t.Name, "playedAt": play.PlayedAt, "albumId": album.ExternalID}
 		outcome, err := n.recorder.Observe(ctx, n.p, about, record.SignalPlay, key, play.PlayedAt, CountPlays, data)
 		if err != nil {
 			n.p.Problem("play %s: %v", t.Name, err)

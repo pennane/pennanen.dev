@@ -43,7 +43,7 @@ func snapshotAt(n int) string {
 
 func inTopArtists(itemID int64, timeRange TimeRange, n int) observation {
 	at := snapshotAt(n)
-	return observation{itemID: itemID, signal: record.SignalTopArtist, key: fmt.Sprintf("%s:%s:%s:%d", record.SignalTopArtist, timeRange, at[:10], itemID), observedAt: at}
+	return observation{itemID: itemID, signal: retiredTopArtist, key: fmt.Sprintf("%s:%s:%s:%d", retiredTopArtist, timeRange, at[:10], itemID), observedAt: at}
 }
 
 func snapshots(itemID int64, from, through int) []observation {
@@ -67,7 +67,7 @@ func TestHeardAlbumIsListenedFromFirstHearing(t *testing.T) {
 	got := propose([]observation{
 		albumObserved(discovery, record.SignalSaved, "2025-05-01T10:00:00Z"),
 		albumObserved(discovery, record.SignalPlay, "2025-07-01T10:00:00.589Z"),
-		albumObserved(discovery, record.SignalTopTrack, "2025-06-01T03:00:00Z"),
+		albumObserved(discovery, retiredTopTrack, "2025-06-01T03:00:00Z"),
 		albumObserved(discovery, record.SignalPlay, "2025-08-01T10:00:00Z"),
 	}, nil)
 	assertProposals(t, got, []rule.Proposal{logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Listened, "2025-06-01T03:00:00Z")})
@@ -169,7 +169,7 @@ func TestSpotifyProposerReadsStoredRecords(t *testing.T) {
 
 func listed(timeRange TimeRange, n int) observation {
 	at := snapshotAt(n)
-	return observation{signal: record.SignalTopArtistsListed, key: fmt.Sprintf("%s:%s:%s", record.SignalTopArtistsListed, timeRange, at[:10]), observedAt: at}
+	return observation{signal: retiredTopArtistsListed, key: fmt.Sprintf("%s:%s:%s", retiredTopArtistsListed, timeRange, at[:10]), observedAt: at}
 }
 
 func TestAnEmptyShortTermListingIsASnapshotTheArtistDroppedOutOf(t *testing.T) {
