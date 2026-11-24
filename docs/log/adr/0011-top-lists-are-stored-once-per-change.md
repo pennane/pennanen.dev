@@ -19,7 +19,8 @@ list their tracks, but a track showed nothing about listening.
   data `{"range","day","depth","entries"}`. `depth` is `"top-100"` or
   `"all"`: lists recorded before 2026-11-25 were fetched to the end. Track
   entries are `{"track":<spotify id>,"album":<spotify id>}` in place order;
-  artist entries are artist ids.
+  artist entries are artist ids. Lists recorded before 2026-11-25 may hold
+  `null` where the old rows had no entry for a place; readers skip nulls.
 - A list is written only when its entries differ from the newest stored
   list of the same signal and range.
 - **Top lists checked** is one observation per day the sync looked at the
