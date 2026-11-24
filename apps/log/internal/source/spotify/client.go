@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -24,6 +25,12 @@ const (
 )
 
 var TimeRanges = []TimeRange{ShortTerm, MediumTerm, LongTerm}
+
+const TopListDepth = 100
+
+type pageDepth int
+
+const everyPage pageDepth = math.MaxInt
 
 const (
 	pageSize       = 50
@@ -89,15 +96,15 @@ func (c *Client) TopTracks(ctx context.Context, timeRange TimeRange) ([]json.Raw
 
 func (c *Client) topItems(ctx context.Context, what string, timeRange TimeRange) ([]json.RawMessage, error) {
 	query := url.Values{"time_range": {string(timeRange)}, "limit": {strconv.Itoa(pageSize)}}
-	items, err := c.pages(ctx, c.APIURL+"/me/top/"+what+"?"+query.Encode())
+	listed, err := c.pageListing(ctx, c.APIURL+"/me/top/"+what+"?"+query.Encode(), TopListDepth)
 	if err != nil {
 		return nil, fmt.Errorf("top %s (%s): %w", what, timeRange, err)
 	}
-	return items, nil
+	return listed.items, nil
 }
 
 func (c *Client) SavedAlbums(ctx context.Context) ([]SavedAlbum, error) {
-	listed, err := c.pageListing(ctx, c.APIURL+"/me/albums?limit="+strconv.Itoa(pageSize))
+	listed, err := c.pageListing(ctx, c.APIURL+"/me/albums?limit="+strconv.Itoa(pageSize), everyPage)
 	if err != nil {
 		return nil, fmt.Errorf("saved albums: %w", err)
 	}
@@ -181,15 +188,15 @@ func (c *Client) batches(ctx context.Context, what string, ids []string, perCall
 }
 
 func (c *Client) pages(ctx context.Context, first string) ([]json.RawMessage, error) {
-	listed, err := c.pageListing(ctx, first)
+	listed, err := c.pageListing(ctx, first, everyPage)
 	return listed.items, err
 }
 
-func (c *Client) pageListing(ctx context.Context, first string) (listing, error) {
+func (c *Client) pageListing(ctx context.Context, first string, depth pageDepth) (listing, error) {
 	items := []json.RawMessage{}
 	var total *int
 	next := first
-	for next != "" {
+	for next != "" && len(items) < int(depth) {
 		body, err := c.get(ctx, next)
 		if err != nil {
 			return listing{}, err
@@ -207,7 +214,7 @@ func (c *Client) pageListing(ctx context.Context, first string) (listing, error)
 			next = *p.Next
 		}
 	}
-	return listing{items: items, total: total}, nil
+	return listing{items: items[:min(len(items), int(depth))], total: total}, nil
 }
 
 func (c *Client) get(ctx context.Context, address string) ([]byte, error) {

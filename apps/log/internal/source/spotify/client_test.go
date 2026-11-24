@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -180,6 +181,38 @@ func TestTopArtistsFollowsNext(t *testing.T) {
 		if got != "short_term" {
 			t.Fatalf("time_range = %q", got)
 		}
+	}
+}
+
+func TestTopItemsStopAtTheListDepth(t *testing.T) {
+	const pages, perPage = 5, 50
+	var server *httptest.Server
+	requested := 0
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/token") {
+			tokenResponse(w, "")
+			return
+		}
+		requested++
+		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+		items := []string{}
+		for i := range perPage {
+			items = append(items, fmt.Sprintf(`{"id":"t%d"}`, offset+i))
+		}
+		next := "null"
+		if offset+perPage < pages*perPage {
+			next = fmt.Sprintf(`"%s/me/top/tracks?time_range=long_term&limit=50&offset=%d"`, server.URL, offset+perPage)
+		}
+		fmt.Fprintf(w, `{"items":[%s],"next":%s}`, strings.Join(items, ","), next)
+	}))
+	defer server.Close()
+	c := clientAgainst(server, newSecrets(map[string]string{spotify.RefreshTokenSecret: "r1"}))
+	tracks, err := c.TopTracks(context.Background(), spotify.LongTerm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tracks) != spotify.TopListDepth || requested != 2 {
+		t.Fatalf("tracks = %d over %d pages, want %d over 2", len(tracks), requested, spotify.TopListDepth)
 	}
 }
 
