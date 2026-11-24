@@ -16,6 +16,7 @@ const (
 	lastWithThings         = 12
 	lastWithEveryArtistBy  = 16
 	lastBeforeLayers       = 18
+	lastBeforeTopLists     = 21
 )
 
 func openAt(t *testing.T, version int) *sql.DB {
@@ -349,5 +350,106 @@ func TestAnAlbumClaimWithoutArtistsKeepsItsRelations(t *testing.T) {
 	}
 	if withs != 0 {
 		t.Errorf("%d relations rewritten for an album claim without artists", withs)
+	}
+}
+
+func seedOldTopLists(t *testing.T, d *sql.DB) {
+	t.Helper()
+	if _, err := d.ExecContext(context.Background(), `
+		INSERT INTO record_observation (id, about_source, about_external_id, source, signal, key, observed_at, data) VALUES
+			(1, 'spotify-album', 'A2', 'spotify', 'top-track', 'top-track:long_term:2026-01-01:T2', '2026-01-01T06:00:09Z', '{"range":"long_term","rank":2,"day":"2026-01-01","trackId":"T2","trackName":"two"}'),
+			(2, 'spotify-album', 'A1', 'spotify', 'top-track', 'top-track:long_term:2026-01-01:T1', '2026-01-01T06:00:01Z', '{"range":"long_term","rank":1,"day":"2026-01-01","trackId":"T1","trackName":"one"}'),
+			(3, 'spotify-album', 'A1', 'spotify', 'top-track', 'top-track:long_term:2026-01-02:T1', '2026-01-02T06:00:00Z', '{"range":"long_term","rank":1,"day":"2026-01-02","trackId":"T1","trackName":"one"}'),
+			(4, 'spotify-album', 'A2', 'spotify', 'top-track', 'top-track:long_term:2026-01-02:T2', '2026-01-02T06:00:00Z', '{"range":"long_term","rank":2,"day":"2026-01-02","trackId":"T2","trackName":"two"}'),
+			(5, 'spotify-album', 'A2', 'spotify', 'top-track', 'top-track:long_term:2026-01-03:T2', '2026-01-03T06:00:00Z', '{"range":"long_term","rank":1,"day":"2026-01-03","trackId":"T2","trackName":"two"}'),
+			(6, 'spotify-album', 'A1', 'spotify', 'top-track', 'top-track:long_term:2026-01-03:T1', '2026-01-03T06:00:00Z', '{"range":"long_term","rank":2,"day":"2026-01-03","trackId":"T1","trackName":"one"}'),
+			(7, 'spotify-artist', 'R2', 'spotify', 'top-artist', 'top-artist:short_term:2026-01-01:R2', '2026-01-01T06:00:00Z', '{"range":"short_term","rank":2,"day":"2026-01-01"}'),
+			(8, 'spotify-artist', 'R1', 'spotify', 'top-artist', 'top-artist:short_term:2026-01-01:R1', '2026-01-01T06:00:00Z', '{"range":"short_term","rank":1,"day":"2026-01-01"}'),
+			(9, 'spotify', 'top-artists-listed:short_term', 'spotify', 'top-artists-listed', 'top-artists-listed:short_term:2026-01-01', '2026-01-01T06:00:00Z', '{"range":"short_term","day":"2026-01-01","count":2}'),
+			(10, 'spotify', 'top-artists-listed:short_term', 'spotify', 'top-artists-listed', 'top-artists-listed:short_term:2026-01-02', '2026-01-02T05:00:00Z', '{"range":"short_term","day":"2026-01-02","count":0}'),
+			(11, 'spotify-album', 'A1', 'spotify', 'play', 'play:2026-01-02T10:00:00Z:T1', '2026-01-02T10:00:00Z', '{"trackId":"T1","trackName":"one","playedAt":"2026-01-02T10:00:00Z"}'),
+			(12, 'spotify-album', 'A1', 'spotify', 'saved', 'saved:A1:2025-12-01T00:00:00Z', '2025-12-01T00:00:00Z', '{"addedAt":"2025-12-01T00:00:00Z"}');`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func observationsOf(t *testing.T, d *sql.DB, signal string) []string {
+	t.Helper()
+	rows, err := d.QueryContext(context.Background(), `
+		SELECT about_source || ':' || about_external_id || ' ' || key || ' ' || observed_at || ' ' || data
+		FROM record_observation WHERE source = 'spotify' AND signal = ? ORDER BY key`, signal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var row string
+		if err := rows.Scan(&row); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, row)
+	}
+	return got
+}
+
+func TestMigration0022PacksTopLists(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, lastBeforeTopLists)
+	seedOldTopLists(t, d)
+	if err := migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct {
+		signal string
+		want   []string
+	}{
+		{"top-track-list", []string{
+			`spotify:top-track-list:long_term top-track-list:long_term:2026-01-01 2026-01-01T06:00:01Z {"range":"long_term","day":"2026-01-01","depth":"all","entries":[{"track":"T1","album":"A1"},{"track":"T2","album":"A2"}]}`,
+			`spotify:top-track-list:long_term top-track-list:long_term:2026-01-03 2026-01-03T06:00:00Z {"range":"long_term","day":"2026-01-03","depth":"all","entries":[{"track":"T2","album":"A2"},{"track":"T1","album":"A1"}]}`,
+		}},
+		{"top-artist-list", []string{
+			`spotify:top-artist-list:short_term top-artist-list:short_term:2026-01-01 2026-01-01T06:00:00Z {"range":"short_term","day":"2026-01-01","depth":"all","entries":["R1","R2"]}`,
+			`spotify:top-artist-list:short_term top-artist-list:short_term:2026-01-02 2026-01-02T05:00:00Z {"range":"short_term","day":"2026-01-02","depth":"all","entries":[]}`,
+		}},
+		{"top-lists-checked", []string{
+			`spotify:top-lists-checked top-lists-checked:2026-01-01 2026-01-01T06:00:00Z {"day":"2026-01-01"}`,
+			`spotify:top-lists-checked top-lists-checked:2026-01-02 2026-01-02T05:00:00Z {"day":"2026-01-02"}`,
+			`spotify:top-lists-checked top-lists-checked:2026-01-03 2026-01-03T06:00:00Z {"day":"2026-01-03"}`,
+		}},
+		{"play", []string{
+			`spotify-track-id:T1 play:2026-01-02T10:00:00Z:T1 2026-01-02T10:00:00Z {"trackId":"T1","trackName":"one","playedAt":"2026-01-02T10:00:00Z","albumId":"A1"}`,
+		}},
+		{"saved", []string{
+			`spotify-album:A1 saved:A1:2025-12-01T00:00:00Z 2025-12-01T00:00:00Z {"addedAt":"2025-12-01T00:00:00Z"}`,
+		}},
+		{"top-track", nil},
+		{"top-artist", nil},
+		{"top-artists-listed", nil},
+	} {
+		got := observationsOf(t, d, c.signal)
+		if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
+			t.Errorf("%s =\n%s\nwant\n%s", c.signal, strings.Join(got, "\n"), strings.Join(c.want, "\n"))
+		}
+	}
+}
+
+func TestMigration0022RefusesAListRowItCannotPlace(t *testing.T) {
+	ctx := context.Background()
+	d := openAt(t, lastBeforeTopLists)
+	seedOldTopLists(t, d)
+	if _, err := d.ExecContext(ctx, `
+		INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data)
+		VALUES ('spotify-album', 'A3', 'spotify', 'top-track', 'top-track:long_term:2026-01-04:T3', '2026-01-04T06:00:00Z', '{"range":"long_term","day":"2026-01-04","trackId":"T3"}')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, d); err == nil {
+		t.Fatal("migrated a top track without a rank")
+	}
+	var old int
+	d.QueryRowContext(ctx, `SELECT count(*) FROM record_observation WHERE signal IN ('top-track', 'top-artist', 'top-artists-listed', 'play')`).Scan(&old)
+	if old != 12 {
+		t.Errorf("%d old rows left after a refused migration, want 12", old)
 	}
 }
