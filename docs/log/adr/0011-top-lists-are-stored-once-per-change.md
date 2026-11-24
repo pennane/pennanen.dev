@@ -26,8 +26,9 @@ list their tracks, but a track showed nothing about listening.
   lists (`spotify:top-lists-checked`, key `top-lists-checked:<day>`). A list
   is current from its day until the next list of the same kind and range;
   its weight is the number of checked days it was current.
-- Sums (listening, track rank) read places 1 to 100 of every list.
-  Presence, such as an album being `listened`, reads every place.
+- Sums (listening, track rank) read places 1 to 100 of every list; N, the
+  list's length, is capped at 100. Presence, such as an album being
+  `listened`, reads every place.
 - Plays are about the track (`spotify-track-id:<id>`), with `albumId` in
   their data.
 - Tracks get `plays` and `all_time_rank` measures. Album pages show them per

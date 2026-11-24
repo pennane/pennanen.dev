@@ -244,7 +244,7 @@ never ranked. One read from an outside take suggests a division while ap
 rates. _Replaces outside, crowd and activity axes._
 
 **Listening** — how much ap listens to an artist or album, from 0 to 100,
-a measure Spotify's rules work out from observations; sums read places 1
+a measure Spotify's rules work out from observations. Sums read places 1
 to 100 of every top list. Public. _Replaces the
 `spotify-listening` claim._
 
@@ -294,8 +294,8 @@ listening.
 **track** — a recording, the same item on every release it appears on,
 identity its ISRC, or its Spotify id when it has none. Remasters and live
 versions have their own ISRCs and stay apart. Statuses `untriaged`,
-`listened`. Measures: `plays` and `all_time_rank`, shown per track on the
-album's page.
+`listened`. Measures: `plays`, and `all_time_rank`, its place in the newest
+all-time top list; both are shown per track on the album's page.
 
 ## Sources
 
@@ -332,11 +332,14 @@ plays, saves and unsaves are observations.
 - Every saved album is logged, `want` until any of its tracks has been in a
   top-track list or played, then `listened`. Unsaving withdraws nothing.
 - Top lists are fetched 100 deep and stored when they change. Listening
-  scores a place r from 1 to 100 as (101 − r) / 100, times 3 for all-time,
-  2 for six months, 1 for four weeks, for each checked day the list was
-  current. An album sums its tracks' places plus 0.1 per play; an artist
-  sums its own plus every album it is `by`. The stored value is the
-  percentile among the kind's logged entries.
+  scores a place r as (N − r + 1) / N, where N is the list's length capped
+  at 100 and only places 1 to 100 count, times 3 for all-time, 2 for six
+  months, 1 for four weeks, for each checked day the list was current. An
+  album sums its tracks' places, adds 0.1 per play, and an artist sums its
+  own plus every album it is `by`. The percentile among the kind's logged
+  entries is taken after the plays are added and is the stored value.
+- The `listening` and `listened` checks read every place of a list, not
+  only the first 100.
 - Tracklists are fetched for logged albums only, in batches of 50 when out
   of step.
 - The refresh token is a stored secret.
