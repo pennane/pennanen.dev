@@ -4,13 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
-	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
@@ -20,7 +22,26 @@ const (
 	daftPunk  int64 = 2
 	discovery int64 = 3
 	strangers int64 = 4
+	homework  int64 = 5
+	alive     int64 = 6
+	aroundT   int64 = 7
+	oneMoreT  int64 = 8
+	veridisT  int64 = 9
 )
+
+func externalID(itemID int64) string {
+	return fmt.Sprintf("x%d", itemID)
+}
+
+func knownItems() identities {
+	known := identities{albums: map[string]int64{}, artists: map[string]int64{}, tracks: map[string]int64{}}
+	for itemID := pendulum; itemID <= veridisT; itemID++ {
+		known.albums[externalID(itemID)] = itemID
+		known.artists[externalID(itemID)] = itemID
+		known.tracks[externalID(itemID)] = itemID
+	}
+	return known
+}
 
 func logged(itemID int64, ruleName string) rule.Proposal {
 	return rule.Proposal{ItemID: itemID, Rule: ruleName, Subject: rule.SubjectEntry, Value: rule.EntryLogged, Strength: rule.Applying}
@@ -41,59 +62,159 @@ func snapshotAt(n int) string {
 	return time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC).AddDate(0, 0, n).Format(time.RFC3339)
 }
 
-func inTopArtists(itemID int64, timeRange TimeRange, n int) observation {
-	at := snapshotAt(n)
-	return observation{itemID: itemID, signal: retiredTopArtist, key: fmt.Sprintf("%s:%s:%s:%d", retiredTopArtist, timeRange, at[:10], itemID), observedAt: at}
+func dayOf(n int) string {
+	return snapshotAt(n)[:10]
 }
 
-func snapshots(itemID int64, from, through int) []observation {
-	var observed []observation
+type dailyListing struct {
+	timeRange TimeRange
+	n         int
+	artists   []int64
+}
+
+func inTopArtists(itemID int64, timeRange TimeRange, n int) dailyListing {
+	return dailyListing{timeRange: timeRange, n: n, artists: []int64{itemID}}
+}
+
+func listed(timeRange TimeRange, n int) dailyListing {
+	return dailyListing{timeRange: timeRange, n: n}
+}
+
+func snapshots(itemID int64, from, through int) []dailyListing {
+	var listings []dailyListing
 	for n := from; n <= through; n++ {
-		observed = append(observed, inTopArtists(itemID, ShortTerm, n))
+		listings = append(listings, inTopArtists(itemID, ShortTerm, n))
 	}
-	return observed
+	return listings
 }
 
-func albumObserved(itemID int64, signal, at string) observation {
-	return observation{itemID: itemID, signal: signal, key: signal + ":" + at, observedAt: at}
+type listedDay struct {
+	timeRange TimeRange
+	n         int
+}
+
+func storedOnChange(listings []dailyListing) records {
+	byDay := map[listedDay][]string{}
+	days := map[int]struct{}{}
+	for _, l := range listings {
+		day := listedDay{l.timeRange, l.n}
+		for _, artist := range l.artists {
+			byDay[day] = append(byDay[day], externalID(artist))
+		}
+		if _, seen := byDay[day]; !seen {
+			byDay[day] = []string{}
+		}
+		days[l.n] = struct{}{}
+	}
+	r := records{items: knownItems()}
+	written := map[TimeRange][]string{}
+	for _, n := range slices.Sorted(maps.Keys(days)) {
+		for _, timeRange := range TimeRanges {
+			entries, listedThatDay := byDay[listedDay{timeRange, n}]
+			if !listedThatDay {
+				continue
+			}
+			if previous, has := written[timeRange]; has && slices.Equal(previous, entries) {
+				continue
+			}
+			written[timeRange] = entries
+			r.artistLists = append(r.artistLists, artistList(timeRange, n, entries...))
+		}
+		r.checked = append(r.checked, checkedDay{day: dayOf(n), at: snapshotAt(n)})
+	}
+	return r
+}
+
+func artistList(timeRange TimeRange, n int, artists ...string) topList[string] {
+	entries := make([]*string, 0, len(artists))
+	for _, artist := range artists {
+		entries = append(entries, &artist)
+	}
+	return topList[string]{timeRange: timeRange, day: dayOf(n), at: snapshotAt(n), entries: entries}
+}
+
+func artistsList(timeRange TimeRange, n int, itemIDs ...int64) topList[string] {
+	artists := make([]string, 0, len(itemIDs))
+	for _, itemID := range itemIDs {
+		artists = append(artists, externalID(itemID))
+	}
+	return artistList(timeRange, n, artists...)
+}
+
+func checkedDays(from, through int) []checkedDay {
+	var checked []checkedDay
+	for n := from; n <= through; n++ {
+		checked = append(checked, checkedDay{day: dayOf(n), at: snapshotAt(n)})
+	}
+	return checked
+}
+
+func onAlbum(album int64) *topTrackEntry {
+	return &topTrackEntry{Track: "track-on-" + externalID(album), Album: externalID(album)}
+}
+
+func theTrack(track, album int64) *topTrackEntry {
+	return &topTrackEntry{Track: externalID(track), Album: externalID(album)}
+}
+
+func trackList(timeRange TimeRange, n int, entries ...*topTrackEntry) topList[topTrackEntry] {
+	return topList[topTrackEntry]{timeRange: timeRange, day: dayOf(n), at: snapshotAt(n), entries: entries}
+}
+
+func deepTrackList(timeRange TimeRange, n, length int, at map[int]*topTrackEntry) topList[topTrackEntry] {
+	entries := make([]*topTrackEntry, 0, length)
+	for place := 1; place <= length; place++ {
+		entry, placed := at[place]
+		if !placed {
+			entry = &topTrackEntry{Track: fmt.Sprintf("unknown-%d", place), Album: "unknown"}
+		}
+		entries = append(entries, entry)
+	}
+	return trackList(timeRange, n, entries...)
+}
+
+func playOf(track, album int64, at string) play {
+	return play{track: externalID(track), album: externalID(album), at: at}
 }
 
 func TestSavedAlbumIsWantedUntilHeard(t *testing.T) {
-	got := propose([]observation{albumObserved(discovery, record.SignalSaved, "2025-05-01T10:00:00Z")}, nil)
+	got := propose(records{saves: []save{{discovery, "2025-05-01T10:00:00Z"}}, items: knownItems()}, nil)
 	assertProposals(t, got, []rule.Proposal{logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Want, "2025-05-01T10:00:00Z")})
 }
 
 func TestHeardAlbumIsListenedFromFirstHearing(t *testing.T) {
-	got := propose([]observation{
-		albumObserved(discovery, record.SignalSaved, "2025-05-01T10:00:00Z"),
-		albumObserved(discovery, record.SignalPlay, "2025-07-01T10:00:00.589Z"),
-		albumObserved(discovery, retiredTopTrack, "2025-06-01T03:00:00Z"),
-		albumObserved(discovery, record.SignalPlay, "2025-08-01T10:00:00Z"),
+	got := propose(records{
+		saves: []save{{discovery, "2025-05-01T10:00:00Z"}},
+		plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00.589Z"), playOf(aroundT, discovery, "2025-08-01T10:00:00Z")},
+		trackLists: []topList[topTrackEntry]{{
+			timeRange: ShortTerm, day: "2025-06-01", at: "2025-06-01T03:00:00Z", entries: []*topTrackEntry{nil, onAlbum(discovery)},
+		}},
+		items: knownItems(),
 	}, nil)
 	assertProposals(t, got, []rule.Proposal{logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Listened, "2025-06-01T03:00:00Z")})
 
-	unsaved := propose([]observation{albumObserved(discovery, record.SignalPlay, "2025-07-01T10:00:00.589Z")}, nil)
+	unsaved := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00.589Z")}, items: knownItems()}, nil)
 	assertProposals(t, unsaved, []rule.Proposal{status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z")})
 }
 
 func TestArtistInEveryRecentSnapshotIsListeningSinceTheRunBegan(t *testing.T) {
 	observed := append(snapshots(daftPunk, 1, 30), snapshots(pendulum, 21, 30)...)
 	observed = append(observed, inTopArtists(pendulum, ShortTerm, 5))
-	got := propose(observed, nil)
+	got := propose(storedOnChange(observed), nil)
 	listeningSince21st := status(pendulum, RuleArtist, kind.Listening, snapshotAt(21))
 	assertProposals(t, got, []rule.Proposal{
 		logged(pendulum, RuleArtist), listeningSince21st,
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
 	})
 
-	again := propose(append(observed, inTopArtists(daftPunk, ShortTerm, 31), inTopArtists(pendulum, ShortTerm, 31)), nil)
+	again := propose(storedOnChange(append(observed, inTopArtists(daftPunk, ShortTerm, 31), inTopArtists(pendulum, ShortTerm, 31))), nil)
 	assertProposals(t, again, got)
 }
 
 func TestArtistThatDroppedOutIsListenedFromTheNextSnapshot(t *testing.T) {
 	observed := append(snapshots(daftPunk, 1, 8), snapshots(pendulum, 1, 5)...)
 	observed = append(observed, inTopArtists(pendulum, LongTerm, 8))
-	got := propose(observed, nil)
+	got := propose(storedOnChange(observed), nil)
 	assertProposals(t, got, []rule.Proposal{
 		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(6)),
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
@@ -101,9 +222,9 @@ func TestArtistThatDroppedOutIsListenedFromTheNextSnapshot(t *testing.T) {
 }
 
 func TestArtistOnlyBehindASavedAlbumIsListenedFromTheSave(t *testing.T) {
-	got := propose([]observation{
-		albumObserved(discovery, record.SignalSaved, "2025-05-01T10:00:00Z"),
-		albumObserved(discovery, record.SignalSaved, "2026-02-01T03:00:00Z"),
+	got := propose(records{
+		saves: []save{{discovery, "2025-05-01T10:00:00Z"}, {discovery, "2026-02-01T03:00:00Z"}},
+		items: knownItems(),
 	}, []mainArtist{{albumID: discovery, artistID: daftPunk}})
 	assertProposals(t, got, []rule.Proposal{
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listened, "2025-05-01T10:00:00Z"),
@@ -113,7 +234,7 @@ func TestArtistOnlyBehindASavedAlbumIsListenedFromTheSave(t *testing.T) {
 
 func TestArtistOnlyInLongerListsIsListenedFromItsFirstListing(t *testing.T) {
 	observed := append(snapshots(daftPunk, 1, 3), inTopArtists(pendulum, MediumTerm, 2), inTopArtists(pendulum, LongTerm, 3))
-	got := propose(observed, nil)
+	got := propose(storedOnChange(observed), nil)
 	assertProposals(t, got, []rule.Proposal{
 		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(2)),
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
@@ -121,8 +242,149 @@ func TestArtistOnlyInLongerListsIsListenedFromItsFirstListing(t *testing.T) {
 }
 
 func TestStrangerArtistSaysNothing(t *testing.T) {
-	got := propose([]observation{albumObserved(discovery, record.SignalPlay, "2025-07-01T10:00:00Z")}, []mainArtist{{albumID: discovery, artistID: strangers}})
+	got := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []mainArtist{{albumID: discovery, artistID: strangers}})
 	assertProposals(t, got, []rule.Proposal{status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z")})
+}
+
+func TestAnEmptyShortTermListingIsASnapshotTheArtistDroppedOutOf(t *testing.T) {
+	observed := append(snapshots(pendulum, 1, 3), listed(ShortTerm, 1), listed(ShortTerm, 2), listed(ShortTerm, 3), listed(ShortTerm, 4), listed(LongTerm, 5))
+	got := propose(storedOnChange(observed), nil)
+	assertProposals(t, got, []rule.Proposal{
+		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(4)),
+	})
+}
+
+func TestArtistStatusFollowsTheShortTermListAcrossCheckedDays(t *testing.T) {
+	droppedOut := propose(records{
+		artistLists: []topList[string]{
+			artistsList(ShortTerm, 1, daftPunk, pendulum),
+			artistsList(LongTerm, 1, pendulum),
+			artistsList(ShortTerm, 6, daftPunk),
+		},
+		checked: checkedDays(1, 8),
+		items:   knownItems(),
+	}, nil)
+	assertProposals(t, droppedOut, []rule.Proposal{
+		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(6)),
+		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
+	})
+
+	cameBack := propose(records{
+		artistLists: []topList[string]{
+			artistsList(ShortTerm, 1, daftPunk, pendulum),
+			artistsList(ShortTerm, 4, daftPunk),
+			artistsList(LongTerm, 10, daftPunk, pendulum),
+			artistsList(ShortTerm, 21, pendulum, daftPunk),
+		},
+		checked: checkedDays(1, 30),
+		items:   knownItems(),
+	}, nil)
+	assertProposals(t, cameBack, []rule.Proposal{
+		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listening, snapshotAt(21)),
+		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
+	})
+
+	onAnUncheckedDay := propose(records{
+		artistLists: []topList[string]{artistsList(ShortTerm, 1, daftPunk), artistsList(ShortTerm, 9, daftPunk, pendulum)},
+		checked:     checkedDays(1, 8),
+		items:       knownItems(),
+	}, nil)
+	assertProposals(t, onAnUncheckedDay, []rule.Proposal{
+		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listening, snapshotAt(9)),
+		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
+	})
+}
+
+func TestPresenceReadsEveryPlace(t *testing.T) {
+	deep := deepTrackList(LongTerm, 3, 150, map[int]*topTrackEntry{120: onAlbum(homework)})
+	got := propose(records{
+		saves:      []save{{homework, "2025-05-01T10:00:00Z"}},
+		trackLists: []topList[topTrackEntry]{deep},
+		checked:    checkedDays(3, 3),
+		items:      knownItems(),
+	}, nil)
+	assertProposals(t, got, []rule.Proposal{logged(homework, RuleAlbum), status(homework, RuleAlbum, kind.Listened, snapshotAt(3))})
+}
+
+func assertWeight(t *testing.T, weights map[int64]float64, itemID int64, want float64) {
+	t.Helper()
+	if got := weights[itemID]; got != want {
+		t.Errorf("weight of %d = %v, want %v", itemID, got, want)
+	}
+}
+
+func TestAListCountsOncePerCheckedDayItWasCurrent(t *testing.T) {
+	albums, _ := weights(records{
+		trackLists: []topList[topTrackEntry]{
+			trackList(LongTerm, 1, onAlbum(discovery), onAlbum(homework)),
+			trackList(LongTerm, 4, onAlbum(homework)),
+		},
+		checked: checkedDays(1, 4),
+		items:   knownItems(),
+	}, nil)
+	assertWeight(t, albums, discovery, rangeFactors[LongTerm]*3*1.0)
+	assertWeight(t, albums, homework, rangeFactors[LongTerm]*(3*0.5+1*1.0))
+}
+
+func TestTheNewestListCountsUpToTheLatestCheckedDay(t *testing.T) {
+	albums, _ := weights(records{
+		trackLists: []topList[topTrackEntry]{trackList(ShortTerm, 1, onAlbum(discovery))},
+		checked:    checkedDays(0, 5),
+		items:      knownItems(),
+	}, nil)
+	assertWeight(t, albums, discovery, 5*1.0)
+}
+
+func TestAListOnAnUncheckedDayCountsFromItsDay(t *testing.T) {
+	albums, _ := weights(records{
+		trackLists: []topList[topTrackEntry]{trackList(ShortTerm, 1, onAlbum(homework)), trackList(ShortTerm, 2, onAlbum(discovery))},
+		checked:    []checkedDay{{day: dayOf(1), at: snapshotAt(1)}, {day: dayOf(3), at: snapshotAt(3)}},
+		items:      knownItems(),
+	}, nil)
+	assertWeight(t, albums, homework, 1.0)
+	assertWeight(t, albums, discovery, 1.0)
+}
+
+func TestSumsReadOnlyTheFirstHundredPlaces(t *testing.T) {
+	deep := deepTrackList(ShortTerm, 1, 150, map[int]*topTrackEntry{1: onAlbum(discovery), 2: nil, 100: onAlbum(alive), 120: onAlbum(homework)})
+	albums, artists := weights(records{
+		trackLists:  []topList[topTrackEntry]{deep},
+		artistLists: []topList[string]{artistsList(ShortTerm, 1, daftPunk)},
+		checked:     checkedDays(1, 1),
+		items:       knownItems(),
+	}, nil)
+	assertWeight(t, albums, discovery, float64(SummedPlaces-1+1)/SummedPlaces)
+	assertWeight(t, albums, alive, float64(SummedPlaces-100+1)/SummedPlaces)
+	assertWeight(t, albums, homework, 0)
+	assertWeight(t, artists, daftPunk, 1.0)
+}
+
+func TestAPlayFromAnUnlistedReleaseCountsForItsAlbum(t *testing.T) {
+	albums, artists := weights(records{
+		plays: []play{{track: "a-track-on-no-tracklist", album: externalID(discovery), at: snapshotAt(1)}},
+		items: knownItems(),
+	}, []mainArtist{{albumID: discovery, artistID: daftPunk}})
+	assertWeight(t, albums, discovery, pointsPerPlay)
+	assertWeight(t, artists, daftPunk, pointsPerPlay)
+}
+
+func TestTracksGetPlaysAndAllTimeRank(t *testing.T) {
+	got := trackMeasures(records{
+		plays: []play{
+			playOf(aroundT, discovery, snapshotAt(1)), playOf(aroundT, discovery, snapshotAt(2)), playOf(aroundT, homework, snapshotAt(3)),
+		},
+		trackLists: []topList[topTrackEntry]{
+			trackList(LongTerm, 1, theTrack(aroundT, discovery)),
+			deepTrackList(LongTerm, 2, 150, map[int]*topTrackEntry{7: theTrack(aroundT, discovery), 120: theTrack(veridisT, discovery)}),
+			trackList(MediumTerm, 3, theTrack(veridisT, discovery)),
+		},
+		checked: checkedDays(1, 3),
+		items:   knownItems(),
+	})
+	assertMeasures(t, got, []rule.Measure{
+		{ItemID: aroundT, Field: kind.FieldAllTimeRank, Value: 7},
+		{ItemID: aroundT, Field: kind.FieldPlays, Value: 3},
+	})
 }
 
 func TestSpotifyProposerReadsStoredRecords(t *testing.T) {
@@ -141,12 +403,15 @@ func TestSpotifyProposerReadsStoredRecords(t *testing.T) {
 		INSERT INTO link (asserted_source, asserted_external_id, from_source, from_external_id, type, to_source, to_external_id) VALUES
 			('spotify-album', 'disc', 'spotify-album', 'disc', 'by', 'spotify-artist', 'daft');
 		INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data) VALUES
-			('spotify-artist', 'pend', 'spotify', 'top-artist', 'top-artist:short_term:2026-01-01:pend', '2026-01-01T03:00:00Z', '{}'),
-			('spotify-artist', 'pend', 'spotify', 'top-artist', 'top-artist:short_term:2026-01-02:pend', '2026-01-02T03:00:00Z', '{}'),
+			('spotify', 'top-artist-list:short_term', 'spotify', 'top-artist-list', 'top-artist-list:short_term:2026-01-01', '2026-01-01T03:00:00Z',
+				'{"range":"short_term","day":"2026-01-01","depth":"all","entries":["pend",null]}'),
+			('spotify', 'top-lists-checked', 'spotify', 'top-lists-checked', 'top-lists-checked:2026-01-01', '2026-01-01T03:00:00Z', '{"day":"2026-01-01"}'),
+			('spotify', 'top-lists-checked', 'spotify', 'top-lists-checked', 'top-lists-checked:2026-01-02', '2026-01-02T03:00:00Z', '{"day":"2026-01-02"}'),
 			('spotify-album', 'disc', 'spotify', 'saved', 'saved:disc:2025-05-01T10:00:00Z', '2025-05-01T10:00:00Z', '{}'),
 			('spotify-album', 'disc', 'spotify', 'unsaved', 'unsaved:disc:2025-09-01', '2025-09-01T03:00:00Z', '{}'),
-			('spotify-album', 'disc', 'spotify', 'play', 'play:2025-07-01T10:00:00.589Z:t1', '2025-07-01T10:00:00.589Z', '{}'),
-			('spotify-artist', 'str', 'letterboxd', 'top-artist', 'top-artist:short_term:2026-01-01:str', '2026-01-01T03:00:00Z', '{}');`
+			('spotify-track-id', 't1', 'spotify', 'play', 'play:2025-07-01T10:00:00.589Z:t1', '2025-07-01T10:00:00.589Z', '{"trackId":"t1","albumId":"disc"}'),
+			('spotify', 'top-artist-list:short_term', 'letterboxd', 'top-artist-list', 'top-artist-list:short_term:2026-01-01', '2026-01-01T03:00:00Z',
+				'{"range":"short_term","day":"2026-01-01","depth":"all","entries":["str"]}');`
 	if _, err := d.Exec(seed); err != nil {
 		t.Fatal(err)
 	}
@@ -167,27 +432,16 @@ func TestSpotifyProposerReadsStoredRecords(t *testing.T) {
 	}
 }
 
-func listed(timeRange TimeRange, n int) observation {
-	at := snapshotAt(n)
-	return observation{signal: retiredTopArtistsListed, key: fmt.Sprintf("%s:%s:%s", retiredTopArtistsListed, timeRange, at[:10]), observedAt: at}
-}
-
-func TestAnEmptyShortTermListingIsASnapshotTheArtistDroppedOutOf(t *testing.T) {
-	observed := append(snapshots(pendulum, 1, 3), listed(ShortTerm, 1), listed(ShortTerm, 2), listed(ShortTerm, 3), listed(ShortTerm, 4), listed(LongTerm, 5))
-	got := propose(observed, nil)
-	assertProposals(t, got, []rule.Proposal{
-		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(4)),
-	})
-}
-
 const (
-	artistA    int64 = 1
-	artistB    int64 = 2
-	artistC    int64 = 3
-	albumD     int64 = 4
-	artistE    int64 = 5
-	albumF     int64 = 6
-	listenedAt       = "2026-01-01T03:00:00Z"
+	artistA     int64 = 1
+	artistB     int64 = 2
+	artistC     int64 = 3
+	albumD      int64 = 4
+	artistE     int64 = 5
+	albumF      int64 = 6
+	trackG      int64 = 7
+	listingDay        = "2026-01-01"
+	listingTime       = "2026-01-01T03:00:00Z"
 )
 
 func openListening(t *testing.T) (context.Context, *sql.DB) {
@@ -209,10 +463,12 @@ func openListening(t *testing.T) (context.Context, *sql.DB) {
 		INSERT INTO link (asserted_source, asserted_external_id, from_source, from_external_id, type, to_source, to_external_id) VALUES
 			('spotify-album', 'd', 'spotify-album', 'd', 'by', 'spotify-artist', 'a');
 		INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data) VALUES
-			('spotify-album', 'd', 'spotify', 'top-track', 'top-track:medium_term:2026-01-01:d', '2026-01-01T03:00:00Z', '{"range":"medium_term","day":"2026-01-01","rank":1}'),
-			('spotify-album', 'd', 'spotify', 'play', 'play:1', '2026-01-01T03:00:00Z', '{}'),
-			('spotify-album', 'd', 'spotify', 'play', 'play:2', '2026-01-01T03:00:00Z', '{}'),
-			('spotify-album', 'd', 'spotify', 'play', 'play:3', '2026-01-01T03:00:00Z', '{}');
+			('spotify', 'top-track-list:medium_term', 'spotify', 'top-track-list', 'top-track-list:medium_term:2026-01-01', '2026-01-01T03:00:00Z',
+				'{"range":"medium_term","day":"2026-01-01","depth":"all","entries":[{"track":"g","album":"d"}]}'),
+			('spotify', 'top-lists-checked', 'spotify', 'top-lists-checked', 'top-lists-checked:2026-01-01', '2026-01-01T03:00:00Z', '{"day":"2026-01-01"}'),
+			('spotify-track-id', 'g', 'spotify', 'play', 'play:1', '2026-01-01T03:00:00Z', '{"trackId":"g","albumId":"d"}'),
+			('spotify-track-id', 'g', 'spotify', 'play', 'play:2', '2026-01-01T03:00:00Z', '{"trackId":"g","albumId":"d"}'),
+			('spotify-track-id', 'g', 'spotify', 'play', 'play:3', '2026-01-01T03:00:00Z', '{"trackId":"g","albumId":"d"}');
 		INSERT INTO entry (item_id) VALUES (1), (2), (3), (4), (6);`
 	if _, err := d.ExecContext(ctx, seed); err != nil {
 		t.Fatal(err)
@@ -222,14 +478,21 @@ func openListening(t *testing.T) (context.Context, *sql.DB) {
 
 func listedInShortTerm(t *testing.T, d *sql.DB, artists ...string) {
 	t.Helper()
-	for i, artist := range artists {
-		if _, err := d.Exec(`
-			INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data)
-			VALUES ('spotify-artist', ?, 'spotify', 'top-artist', ?, ?, json_object('range', 'short_term', 'day', '2026-01-01', 'rank', ?))`,
-			artist, "top-artist:short_term:2026-01-01:"+artist, listenedAt, i+1); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := d.Exec(`
+		INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data)
+		VALUES ('spotify', 'top-artist-list:short_term', 'spotify', 'top-artist-list', ?, ?,
+			json_object('range', 'short_term', 'day', ?, 'depth', 'all', 'entries', json(?)))`,
+		"top-artist-list:short_term:"+listingDay, listingTime, listingDay, jsonArray(artists)); err != nil {
+		t.Fatal(err)
 	}
+}
+
+func jsonArray(artists []string) string {
+	quoted := make([]string, 0, len(artists))
+	for _, artist := range artists {
+		quoted = append(quoted, fmt.Sprintf("%q", artist))
+	}
+	return "[" + strings.Join(quoted, ",") + "]"
 }
 
 func listening(itemID, value int64) rule.Measure {
@@ -286,4 +549,30 @@ func TestListeningIsOnlyForAlbumsAndArtists(t *testing.T) {
 			t.Errorf("a track was measured: %+v", m)
 		}
 	}
+}
+
+func TestATrackIsMeasuredFromStoredPlaysAndLists(t *testing.T) {
+	ctx, d := openListening(t)
+	if _, err := d.Exec(`
+		INSERT INTO item (id, kind, slug) VALUES (7, 'track', 'g');
+		INSERT INTO item_identity (item_id, source, external_id) VALUES (7, 'spotify-track-id', 'g');
+		INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data) VALUES
+			('spotify', 'top-track-list:long_term', 'spotify', 'top-track-list', 'top-track-list:long_term:2026-01-01', '2026-01-01T03:00:00Z',
+				'{"range":"long_term","day":"2026-01-01","depth":"top-100","entries":[null,{"track":"g","album":"d"}]}')`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Proposer.Measure(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ofTheTrack []rule.Measure
+	for _, m := range got {
+		if m.ItemID == trackG {
+			ofTheTrack = append(ofTheTrack, m)
+		}
+	}
+	assertMeasures(t, ofTheTrack, []rule.Measure{
+		{ItemID: trackG, Field: kind.FieldAllTimeRank, Value: 2},
+		{ItemID: trackG, Field: kind.FieldPlays, Value: 3},
+	})
 }

@@ -3,11 +3,9 @@ package spotify
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"maps"
 	"math"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
@@ -20,22 +18,9 @@ const (
 	RuleAlbum  = "spotify-album"
 )
 
-const (
-	retiredTopArtist        = "top-artist"
-	retiredTopArtistsListed = "top-artists-listed"
-	retiredTopTrack         = "top-track"
-)
-
 const secondLayout = "2006-01-02T15:04:05Z"
 
-var Proposer = rule.Proposer{Source: record.SourceSpotify, Propose: loadAndPropose, Measure: measureListening}
-
-type observation struct {
-	itemID     int64
-	signal     string
-	key        string
-	observedAt string
-}
+var Proposer = rule.Proposer{Source: record.SourceSpotify, Propose: loadAndPropose, Measure: measure}
 
 type mainArtist struct {
 	albumID  int64
@@ -47,46 +32,44 @@ type heardTimes struct {
 	firstHeard string
 }
 
-type listedTimes struct {
-	firstListed string
-	shortTerm   map[string]struct{}
+type artistSnapshot struct {
+	at        string
+	shortTerm map[int64]struct{}
 }
 
-func propose(observations []observation, mainArtists []mainArtist) []rule.Proposal {
+func propose(r records, mainArtists []mainArtist) []rule.Proposal {
 	albums := map[int64]heardTimes{}
-	artists := map[int64]listedTimes{}
-	var snapshots []string
-	shortTermPrefix := fmt.Sprintf("%s:%s:", retiredTopArtist, ShortTerm)
-	shortTermListingPrefix := fmt.Sprintf("%s:%s:", retiredTopArtistsListed, ShortTerm)
-	for _, o := range observations {
-		at := atSecond(o.observedAt)
-		switch o.signal {
-		case retiredTopArtistsListed:
-			if strings.HasPrefix(o.key, shortTermListingPrefix) {
-				snapshots = append(snapshots, at)
+	for _, s := range r.saves {
+		album := albums[s.itemID]
+		album.firstSaved = earlier(album.firstSaved, atSecond(s.at))
+		albums[s.itemID] = album
+	}
+	heard := func(albumExternalID, at string) {
+		itemID, known := r.items.albums[albumExternalID]
+		if !known {
+			return
+		}
+		album := albums[itemID]
+		album.firstHeard = earlier(album.firstHeard, atSecond(at))
+		albums[itemID] = album
+	}
+	for _, list := range r.trackLists {
+		for _, entry := range list.entries {
+			if entry != nil {
+				heard(entry.Album, list.at)
 			}
-		case record.SignalSaved:
-			album := albums[o.itemID]
-			album.firstSaved = earlier(album.firstSaved, at)
-			albums[o.itemID] = album
-		case retiredTopTrack, record.SignalPlay:
-			album := albums[o.itemID]
-			album.firstHeard = earlier(album.firstHeard, at)
-			albums[o.itemID] = album
-		case retiredTopArtist:
-			artist := artists[o.itemID]
-			artist.firstListed = earlier(artist.firstListed, at)
-			if strings.HasPrefix(o.key, shortTermPrefix) {
-				if artist.shortTerm == nil {
-					artist.shortTerm = map[string]struct{}{}
-				}
-				artist.shortTerm[at] = struct{}{}
-				snapshots = append(snapshots, at)
-			}
-			artists[o.itemID] = artist
 		}
 	}
-	snapshots = slices.Compact(slices.Sorted(slices.Values(snapshots)))
+	for _, p := range r.plays {
+		heard(p.album, p.at)
+	}
+	firstListed := map[int64]string{}
+	for _, list := range r.artistLists {
+		for _, itemID := range r.items.artistsIn(list) {
+			firstListed[itemID] = earlier(firstListed[itemID], atSecond(list.at))
+		}
+	}
+	snapshots := artistSnapshots(r)
 	firstSavedBehind := map[int64]string{}
 	for _, link := range mainArtists {
 		if saved := albums[link.albumID].firstSaved; saved != "" {
@@ -97,12 +80,12 @@ func propose(observations []observation, mainArtists []mainArtist) []rule.Propos
 	for itemID, album := range albums {
 		byItem[itemID] = append(byItem[itemID], albumProposals(itemID, album)...)
 	}
-	for itemID, artist := range artists {
-		byItem[itemID] = append(byItem[itemID], artistProposals(itemID, artist, snapshots, firstSavedBehind[itemID])...)
+	for itemID, listed := range firstListed {
+		byItem[itemID] = append(byItem[itemID], artistProposals(itemID, listed, snapshots, firstSavedBehind[itemID])...)
 	}
 	for itemID, saved := range firstSavedBehind {
-		if _, listed := artists[itemID]; !listed {
-			byItem[itemID] = append(byItem[itemID], artistProposals(itemID, listedTimes{}, snapshots, saved)...)
+		if _, listed := firstListed[itemID]; !listed {
+			byItem[itemID] = append(byItem[itemID], artistProposals(itemID, "", snapshots, saved)...)
 		}
 	}
 	var proposals []rule.Proposal
@@ -110,6 +93,47 @@ func propose(observations []observation, mainArtists []mainArtist) []rule.Propos
 		proposals = append(proposals, byItem[itemID]...)
 	}
 	return proposals
+}
+
+func (known identities) artistsIn(list topList[string]) []int64 {
+	var itemIDs []int64
+	for _, entry := range list.entries {
+		if entry == nil {
+			continue
+		}
+		if itemID, isKnown := known.artists[*entry]; isKnown {
+			itemIDs = append(itemIDs, itemID)
+		}
+	}
+	return itemIDs
+}
+
+func artistSnapshots(r records) []artistSnapshot {
+	atByDay := map[string]string{}
+	for _, c := range r.checked {
+		atByDay[c.day] = earlier(atByDay[c.day], atSecond(c.at))
+	}
+	var shortTerm []topList[string]
+	for _, list := range inListOrder(r.artistLists) {
+		if list.timeRange == ShortTerm {
+			shortTerm = append(shortTerm, list)
+			atByDay[list.day] = earlier(atByDay[list.day], atSecond(list.at))
+		}
+	}
+	snapshots := make([]artistSnapshot, 0, len(atByDay))
+	current := map[int64]struct{}{}
+	next := 0
+	for _, day := range slices.Sorted(maps.Keys(atByDay)) {
+		for next < len(shortTerm) && shortTerm[next].day <= day {
+			current = map[int64]struct{}{}
+			for _, itemID := range r.items.artistsIn(shortTerm[next]) {
+				current[itemID] = struct{}{}
+			}
+			next++
+		}
+		snapshots = append(snapshots, artistSnapshot{at: atByDay[day], shortTerm: current})
+	}
+	return snapshots
 }
 
 func albumProposals(itemID int64, album heardTimes) []rule.Proposal {
@@ -126,17 +150,17 @@ func albumProposals(itemID int64, album heardTimes) []rule.Proposal {
 	return proposals
 }
 
-func artistProposals(itemID int64, artist listedTimes, snapshots []string, firstSavedBehind string) []rule.Proposal {
-	if artist.firstListed == "" && firstSavedBehind == "" {
+func artistProposals(itemID int64, firstListed string, snapshots []artistSnapshot, firstSavedBehind string) []rule.Proposal {
+	if firstListed == "" && firstSavedBehind == "" {
 		return nil
 	}
 	logged := rule.Proposal{ItemID: itemID, Rule: RuleArtist, Subject: rule.SubjectEntry, Value: rule.EntryLogged, Strength: rule.Applying}
-	return []rule.Proposal{logged, artistStatus(itemID, artist, snapshots, firstSavedBehind)}
+	return []rule.Proposal{logged, artistStatus(itemID, firstListed, snapshots, firstSavedBehind)}
 }
 
-func artistStatus(itemID int64, artist listedTimes, snapshots []string, firstSavedBehind string) rule.Proposal {
+func artistStatus(itemID int64, firstListed string, snapshots []artistSnapshot, firstSavedBehind string) rule.Proposal {
 	inSnapshot := func(i int) bool {
-		_, in := artist.shortTerm[snapshots[i]]
+		_, in := snapshots[i].shortTerm[itemID]
 		return in
 	}
 	newest := len(snapshots) - 1
@@ -145,14 +169,14 @@ func artistStatus(itemID int64, artist listedTimes, snapshots []string, firstSav
 		for runStart > 0 && inSnapshot(runStart-1) {
 			runStart--
 		}
-		return applyingStatus(itemID, RuleArtist, kind.Listening, snapshots[runStart])
+		return applyingStatus(itemID, RuleArtist, kind.Listening, snapshots[runStart].at)
 	}
 	for i := newest; i >= 0; i-- {
 		if inSnapshot(i) {
-			return applyingStatus(itemID, RuleArtist, kind.Listened, snapshots[i+1])
+			return applyingStatus(itemID, RuleArtist, kind.Listened, snapshots[i+1].at)
 		}
 	}
-	return applyingStatus(itemID, RuleArtist, kind.Listened, earlier(artist.firstListed, firstSavedBehind))
+	return applyingStatus(itemID, RuleArtist, kind.Listened, earlier(firstListed, firstSavedBehind))
 }
 
 func applyingStatus(itemID int64, ruleName, status, at string) rule.Proposal {
@@ -175,62 +199,15 @@ func atSecond(at string) string {
 }
 
 func loadAndPropose(ctx context.Context, q record.Queryer) ([]rule.Proposal, error) {
-	observations, err := spotifyObservations(ctx, q)
+	r, err := loadRecords(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	listings, err := topArtistListings(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	observations = append(observations, listings...)
 	links, err := mainArtistsOfSaved(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	return propose(observations, links), nil
-}
-
-func spotifyObservations(ctx context.Context, q record.Queryer) ([]observation, error) {
-	rows, err := q.QueryContext(ctx, `
-		SELECT item_id, signal, key, observed_at FROM observation
-		WHERE source = ? AND signal IN (?, ?, ?, ?)
-		ORDER BY item_id, observed_at, id`,
-		ObservationSource, retiredTopArtist, retiredTopTrack, record.SignalPlay, record.SignalSaved)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	observations := []observation{}
-	for rows.Next() {
-		var o observation
-		if err := rows.Scan(&o.itemID, &o.signal, &o.key, &o.observedAt); err != nil {
-			return nil, err
-		}
-		observations = append(observations, o)
-	}
-	return observations, rows.Err()
-}
-
-func topArtistListings(ctx context.Context, q record.Queryer) ([]observation, error) {
-	rows, err := q.QueryContext(ctx, `
-		SELECT signal, key, observed_at FROM record_observation
-		WHERE source = ? AND signal = ?
-		ORDER BY observed_at, id`,
-		ObservationSource, retiredTopArtistsListed)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	listings := []observation{}
-	for rows.Next() {
-		var o observation
-		if err := rows.Scan(&o.signal, &o.key, &o.observedAt); err != nil {
-			return nil, err
-		}
-		listings = append(listings, o)
-	}
-	return listings, rows.Err()
+	return propose(r, links), nil
 }
 
 func mainArtistsOfSaved(ctx context.Context, q record.Queryer) ([]mainArtist, error) {
@@ -261,22 +238,17 @@ const (
 
 var rangeFactors = map[TimeRange]float64{LongTerm: 3, MediumTerm: 2, ShortTerm: 1}
 
-type listPoints map[int64]map[string]float64
-
-func weighed(points map[string]float64) float64 {
-	weight := 0.0
-	for listRange, sum := range points {
-		weight += rangeFactors[TimeRange(listRange)] * sum
-	}
-	return weight
-}
-
-func measureListening(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
-	albums, artists, err := listeningWeights(ctx, q)
+func measure(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
+	r, err := loadRecords(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	var measures []rule.Measure
+	mainArtists, err := mainArtistsOfEveryAlbum(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	albums, artists := weights(r, mainArtists)
+	measures := trackMeasures(r)
 	for _, weighing := range []struct {
 		kind    string
 		weights map[int64]float64
@@ -289,42 +261,72 @@ func measureListening(ctx context.Context, q record.Queryer) ([]rule.Measure, er
 			measures = append(measures, rule.Measure{ItemID: id, Field: kind.FieldListening, Value: listening})
 		}
 	}
-	slices.SortFunc(measures, func(a, b rule.Measure) int { return cmp.Compare(a.ItemID, b.ItemID) })
+	slices.SortFunc(measures, inMeasureOrder)
 	return measures, nil
 }
 
-func listeningWeights(ctx context.Context, q record.Queryer) (albums, artists map[int64]float64, err error) {
-	trackPoints, err := topListPoints(ctx, q, retiredTopTrack)
-	if err != nil {
-		return nil, nil, err
-	}
-	artistPoints, err := topListPoints(ctx, q, retiredTopArtist)
-	if err != nil {
-		return nil, nil, err
-	}
-	plays, err := playCounts(ctx, q)
-	if err != nil {
-		return nil, nil, err
-	}
-	mainArtists, err := mainArtistsOfEveryAlbum(ctx, q)
-	if err != nil {
-		return nil, nil, err
-	}
+func inMeasureOrder(a, b rule.Measure) int {
+	return cmp.Or(cmp.Compare(a.ItemID, b.ItemID), cmp.Compare(a.Field, b.Field))
+}
+
+func weights(r records, mainArtists []mainArtist) (albums, artists map[int64]float64) {
 	albums = map[int64]float64{}
-	for id, points := range trackPoints {
-		albums[id] = weighed(points)
+	for _, weighed := range weighedLists(r.trackLists, r.checked) {
+		factor := rangeFactors[weighed.list.timeRange] * float64(weighed.checkedDays)
+		summedPlaces(weighed.list, func(entry topTrackEntry, points float64) {
+			if itemID, known := r.items.albums[entry.Album]; known {
+				albums[itemID] += factor * points
+			}
+		})
 	}
-	for id, count := range plays {
-		albums[id] += float64(count) * pointsPerPlay
+	for _, p := range r.plays {
+		if itemID, known := r.items.albums[p.album]; known {
+			albums[itemID] += pointsPerPlay
+		}
 	}
 	artists = map[int64]float64{}
-	for id, points := range artistPoints {
-		artists[id] = weighed(points)
+	for _, weighed := range weighedLists(r.artistLists, r.checked) {
+		factor := rangeFactors[weighed.list.timeRange] * float64(weighed.checkedDays)
+		summedPlaces(weighed.list, func(entry string, points float64) {
+			if itemID, known := r.items.artists[entry]; known {
+				artists[itemID] += factor * points
+			}
+		})
 	}
 	for _, link := range mainArtists {
 		artists[link.artistID] += albums[link.albumID]
 	}
-	return albums, artists, nil
+	return albums, artists
+}
+
+func trackMeasures(r records) []rule.Measure {
+	plays := map[int64]int64{}
+	for _, p := range r.plays {
+		if itemID, known := r.items.tracks[p.track]; known {
+			plays[itemID]++
+		}
+	}
+	allTimeRanks := map[int64]int64{}
+	for _, list := range newestList(r.trackLists, LongTerm) {
+		for i, entry := range list.entries[:min(len(list.entries), SummedPlaces)] {
+			if entry == nil {
+				continue
+			}
+			itemID, known := r.items.tracks[entry.Track]
+			if _, ranked := allTimeRanks[itemID]; known && !ranked {
+				allTimeRanks[itemID] = int64(i + 1)
+			}
+		}
+	}
+	var measures []rule.Measure
+	for itemID, count := range plays {
+		measures = append(measures, rule.Measure{ItemID: itemID, Field: kind.FieldPlays, Value: count})
+	}
+	for itemID, place := range allTimeRanks {
+		measures = append(measures, rule.Measure{ItemID: itemID, Field: kind.FieldAllTimeRank, Value: place})
+	}
+	slices.SortFunc(measures, inMeasureOrder)
+	return measures
 }
 
 func percentiles(ids []int64, weights map[int64]float64) map[int64]int64 {
@@ -343,58 +345,6 @@ func percentiles(ids []int64, weights map[int64]float64) map[int64]int64 {
 		out[id] = int64(math.Round(wholePercentile * float64(below) / float64(len(ids)-1)))
 	}
 	return out
-}
-
-func topListPoints(ctx context.Context, q record.Queryer, signal string) (listPoints, error) {
-	rows, err := q.QueryContext(ctx, `
-		WITH listed AS (
-			SELECT item_id,
-				json_extract(data, '$.range') AS list_range,
-				json_extract(data, '$.day') AS day,
-				json_extract(data, '$.rank') AS place
-			FROM observation WHERE source = ? AND signal = ?),
-		lengths AS (SELECT list_range, day, count(*) AS length FROM listed GROUP BY list_range, day)
-		SELECT l.item_id, l.list_range, sum((n.length - l.place + 1) * 1.0 / n.length)
-		FROM listed l JOIN lengths n ON n.list_range = l.list_range AND n.day = l.day
-		GROUP BY l.item_id, l.list_range`, ObservationSource, signal)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	points := listPoints{}
-	for rows.Next() {
-		var itemID int64
-		var listRange string
-		var sum float64
-		if err := rows.Scan(&itemID, &listRange, &sum); err != nil {
-			return nil, err
-		}
-		if points[itemID] == nil {
-			points[itemID] = map[string]float64{}
-		}
-		points[itemID][listRange] = sum
-	}
-	return points, rows.Err()
-}
-
-func playCounts(ctx context.Context, q record.Queryer) (map[int64]int, error) {
-	rows, err := q.QueryContext(ctx, `
-		SELECT item_id, count(*) FROM observation WHERE source = ? AND signal = ? GROUP BY item_id`,
-		ObservationSource, record.SignalPlay)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	counts := map[int64]int{}
-	for rows.Next() {
-		var itemID int64
-		var count int
-		if err := rows.Scan(&itemID, &count); err != nil {
-			return nil, err
-		}
-		counts[itemID] = count
-	}
-	return counts, rows.Err()
 }
 
 func mainArtistsOfEveryAlbum(ctx context.Context, q record.Queryer) ([]mainArtist, error) {
