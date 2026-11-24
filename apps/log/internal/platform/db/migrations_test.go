@@ -435,21 +435,57 @@ func TestMigration0022PacksTopLists(t *testing.T) {
 	}
 }
 
-func TestMigration0022RefusesAListRowItCannotPlace(t *testing.T) {
+func TestMigration0022KeepsAHoleWhereAPlaceHadNoRow(t *testing.T) {
 	ctx := context.Background()
 	d := openAt(t, lastBeforeTopLists)
-	seedOldTopLists(t, d)
 	if _, err := d.ExecContext(ctx, `
-		INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data)
-		VALUES ('spotify-album', 'A3', 'spotify', 'top-track', 'top-track:long_term:2026-01-04:T3', '2026-01-04T06:00:00Z', '{"range":"long_term","day":"2026-01-04","trackId":"T3"}')`); err != nil {
+		INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data) VALUES
+			('spotify-album', 'A4', 'spotify', 'top-track', 'top-track:short_term:2026-01-01:T4', '2026-01-01T06:00:00Z', '{"range":"short_term","rank":4,"day":"2026-01-01","trackId":"T4"}'),
+			('spotify-album', 'A1', 'spotify', 'top-track', 'top-track:short_term:2026-01-01:T1', '2026-01-01T06:00:00Z', '{"range":"short_term","rank":1,"day":"2026-01-01","trackId":"T1"}'),
+			('spotify-album', 'A2', 'spotify', 'top-track', 'top-track:short_term:2026-01-01:T2', '2026-01-01T06:00:00Z', '{"range":"short_term","rank":2,"day":"2026-01-01","trackId":"T2"}');`); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate(ctx, d); err == nil {
-		t.Fatal("migrated a top track without a rank")
+	if err := migrate(ctx, d); err != nil {
+		t.Fatal(err)
 	}
-	var old int
-	d.QueryRowContext(ctx, `SELECT count(*) FROM record_observation WHERE signal IN ('top-track', 'top-artist', 'top-artists-listed', 'play')`).Scan(&old)
-	if old != 12 {
-		t.Errorf("%d old rows left after a refused migration, want 12", old)
+	got := observationsOf(t, d, "top-track-list")
+	want := `spotify:top-track-list:short_term top-track-list:short_term:2026-01-01 2026-01-01T06:00:00Z {"range":"short_term","day":"2026-01-01","depth":"all","entries":[{"track":"T1","album":"A1"},{"track":"T2","album":"A2"},null,{"track":"T4","album":"A4"}]}`
+	if strings.Join(got, "\n") != want {
+		t.Errorf("top-track-list =\n%s\nwant\n%s", strings.Join(got, "\n"), want)
+	}
+}
+
+func TestMigration0022RefusesRowsItCannotPlace(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		row  string
+	}{
+		{"a top track without a rank", `('spotify-album', 'A3', 'spotify', 'top-track', 'top-track:long_term:2026-01-04:T3', '2026-01-04T06:00:00Z', '{"range":"long_term","day":"2026-01-04","trackId":"T3"}')`},
+		{"a second top track at the same rank", `('spotify-album', 'A3', 'spotify', 'top-track', 'top-track:long_term:2026-01-01:T3', '2026-01-01T06:00:00Z', '{"range":"long_term","rank":1,"day":"2026-01-01","trackId":"T3"}')`},
+		{"a top track about an artist", `('spotify-artist', 'R3', 'spotify', 'top-track', 'top-track:long_term:2026-01-01:T3', '2026-01-01T06:00:00Z', '{"range":"long_term","rank":3,"day":"2026-01-01","trackId":"T3"}')`},
+		{"a top artist about an album", `('spotify-album', 'A3', 'spotify', 'top-artist', 'top-artist:short_term:2026-01-01:A3', '2026-01-01T06:00:00Z', '{"range":"short_term","rank":3,"day":"2026-01-01"}')`},
+		{"a play about something other than an album", `('spotify-track-id', 'T3', 'spotify', 'play', 'play:2026-01-03T10:00:00Z:T3', '2026-01-03T10:00:00Z', '{"trackId":"T3","playedAt":"2026-01-03T10:00:00Z"}')`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			d := openAt(t, lastBeforeTopLists)
+			seedOldTopLists(t, d)
+			if _, err := d.ExecContext(ctx, `
+				INSERT INTO record_observation (about_source, about_external_id, source, signal, key, observed_at, data) VALUES `+c.row); err != nil {
+				t.Fatal(err)
+			}
+			if err := migrate(ctx, d); err == nil {
+				t.Fatalf("migrated %s", c.name)
+			}
+			var untouched int
+			if err := d.QueryRowContext(ctx, `
+				SELECT count(*) FROM record_observation
+				WHERE signal IN ('top-track', 'top-artist', 'top-artists-listed', 'play', 'saved') AND about_source <> 'spotify-track-id' OR key = 'play:2026-01-03T10:00:00Z:T3'`).Scan(&untouched); err != nil {
+				t.Fatal(err)
+			}
+			if untouched != 13 {
+				t.Errorf("%d old rows left after a refused migration, want 13", untouched)
+			}
+		})
 	}
 }
