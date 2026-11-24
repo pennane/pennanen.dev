@@ -67,13 +67,14 @@ func (s *Syncer) WorkPlays(ctx context.Context, p *syncs.Progress) error {
 
 func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 	snap := s.snapshotNow(p)
+	check := listCheckedCleanly
 	for _, timeRange := range TimeRanges {
 		artists, err := s.Client.TopArtists(ctx, timeRange)
 		if err != nil {
 			return err
 		}
 		p.ChangedData()
-		snap.topArtists(ctx, timeRange, artists)
+		check = check.and(snap.topArtists(ctx, timeRange, artists))
 	}
 	for _, timeRange := range TimeRanges {
 		tracks, err := s.Client.TopTracks(ctx, timeRange)
@@ -81,9 +82,11 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 			return err
 		}
 		p.ChangedData()
-		snap.topTracks(ctx, timeRange, tracks)
+		check = check.and(snap.topTracks(ctx, timeRange, tracks))
 	}
-	snap.topListsChecked(ctx)
+	if check == listCheckedCleanly {
+		snap.topListsChecked(ctx)
+	}
 	saved, err := s.Client.SavedAlbums(ctx)
 	if err != nil {
 		return err
@@ -122,73 +125,128 @@ type topListData struct {
 	Entries any       `json:"entries"`
 }
 
-func (n snapshot) topArtists(ctx context.Context, timeRange TimeRange, artists []json.RawMessage) {
-	entries := []string{}
-	for _, raw := range artists {
-		about, err := n.recorder.KnowArtist(ctx, n.p, raw, Full)
-		if err != nil {
-			n.p.Problem("top artist: %v", err)
-			continue
-		}
-		entries = append(entries, about.ExternalID)
+type listCheck string
+
+const (
+	listCheckedCleanly      listCheck = "checked-cleanly"
+	listCheckedWithProblems listCheck = "checked-with-problems"
+)
+
+func (c listCheck) and(other listCheck) listCheck {
+	if c == listCheckedWithProblems {
+		return c
 	}
-	n.topList(ctx, record.SignalTopArtistList, timeRange, entries)
+	return other
 }
 
-func (n snapshot) topTracks(ctx context.Context, timeRange TimeRange, tracks []json.RawMessage) {
-	entries := []topTrackEntry{}
-	for _, raw := range tracks {
+type listChange string
+
+const (
+	listUnchanged listChange = "unchanged"
+	listChanged   listChange = "changed"
+)
+
+func (n snapshot) topArtists(ctx context.Context, timeRange TimeRange, artists []json.RawMessage) listCheck {
+	check := listCheckedCleanly
+	entries := make([]*string, 0, len(artists))
+	for place, raw := range artists {
+		var ref reference
+		if err := json.Unmarshal(raw, &ref); err != nil || ref.ID == "" {
+			n.p.Problem("top artist %s place %d: no artist id", timeRange, place+1)
+			entries = append(entries, nil)
+			check = listCheckedWithProblems
+			continue
+		}
+		if _, err := n.recorder.KnowArtist(ctx, n.p, raw, Full); err != nil {
+			n.p.Problem("top artist %s: %v", ref.Name, err)
+			check = listCheckedWithProblems
+		}
+		entries = append(entries, &ref.ID)
+	}
+	return check.and(n.topList(ctx, record.SignalTopArtistList, timeRange, entries))
+}
+
+func (n snapshot) topTracks(ctx context.Context, timeRange TimeRange, tracks []json.RawMessage) listCheck {
+	check := listCheckedCleanly
+	entries := make([]*topTrackEntry, 0, len(tracks))
+	for place, raw := range tracks {
+		entry, err := topTrackEntryOf(raw)
+		if err != nil {
+			n.p.Problem("top track %s place %d: %v", timeRange, place+1, err)
+			entries = append(entries, nil)
+			check = listCheckedWithProblems
+			continue
+		}
 		var t track
 		if err := json.Unmarshal(raw, &t); err != nil {
-			n.p.Problem("top track: %v", err)
-			continue
-		}
-		album, err := n.recorder.KnowAlbum(ctx, n.p, t.Album, Simplified)
-		if err != nil {
+			n.p.Problem("top track %s: %v", entry.Track, err)
+			check = listCheckedWithProblems
+		} else if _, err := n.recorder.KnowAlbum(ctx, n.p, t.Album, Simplified); err != nil {
 			n.p.Problem("top track %s: %v", t.Name, err)
-			continue
+			check = listCheckedWithProblems
 		}
-		entries = append(entries, topTrackEntry{Track: t.ID, Album: album.ExternalID})
+		entries = append(entries, &entry)
 	}
-	n.topList(ctx, record.SignalTopTrackList, timeRange, entries)
+	return check.and(n.topList(ctx, record.SignalTopTrackList, timeRange, entries))
 }
 
-func (n snapshot) topList(ctx context.Context, signal string, timeRange TimeRange, entries any) {
+func topTrackEntryOf(raw json.RawMessage) (topTrackEntry, error) {
+	var t struct {
+		ID    string `json:"id"`
+		Album struct {
+			ID string `json:"id"`
+		} `json:"album"`
+	}
+	if err := json.Unmarshal(raw, &t); err != nil {
+		return topTrackEntry{}, err
+	}
+	if t.ID == "" || t.Album.ID == "" {
+		return topTrackEntry{}, errors.New("no track or album id")
+	}
+	return topTrackEntry{Track: t.ID, Album: t.Album.ID}, nil
+}
+
+func (n snapshot) topList(ctx context.Context, signal string, timeRange TimeRange, entries any) listCheck {
 	about := record.Identity{Source: ObservationSource, ExternalID: fmt.Sprintf("%s:%s", signal, timeRange)}
-	unchanged, err := n.sameAsNewestList(ctx, about, entries)
+	change, err := n.changeFromNewestList(ctx, about, entries)
 	if err != nil {
 		n.p.Problem("%s %s: %v", signal, timeRange, err)
-		return
+		return listCheckedWithProblems
 	}
-	if unchanged {
-		return
+	if change == listUnchanged {
+		return listCheckedCleanly
 	}
 	key := fmt.Sprintf("%s:%s:%s", signal, timeRange, n.day)
 	data := topListData{Range: timeRange, Day: n.day, Depth: topHundred, Entries: entries}
 	if _, err := n.recorder.Observe(ctx, n.p, about, signal, key, n.start, CountSnapshots, data); err != nil {
 		n.p.Problem("%s %s: %v", signal, timeRange, err)
+		return listCheckedWithProblems
 	}
+	return listCheckedCleanly
 }
 
-func (n snapshot) sameAsNewestList(ctx context.Context, about record.Identity, entries any) (bool, error) {
+func (n snapshot) changeFromNewestList(ctx context.Context, about record.Identity, entries any) (listChange, error) {
 	newest, err := n.recorder.Store.NewestObservation(ctx, about)
 	if errors.Is(err, store.ErrNotFound) {
-		return false, nil
+		return listChanged, nil
 	}
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	var stored struct {
 		Entries []any `json:"entries"`
 	}
 	if err := json.Unmarshal(newest.Data, &stored); err != nil {
-		return false, err
+		return "", err
 	}
 	fresh, err := asPlainJSON(entries)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return reflect.DeepEqual(stored.Entries, fresh), nil
+	if reflect.DeepEqual(stored.Entries, fresh) {
+		return listUnchanged, nil
+	}
+	return listChanged, nil
 }
 
 func asPlainJSON(entries any) ([]any, error) {
@@ -225,6 +283,9 @@ func (n snapshot) plays(ctx context.Context, plays []Play) {
 		var t track
 		if err := json.Unmarshal(play.Track, &t); err != nil {
 			n.p.Problem("play: %v", err)
+			continue
+		}
+		if t.ID == "" {
 			continue
 		}
 		album, err := n.recorder.KnowAlbum(ctx, n.p, t.Album, Simplified)

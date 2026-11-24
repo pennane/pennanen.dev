@@ -1252,10 +1252,14 @@ func sameJSON(t *testing.T, got json.RawMessage, want string) bool {
 	return reflect.DeepEqual(a, b)
 }
 
+func topTrackItem(trackID, albumID string) string {
+	return fmt.Sprintf(`{"id":%q,"name":"Track %s","album":{"id":%q,"name":"Album %s","artists":[{"id":"X","name":"Xena"}]},"artists":[{"id":"X","name":"Xena"}]}`, trackID, trackID, albumID, albumID)
+}
+
 func topTracks(tracks ...[2]string) string {
 	items := []string{}
 	for _, track := range tracks {
-		items = append(items, fmt.Sprintf(`{"id":%q,"name":"Track %s","album":{"id":%q,"name":"Album %s","artists":[{"id":"X","name":"Xena"}]},"artists":[{"id":"X","name":"Xena"}]}`, track[0], track[0], track[1], track[1]))
+		items = append(items, topTrackItem(track[0], track[1]))
 	}
 	return "[" + strings.Join(items, ",") + "]"
 }
@@ -1312,5 +1316,41 @@ func TestPlaysAreAboutTheTrack(t *testing.T) {
 	}
 	if _, err := h.store.ClaimOf(context.Background(), record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: "A"}, record.SourceSpotifyAlbum); err != nil {
 		t.Fatalf("album claim: %v", err)
+	}
+}
+
+func TestAListKeepsEveryPlaceWhenAnEntryCannotBeKnown(t *testing.T) {
+	fake := newFake()
+	uncreditedAlbum := `{"id":"T2","name":"Track T2","album":{"id":"B","name":"Beta","artists":[{"name":"Nobody"}]},"artists":[]}`
+	albumWithoutID := `{"id":"T3","name":"Track T3","album":{"name":"Nameless"},"artists":[]}`
+	fake.shortTermTracks = "[" + strings.Join([]string{topTrackItem("T1", "A"), uncreditedAlbum, albumWithoutID, topTrackItem("T4", "D")}, ",") + "]"
+	h := newHarness(t, fake, spotify.Connected)
+	report := h.run(t)
+	if len(report.Problems) == 0 {
+		t.Fatalf("report = %+v, want the entries that could not be known reported", report)
+	}
+	lists := h.lists(t, record.SignalTopTrackList, spotify.ShortTerm)
+	if len(lists) != 1 || !sameJSON(t, decodeTopList(t, lists[0]).Entries, `[{"track":"T1","album":"A"},{"track":"T2","album":"B"},null,{"track":"T4","album":"D"}]`) {
+		t.Fatalf("lists = %+v", lists)
+	}
+	if checked := h.checkedDays(t); len(checked) != 0 {
+		t.Fatalf("checked = %+v, want no checked day after a problem", checked)
+	}
+
+	fake.shortTermTracks = topTracks([2]string{"T1", "A"}, [2]string{"T4", "D"})
+	h.day = "2026-11-16"
+	h.run(t)
+	if checked := h.checkedDays(t); len(checked) != 1 || checked[0].Key != "top-lists-checked:2026-11-16" {
+		t.Fatalf("checked after a clean day = %+v", checked)
+	}
+}
+
+func TestALocalFilePlayIsSkippedQuietly(t *testing.T) {
+	fake := newFake()
+	fake.plays = `[{"played_at":"2026-11-14T19:00:00.000Z","track":{"id":null,"name":"Local","is_local":true,"album":{"id":null,"name":""},"artists":[]}},` + strings.Trim(playedAt("2026-11-14T20:00:00.000Z"), "[]") + `]`
+	h := newHarness(t, fake, spotify.Connected)
+	report := h.runPlays(t)
+	if report.State != syncs.Succeeded || len(report.Problems) != 0 || report.Counts[spotify.CountPlays] != 1 {
+		t.Fatalf("report = %+v", report)
 	}
 }
