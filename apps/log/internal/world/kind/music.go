@@ -9,7 +9,9 @@ const (
 	Album  = "album"
 	Track  = "track"
 
-	FieldListening = "listening"
+	FieldListening   = "listening"
+	FieldPlays       = "plays"
+	FieldAllTimeRank = "all_time_rank"
 
 	Listening = "listening"
 	Listened  = "listened"
@@ -17,12 +19,16 @@ const (
 	VariousArtists = "0LyfQWJT6nXafLPZqxe9Of"
 )
 
-var listeningField = Field{
-	Name:                    FieldListening,
-	Type:                    Int,
-	SourcesBestFirstAfterAP: []string{},
-	MeasuredBy:              record.SourceSpotify,
-	About:                   AboutAP,
+var listeningField = measuredBySpotify(FieldListening)
+
+func measuredBySpotify(name string) Field {
+	return Field{
+		Name:                    name,
+		Type:                    Int,
+		SourcesBestFirstAfterAP: []string{},
+		MeasuredBy:              record.SourceSpotify,
+		About:                   AboutAP,
+	}
 }
 
 func init() {
@@ -87,6 +93,8 @@ func init() {
 			{Name: "duration", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "isrc", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
+			measuredBySpotify(FieldPlays),
+			measuredBySpotify(FieldAllTimeRank),
 			{Name: "spotify_id", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 		},
