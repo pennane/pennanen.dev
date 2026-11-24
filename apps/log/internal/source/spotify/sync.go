@@ -147,47 +147,40 @@ const (
 )
 
 func (n snapshot) topArtists(ctx context.Context, timeRange TimeRange, artists []json.RawMessage) listCheck {
-	check := listCheckedCleanly
 	entries := make([]*string, 0, len(artists))
 	for place, raw := range artists {
 		var ref reference
 		if err := json.Unmarshal(raw, &ref); err != nil || ref.ID == "" {
 			n.p.Problem("top artist %s place %d: no artist id", timeRange, place+1)
 			entries = append(entries, nil)
-			check = listCheckedWithProblems
 			continue
 		}
 		if _, err := n.recorder.KnowArtist(ctx, n.p, raw, Full); err != nil {
 			n.p.Problem("top artist %s: %v", ref.Name, err)
-			check = listCheckedWithProblems
 		}
 		entries = append(entries, &ref.ID)
 	}
-	return check.and(n.topList(ctx, record.SignalTopArtistList, timeRange, entries))
+	return n.topList(ctx, record.SignalTopArtistList, timeRange, entries)
 }
 
 func (n snapshot) topTracks(ctx context.Context, timeRange TimeRange, tracks []json.RawMessage) listCheck {
-	check := listCheckedCleanly
 	entries := make([]*topTrackEntry, 0, len(tracks))
 	for place, raw := range tracks {
 		entry, err := topTrackEntryOf(raw)
 		if err != nil {
 			n.p.Problem("top track %s place %d: %v", timeRange, place+1, err)
 			entries = append(entries, nil)
-			check = listCheckedWithProblems
 			continue
 		}
 		var t track
 		if err := json.Unmarshal(raw, &t); err != nil {
 			n.p.Problem("top track %s: %v", entry.Track, err)
-			check = listCheckedWithProblems
 		} else if _, err := n.recorder.KnowAlbum(ctx, n.p, t.Album, Simplified); err != nil {
 			n.p.Problem("top track %s: %v", t.Name, err)
-			check = listCheckedWithProblems
 		}
 		entries = append(entries, &entry)
 	}
-	return check.and(n.topList(ctx, record.SignalTopTrackList, timeRange, entries))
+	return n.topList(ctx, record.SignalTopTrackList, timeRange, entries)
 }
 
 func topTrackEntryOf(raw json.RawMessage) (topTrackEntry, error) {

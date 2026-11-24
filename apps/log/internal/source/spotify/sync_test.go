@@ -1333,11 +1333,27 @@ func TestAListKeepsEveryPlaceWhenAnEntryCannotBeKnown(t *testing.T) {
 	if len(lists) != 1 || !sameJSON(t, decodeTopList(t, lists[0]).Entries, `[{"track":"T1","album":"A"},{"track":"T2","album":"B"},null,{"track":"T4","album":"D"}]`) {
 		t.Fatalf("lists = %+v", lists)
 	}
-	if checked := h.checkedDays(t); len(checked) != 0 {
-		t.Fatalf("checked = %+v, want no checked day after a problem", checked)
+	if checked := h.checkedDays(t); len(checked) != 1 || checked[0].Key != "top-lists-checked:2026-11-15" {
+		t.Fatalf("checked = %+v, want the day checked despite a bad entry", checked)
 	}
+}
 
-	fake.shortTermTracks = topTracks([2]string{"T1", "A"}, [2]string{"T4", "D"})
+func TestAListThatCannotBeStoredLeavesTheDayUnchecked(t *testing.T) {
+	h := newHarness(t, newFake(), spotify.Connected)
+	if _, err := h.db.Exec(`CREATE TRIGGER refuse_top_track_lists BEFORE INSERT ON record_observation
+		WHEN NEW.signal = 'top-track-list' BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	report := h.run(t)
+	if !slices.ContainsFunc(report.Problems, func(p string) bool { return strings.Contains(p, "refused") }) {
+		t.Fatalf("report = %+v, want the refused store reported", report)
+	}
+	if checked := h.checkedDays(t); len(checked) != 0 {
+		t.Fatalf("checked = %+v, want no checked day", checked)
+	}
+	if _, err := h.db.Exec(`DROP TRIGGER refuse_top_track_lists`); err != nil {
+		t.Fatal(err)
+	}
 	h.day = "2026-11-16"
 	h.run(t)
 	if checked := h.checkedDays(t); len(checked) != 1 || checked[0].Key != "top-lists-checked:2026-11-16" {
