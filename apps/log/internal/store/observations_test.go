@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 
@@ -37,5 +38,23 @@ func TestItemsLastObservedAs(t *testing.T) {
 	}
 	if want := []record.Identity{{Source: record.SourceSpotifyAlbum, ExternalID: "b"}}; !slices.Equal(got, want) {
 		t.Fatalf("identities = %v, want %v", got, want)
+	}
+}
+
+func TestNewestObservationIsTheLatestAboutAnIdentity(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	list := record.Identity{Source: "spotify", ExternalID: "top-track-list:short_term"}
+	if _, err := s.NewestObservation(ctx, list); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("err = %v, want not found", err)
+	}
+	for _, day := range []string{"2026-11-02", "2026-11-01"} {
+		if _, err := s.Observe(ctx, record.Observation{About: list, Source: "spotify", Signal: "top-track-list", Key: "top-track-list:short_term:" + day, ObservedAt: day + "T03:00:00Z", Data: json.RawMessage(`{"day":"` + day + `"}`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newest, err := s.NewestObservation(ctx, list)
+	if err != nil || newest.Key != "top-track-list:short_term:2026-11-02" || newest.About != list || string(newest.Data) != `{"day":"2026-11-02"}` {
+		t.Fatalf("newest = %+v, %v", newest, err)
 	}
 }

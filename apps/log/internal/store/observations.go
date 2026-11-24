@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"strings"
@@ -90,6 +92,24 @@ func (s *Store) IdentitiesLastObservedAs(ctx context.Context, source string, sig
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func (s *Store) NewestObservation(ctx context.Context, about record.Identity) (record.Observation, error) {
+	o := record.Observation{About: about}
+	var data string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT source, signal, key, observed_at, data FROM record_observation
+		WHERE about_source = ? AND about_external_id = ?
+		ORDER BY observed_at DESC, id DESC LIMIT 1`, about.Source, about.ExternalID).
+		Scan(&o.Source, &o.Signal, &o.Key, &o.ObservedAt, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return record.Observation{}, ErrNotFound
+	}
+	if err != nil {
+		return record.Observation{}, err
+	}
+	o.Data = json.RawMessage(data)
+	return o, nil
 }
 
 func (s *Store) HasObservationKeyWithPrefix(ctx context.Context, source, prefix string) (bool, error) {
