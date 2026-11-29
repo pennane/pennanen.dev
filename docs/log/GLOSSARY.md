@@ -269,6 +269,11 @@ first; a **banner** the one a row or an item page shows, wide first.
 
 **Tag title** — what public pages show for a tag; the tag itself is its id.
 
+**Play history** — what a track's or album's public page shows of its
+plays: how many, the month first heard, the day last played and the plays
+of every month between. A day is the finest it gets; an album's is its
+tracks' together.
+
 ## Kinds
 
 **game** — identity IGDB. Statuses `untriaged`, `never-played`,
@@ -294,8 +299,10 @@ listening.
 **track** — a recording, the same item on every release it appears on,
 identity its ISRC, or its Spotify id when it has none. Remasters and live
 versions have their own ISRCs and stay apart. Statuses `untriaged`,
-`listened`. Measures: `plays`, and `all_time_rank`, its place in the newest
-all-time top list; both are shown per track on the album's page.
+`listened`. Logged `listened` from its first play. Linked `by` its first
+artist and `with` the rest. Measures: `plays`, and `all_time_rank`, its
+place in the newest all-time top list; both are shown per track on the
+album's page.
 
 ## Sources
 
@@ -340,6 +347,7 @@ top lists checked row per day, plays, saves and unsaves are observations.
   entries is taken after the plays are added and is the stored value.
 - The `listening` and `listened` checks read every place of a list, not
   only the first 100.
+- Every played track is fetched and logged `listened` from its first play.
 - Tracklists are fetched for logged albums only, in batches of 50 when out
   of step.
 - The refresh token is a stored secret.
