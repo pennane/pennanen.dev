@@ -41,6 +41,7 @@ type fakeSpotify struct {
 	isrcs            map[string]string
 	albumTracks      map[string]string
 	trackFetches     atomic.Int64
+	tracksGone       map[string]struct{}
 }
 
 func (f *fakeSpotify) handler(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +81,10 @@ func (f *fakeSpotify) handler(w http.ResponseWriter, r *http.Request) {
 		f.trackFetches.Add(1)
 		items := []string{}
 		for _, id := range strings.Split(r.URL.Query().Get("ids"), ",") {
+			if _, gone := f.tracksGone[id]; gone {
+				items = append(items, "null")
+				continue
+			}
 			items = append(items, fmt.Sprintf(`{"id":%q,"name":"Song %s","duration_ms":200400,"external_ids":{"isrc":%q}}`, id, id, f.isrcs[id]))
 		}
 		fmt.Fprintf(w, `{"tracks":[%s]}`, strings.Join(items, ","))
@@ -1368,5 +1373,29 @@ func TestALocalFilePlayIsSkippedQuietly(t *testing.T) {
 	report := h.runPlays(t)
 	if report.State != syncs.Succeeded || len(report.Problems) != 0 || report.Counts[spotify.CountPlays] != 1 {
 		t.Fatalf("report = %+v", report)
+	}
+}
+
+func TestAPlayedTrackBecomesAnItem(t *testing.T) {
+	h := newHarness(t, newFake(), spotify.Connected)
+	if report := h.runPlays(t); report.State != syncs.Succeeded || len(report.Problems) != 0 {
+		t.Fatalf("report = %+v", report)
+	}
+	view, err := h.store.GetItem(context.Background(), h.item(t, record.SourceSpotifyTrackID, "T"))
+	if err != nil || view.Kind != kind.Track {
+		t.Fatalf("played track = %+v, %v", view, err)
+	}
+}
+
+func TestAPlayedTrackSpotifyCannotReturnIsAProblemNotAFailure(t *testing.T) {
+	fake := newFake()
+	fake.tracksGone = map[string]struct{}{"T": {}}
+	h := newHarness(t, fake, spotify.Connected)
+	report := h.runPlays(t)
+	if report.State != syncs.Succeeded || len(report.Problems) != 1 {
+		t.Fatalf("report = %+v, want one problem", report)
+	}
+	if plays := h.recorded(t, record.Identity{Source: record.SourceSpotifyTrackID, ExternalID: "T"}, record.SignalPlay); len(plays) != 1 {
+		t.Fatalf("plays = %+v, want the play kept", plays)
 	}
 }

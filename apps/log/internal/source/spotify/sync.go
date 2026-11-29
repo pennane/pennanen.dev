@@ -62,6 +62,9 @@ func (s *Syncer) WorkPlays(ctx context.Context, p *syncs.Progress) error {
 	}
 	snap.plays(ctx, plays)
 	snap.recorder.RefreshClaims(ctx, p, s.Client)
+	if err := knowPlayedTracks(ctx, s.Store, s.Client, p); err != nil {
+		return err
+	}
 	return ctx.Err()
 }
 
@@ -106,6 +109,9 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 		p.Problem("logging and weighing what the rules say: %v", err)
 	}
 	if err := fillTracklists(ctx, s.Store, s.Client, p); err != nil {
+		return err
+	}
+	if err := knowPlayedTracks(ctx, s.Store, s.Client, p); err != nil {
 		return err
 	}
 	return ctx.Err()

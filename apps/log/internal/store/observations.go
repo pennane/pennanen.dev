@@ -132,3 +132,24 @@ func (s *Store) itemIDsWith(ctx context.Context, q queryer, query string, args .
 	}
 	return itemIDs, rows.Err()
 }
+
+func (s *Store) ObservedButUnknown(ctx context.Context, source, signal, aboutSource string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT o.about_external_id FROM record_observation o
+		WHERE o.source = ? AND o.signal = ? AND o.about_source = ?
+			AND NOT EXISTS (SELECT 1 FROM item_identity i WHERE i.source = o.about_source AND i.external_id = o.about_external_id)
+		ORDER BY o.about_external_id`, source, signal, aboutSource)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

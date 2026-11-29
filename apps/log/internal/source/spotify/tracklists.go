@@ -76,6 +76,35 @@ func fillTracklists(ctx context.Context, st *store.Store, c *Client, p *syncs.Pr
 	return ctx.Err()
 }
 
+func knowPlayedTracks(ctx context.Context, st *store.Store, c *Client, p *syncs.Progress) error {
+	unknown, err := st.ObservedButUnknown(ctx, ObservationSource, record.SignalPlay, record.SourceSpotifyTrackID)
+	if err != nil || len(unknown) == 0 {
+		return err
+	}
+	fetched, err := c.Tracks(ctx, unknown)
+	if err != nil {
+		p.Problem("%s: %v", record.SourceSpotifyTrack, err)
+	}
+	returned := map[string]struct{}{}
+	for _, raw := range fetched {
+		spotifyID, _, err := knowTrack(ctx, st, p, raw)
+		if err != nil {
+			p.Problem("track %s: %v", spotifyID, err)
+			continue
+		}
+		returned[spotifyID] = struct{}{}
+	}
+	for _, trackID := range unknown {
+		if _, known := returned[trackID]; !known {
+			p.Problem("played track %s did not come back", trackID)
+		}
+	}
+	if len(returned) > 0 {
+		p.ChangedData()
+	}
+	return ctx.Err()
+}
+
 func unknownTracks(ctx context.Context, st *store.Store, trackIDs []string) ([]string, error) {
 	unknown := []string{}
 	for _, trackID := range trackIDs {
