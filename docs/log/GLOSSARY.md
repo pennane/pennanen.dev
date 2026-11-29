@@ -324,11 +324,11 @@ later diary watch or an export without it. Nightly syncs
 see only page one of the watchlist; an uploaded export ZIP settles the rest.
 Ratings, likes and reviews are `letterboxd-take`.
 
-**Spotify** — music, nightly. Top artists and tracks per range per day,
-plays, saves and unsaves are observations.
+**Spotify** — music, nightly. Top lists (each stored when it changes), a
+top lists checked row per day, plays, saves and unsaves are observations.
 - Every artist ever in a top-artist list, and the main artist of every saved
   album, is logged. An artist is `listening` while it is in the 4-week list
-  of the newest day any top-artist list was recorded, `listened` otherwise.
+  current on the newest checked day, `listened` otherwise.
 - Every saved album is logged, `want` until any of its tracks has been in a
   top-track list or played, then `listened`. Unsaving withdraws nothing.
 - Top lists are fetched 100 deep and stored when they change. Listening
