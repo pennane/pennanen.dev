@@ -10,6 +10,8 @@ import {
   isPublicKind,
   itemPath,
   kindTitle,
+  monthPhrase,
+  playHistoryLine,
   pageFieldsOf,
   shownTake,
   statusLabel,
@@ -20,7 +22,12 @@ import {
   toListed,
   trackListeningOf
 } from '../../../../../lib/log/present'
-import { logPublic, type PublicItem, type PublicParts } from '../../../../../lib/log/public-api'
+import {
+  logPublic,
+  type PlayHistory,
+  type PublicItem,
+  type PublicParts
+} from '../../../../../lib/log/public-api'
 import { baseUrl } from '../../../../sitemap'
 import { Prose } from '../../components/Prose'
 import { ScoreParts } from '../../components/Scores'
@@ -113,6 +120,38 @@ const lengthOf = (fields: Record<string, unknown>) => {
   return `${minutes}:${String(seconds % SECONDS_PER_MINUTE).padStart(2, '0')}`
 }
 
+type Part = PublicParts['items'][number]
+
+const PartTitle = ({ part }: { part: Part }) => {
+  const title = textField(part.fields, 'title')
+  if (part.slug === undefined) return <span>{title}</span>
+  return <Link href={itemPath({ kind: part.kind, slug: part.slug })}>{title}</Link>
+}
+
+const Plays = ({ history, fields }: { history: PlayHistory; fields: PublicItem['fields'] }) => {
+  const busiest = Math.max(1, ...history.byMonth.map((month) => month.plays))
+  return (
+    <section>
+      <Stack gap={Gap.medium} alignItems="stretch">
+        <MetaLine>
+          <span>{playHistoryLine(history, fields)}</span>
+        </MetaLine>
+        {history.byMonth.length > 1 && (
+          <ol className={styles.months} aria-label="plays per month">
+            {history.byMonth.map(({ month, plays }) => (
+              <li
+                key={month}
+                title={`${monthPhrase(month)}: ${plays} ${plays === 1 ? 'play' : 'plays'}`}
+                style={{ height: `${(plays / busiest) * 100}%` }}
+              />
+            ))}
+          </ol>
+        )}
+      </Stack>
+    </section>
+  )
+}
+
 const Parts = ({ parts }: { parts: PublicParts }) => (
   <section>
     <Stack gap={Gap.large} alignItems="stretch">
@@ -124,11 +163,13 @@ const Parts = ({ parts }: { parts: PublicParts }) => (
       <ol className={styles.parts}>
         {parts.items.map((part, i) => (
           <li key={i}>
-            <span>{textField(part.fields, 'title')}</span>
+            <PartTitle part={part} />
             <MetaLine>
               <ScoreParts kind={part.kind} scores={part.scores} />
               {lengthOf(part.fields) && <span>{lengthOf(part.fields)}</span>}
-              {trackListeningOf(part.fields) && <span>{trackListeningOf(part.fields)}</span>}
+              {trackListeningOf(part.fields, part.playHistory) && (
+                <span>{trackListeningOf(part.fields, part.playHistory)}</span>
+              )}
             </MetaLine>
           </li>
         ))}
@@ -207,6 +248,7 @@ export default async function ItemPage({ params }: { params: Params }) {
           ))}
         </dl>
       )}
+      {item.playHistory && <Plays history={item.playHistory} fields={item.fields} />}
       {item.parts && <Parts parts={item.parts} />}
       <OutsideTakes item={item} />
       {item.prose.trim() && <Visions prose={item.prose} />}

@@ -15,17 +15,35 @@ const rankSchema = z
   .nullish()
   .transform((rank) => rank ?? undefined)
 
+const playHistorySchema = z
+  .object({
+    plays: z.number(),
+    firstHeard: z.string(),
+    lastPlayed: z.string(),
+    byMonth: z
+      .array(z.object({ month: z.string(), plays: z.number() }))
+      .nullish()
+      .transform((months) => months ?? [])
+  })
+  .nullish()
+  .transform((history) => history ?? undefined)
+
 const partsSchema = z
   .object({
     title: z.string(),
     items: z.array(
       z.object({
         kind: z.string(),
+        slug: z
+          .string()
+          .nullish()
+          .transform((slug) => slug ?? undefined),
         fields: z
           .record(z.unknown())
           .nullish()
           .transform((fields) => fields ?? {}),
-        scores: scoresSchema
+        scores: scoresSchema,
+        playHistory: playHistorySchema
       })
     )
   })
@@ -68,7 +86,8 @@ const publicItemSchema = z.object({
     .array(z.object({ source: z.string(), values: z.record(z.unknown()), fetchedAt: z.string() }))
     .nullish()
     .transform((takes) => takes ?? []),
-  parts: partsSchema
+  parts: partsSchema,
+  playHistory: playHistorySchema
 })
 
 const publicKindSchema = z.object({ name: z.string(), untriaged: z.number() })
@@ -76,6 +95,8 @@ const publicKindSchema = z.object({ name: z.string(), untriaged: z.number() })
 export type PublicItem = z.infer<typeof publicItemSchema>
 
 export type PublicParts = NonNullable<PublicItem['parts']>
+
+export type PlayHistory = NonNullable<PublicItem['playHistory']>
 
 const NOT_FOUND = 404
 

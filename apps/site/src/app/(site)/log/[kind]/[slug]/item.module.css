@@ -105,3 +105,21 @@
   margin-left: 0.5rem;
   color: var(--foreground-secondary);
 }
+
+.months {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 3rem;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.months li {
+  flex: 1 1 0;
+  max-width: 1.5rem;
+  min-height: 1px;
+  background: var(--foreground-secondary);
+  opacity: 0.6;
+  border-radius: 1px;
+}

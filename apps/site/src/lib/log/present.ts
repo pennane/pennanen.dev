@@ -1,4 +1,4 @@
-import type { PublicItem } from './public-api'
+import type { PlayHistory, PublicItem } from './public-api'
 import type {
   Axis,
   DismissalChange,
@@ -340,12 +340,48 @@ const positiveField = (fields: Fields, name: string) => {
   return value !== undefined && value > 0 ? value : undefined
 }
 
-export const trackListeningOf = (fields: Fields) => {
+const playsLabel = (plays: number) => `${plays} ${plays === 1 ? 'play' : 'plays'}`
+
+export const trackListeningOf = (fields: Fields, history?: Pick<PlayHistory, 'lastPlayed'>) => {
   const plays = positiveField(fields, 'plays')
   const rank = positiveField(fields, 'all_time_rank')
   const shown = [
-    plays === undefined ? [] : [`${plays} ${plays === 1 ? 'play' : 'plays'}`],
-    rank === undefined ? [] : [`#${rank} all time`]
+    plays === undefined ? [] : [playsLabel(plays)],
+    rank === undefined ? [] : [`#${rank} all time`],
+    history === undefined ? [] : [`last played ${lastPlayedPhrase(history.lastPlayed, new Date())}`]
   ].flat()
   return shown.length > 0 ? shown.join(' · ') : undefined
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const DAYS_IN_A_WEEK = 7
+const DAYS_IN_TWO_WEEKS = 14
+
+const monthName = (date: Date) => date.toLocaleString('en', { month: 'long', timeZone: 'UTC' })
+
+const startOfUTCDay = (date: Date) =>
+  Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+
+export const lastPlayedPhrase = (day: string, today: Date) => {
+  const played = new Date(`${day}T00:00:00Z`)
+  const daysAgo = Math.round((startOfUTCDay(today) - played.getTime()) / DAY_MS)
+  if (daysAgo < DAYS_IN_A_WEEK) return 'this week'
+  if (daysAgo < DAYS_IN_TWO_WEEKS) return 'last week'
+  if (played.getUTCFullYear() === today.getUTCFullYear()) return `in ${monthName(played)}`
+  return `in ${played.getUTCFullYear()}`
+}
+
+export const monthPhrase = (month: string) => {
+  const date = new Date(`${month}-01T00:00:00Z`)
+  return `${monthName(date)} ${date.getUTCFullYear()}`
+}
+
+export const playHistoryLine = (history: PlayHistory, fields: Fields) => {
+  const rank = positiveField(fields, 'all_time_rank')
+  return [
+    playsLabel(history.plays),
+    ...(rank === undefined ? [] : [`#${rank} all time`]),
+    `first heard ${monthPhrase(history.firstHeard)}`,
+    `last played ${lastPlayedPhrase(history.lastPlayed, new Date())}`
+  ].join(' · ')
 }
