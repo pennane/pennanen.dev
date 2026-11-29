@@ -38,6 +38,7 @@ list their tracks, but a track showed nothing about listening.
 ## Consequences
 
 - About 6000 rows a day become at most 7 rows a day.
-- The listening of albums that lived in the deep tail drops until plays
-  accrue.
+- The listening of albums that lived in the deep tail drops to 0 until
+  plays accrue; on 2026-11-24 that was 347 of 530 logged albums and
+  artists. The streaming history export fills them back in with every play.
 - The streaming history export lands as plays on tracks.
