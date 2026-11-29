@@ -1399,3 +1399,27 @@ func TestAPlayedTrackSpotifyCannotReturnIsAProblemNotAFailure(t *testing.T) {
 		t.Fatalf("plays = %+v, want the play kept", plays)
 	}
 }
+
+func TestAPlayedTrackIsListenedWithinTheHour(t *testing.T) {
+	h := newHarness(t, newFake(), spotify.Connected)
+	h.runPlays(t)
+	if status, setBy := h.status(t, h.item(t, record.SourceSpotifyTrackID, "T")); status != kind.Listened || setBy != spotify.RuleTrack {
+		t.Fatalf("played track = %s by %s, want listened by spotify-track", status, setBy)
+	}
+}
+
+func TestADismissedTrackStaysDismissedAfterAPlay(t *testing.T) {
+	fake := newFake()
+	h := newHarness(t, fake, spotify.Connected)
+	h.runPlays(t)
+	track := h.item(t, record.SourceSpotifyTrackID, "T")
+	dismissed := store.Dismissed
+	if err := h.store.ChangeEntry(context.Background(), track, store.EntryChange{Dismissal: &dismissed}); err != nil {
+		t.Fatal(err)
+	}
+	fake.plays = playedAt("2026-11-15T10:00:00.000Z")
+	h.runPlays(t)
+	if view, err := h.store.GetItem(context.Background(), track); err != nil || view.DismissedAt == "" {
+		t.Fatalf("dismissed track = %+v, %v, want it still dismissed", view, err)
+	}
+}

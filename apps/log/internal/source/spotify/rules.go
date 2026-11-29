@@ -16,6 +16,7 @@ import (
 const (
 	RuleArtist = "spotify-artist"
 	RuleAlbum  = "spotify-album"
+	RuleTrack  = "spotify-track"
 )
 
 const secondLayout = "2006-01-02T15:04:05Z"
@@ -60,8 +61,12 @@ func propose(r records, mainArtists []mainArtist) []rule.Proposal {
 			}
 		}
 	}
+	firstPlayed := map[int64]string{}
 	for _, p := range r.plays {
 		heard(p.album, p.at)
+		if itemID, known := r.items.tracks[p.track]; known {
+			firstPlayed[itemID] = earlier(firstPlayed[itemID], atSecond(p.at))
+		}
 	}
 	firstListed := map[int64]string{}
 	for _, list := range r.artistLists {
@@ -87,6 +92,9 @@ func propose(r records, mainArtists []mainArtist) []rule.Proposal {
 		if _, listed := firstListed[itemID]; !listed {
 			byItem[itemID] = append(byItem[itemID], artistProposals(itemID, "", snapshots, saved)...)
 		}
+	}
+	for itemID, at := range firstPlayed {
+		byItem[itemID] = append(byItem[itemID], trackProposals(itemID, at)...)
 	}
 	var proposals []rule.Proposal
 	for _, itemID := range slices.Sorted(maps.Keys(byItem)) {
@@ -148,6 +156,11 @@ func albumProposals(itemID int64, album heardTimes) []rule.Proposal {
 		proposals = append(proposals, applyingStatus(itemID, RuleAlbum, kind.Want, album.firstSaved))
 	}
 	return proposals
+}
+
+func trackProposals(itemID int64, firstPlayed string) []rule.Proposal {
+	logged := rule.Proposal{ItemID: itemID, Rule: RuleTrack, Subject: rule.SubjectEntry, Value: rule.EntryLogged, Strength: rule.Applying}
+	return []rule.Proposal{logged, applyingStatus(itemID, RuleTrack, kind.Listened, firstPlayed)}
 }
 
 func artistProposals(itemID int64, firstListed string, snapshots []artistSnapshot, firstSavedBehind string) []rule.Proposal {

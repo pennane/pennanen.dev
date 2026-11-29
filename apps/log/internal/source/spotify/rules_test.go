@@ -191,10 +191,16 @@ func TestHeardAlbumIsListenedFromFirstHearing(t *testing.T) {
 		}},
 		items: knownItems(),
 	}, nil)
-	assertProposals(t, got, []rule.Proposal{logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Listened, "2025-06-01T03:00:00Z")})
+	assertProposals(t, got, []rule.Proposal{
+		logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Listened, "2025-06-01T03:00:00Z"),
+		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
+	})
 
 	unsaved := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00.589Z")}, items: knownItems()}, nil)
-	assertProposals(t, unsaved, []rule.Proposal{status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z")})
+	assertProposals(t, unsaved, []rule.Proposal{
+		status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z"),
+		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
+	})
 }
 
 func TestArtistInEveryRecentSnapshotIsListeningSinceTheRunBegan(t *testing.T) {
@@ -243,7 +249,10 @@ func TestArtistOnlyInLongerListsIsListenedFromItsFirstListing(t *testing.T) {
 
 func TestStrangerArtistSaysNothing(t *testing.T) {
 	got := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []mainArtist{{albumID: discovery, artistID: strangers}})
-	assertProposals(t, got, []rule.Proposal{status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z")})
+	assertProposals(t, got, []rule.Proposal{
+		status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z"),
+		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
+	})
 }
 
 func TestAnEmptyShortTermListingIsASnapshotTheArtistDroppedOutOf(t *testing.T) {
@@ -575,4 +584,20 @@ func TestATrackIsMeasuredFromStoredPlaysAndLists(t *testing.T) {
 		{ItemID: trackG, Field: kind.FieldAllTimeRank, Value: 2},
 		{ItemID: trackG, Field: kind.FieldPlays, Value: 3},
 	})
+}
+
+func TestAPlayedTrackIsListenedFromItsFirstPlay(t *testing.T) {
+	got := propose(records{
+		plays: []play{playOf(aroundT, discovery, "2026-11-20T08:00:00.000Z"), playOf(aroundT, discovery, "2026-11-14T15:54:00.000Z")},
+		items: identities{albums: map[string]int64{}, artists: map[string]int64{}, tracks: map[string]int64{externalID(aroundT): aroundT}},
+	}, nil)
+	assertProposals(t, got, []rule.Proposal{logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2026-11-14T15:54:00Z")})
+}
+
+func TestATrackWithoutPlaysSaysNothing(t *testing.T) {
+	got := propose(records{
+		trackLists: []topList[topTrackEntry]{trackList(ShortTerm, 1, theTrack(aroundT, discovery))},
+		items:      identities{albums: map[string]int64{}, artists: map[string]int64{}, tracks: map[string]int64{externalID(aroundT): aroundT}},
+	}, nil)
+	assertProposals(t, got, nil)
 }
