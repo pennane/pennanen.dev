@@ -140,7 +140,11 @@ type SpotifyTrack struct {
 	ExternalIDs struct {
 		ISRC string `json:"isrc"`
 	} `json:"external_ids"`
+	Album struct {
+		Name string `json:"name"`
+	} `json:"album"`
 	Artists []struct {
+		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"artists"`
 	ExternalURLs SpotifyExternalURLs `json:"external_urls"`
@@ -154,12 +158,18 @@ func readSpotifyTrack(raw json.RawMessage) (map[string]any, error) {
 		return nil, err
 	}
 	credited := make([]string, 0, len(t.Artists))
+	creditedIDs := make([]string, 0, len(t.Artists))
 	for _, artist := range t.Artists {
 		credited = append(credited, artist.Name)
+		if artist.ID != "" {
+			creditedIDs = append(creditedIDs, artist.ID)
+		}
 	}
 	values := withoutEmpty(map[string]any{
 		"title":      t.Name,
 		"artists":    credited,
+		"artist_ids": creditedIDs,
+		"album":      t.Album.Name,
 		"isrc":       t.ExternalIDs.ISRC,
 		"spotify_id": t.ID,
 		"link":       t.ExternalURLs.Spotify,

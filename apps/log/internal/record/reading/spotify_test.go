@@ -117,3 +117,14 @@ func TestTracksAreMissingWhenAbsent(t *testing.T) {
 		t.Errorf("album without total_tracks has tracks in %v", album)
 	}
 }
+
+func TestReadSpotifyTrackNamesItsAlbumAndArtists(t *testing.T) {
+	raw := json.RawMessage(`{"id":"T","name":"Think","album":{"id":"A","name":"Zed"},"artists":[{"id":"X","name":"Xena"},{"id":"Y","name":"Yara"}]}`)
+	got, err := Read(record.SourceSpotifyTrack, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["album"] != "Zed" || !reflect.DeepEqual(got["artist_ids"], []string{"X", "Y"}) {
+		t.Errorf("track = %v, want album Zed and artist ids X, Y", got)
+	}
+}

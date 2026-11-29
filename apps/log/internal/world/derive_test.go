@@ -247,3 +247,15 @@ func TestMatchedAndLegacyReadingsAreTheirData(t *testing.T) {
 		}
 	}
 }
+
+func TestATrackIsByItsFirstArtistAndWithTheRest(t *testing.T) {
+	reading := map[string]any{"spotify_id": "t", "artist_ids": []any{"a", "b"}}
+	got := world.Derive(identity(t, "spotify-track:isrc"), reading)
+	want := []world.AssertedLink{
+		link(t, "spotify-track:isrc", "by", "spotify-artist:a", 0),
+		link(t, "spotify-track:isrc", "with", "spotify-artist:b", 0),
+	}
+	if !slices.Equal(got.Links, want) {
+		t.Fatalf("links = %+v", got.Links)
+	}
+}

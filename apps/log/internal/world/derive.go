@@ -60,7 +60,7 @@ func Derive(id record.Identity, reading map[string]any) Derivation {
 		return Derivation{Kind: kind.Album, Links: albumLinks(id, reading)}
 	case record.SourceSpotifyTrack:
 		spotifyID, _ := reading["spotify_id"].(string)
-		return Derivation{Kind: kind.Track, About: identitiesOf(record.SourceSpotifyTrackID, spotifyID)}
+		return Derivation{Kind: kind.Track, About: identitiesOf(record.SourceSpotifyTrackID, spotifyID), Links: artistLinks(id, reading)}
 	case record.SourceAP:
 		return deriveAp(id, reading)
 	case record.SourceMatched, record.SourceLegacy:
@@ -86,15 +86,20 @@ func deriveLetterboxd(reading map[string]any) Derivation {
 	return derived
 }
 
-func albumLinks(album record.Identity, reading map[string]any) []AssertedLink {
+func artistLinks(credited record.Identity, reading map[string]any) []AssertedLink {
 	links := []AssertedLink{}
 	for i, artistID := range stringsOf(reading["artist_ids"]) {
 		linkType := kind.LinkWith
 		if i == 0 && artistID != kind.VariousArtists {
 			linkType = kind.LinkBy
 		}
-		links = append(links, AssertedLink{From: album, Type: linkType, To: record.Identity{Source: record.SourceSpotifyArtist, ExternalID: artistID}})
+		links = append(links, AssertedLink{From: credited, Type: linkType, To: record.Identity{Source: record.SourceSpotifyArtist, ExternalID: artistID}})
 	}
+	return links
+}
+
+func albumLinks(album record.Identity, reading map[string]any) []AssertedLink {
+	links := artistLinks(album, reading)
 	for i, trackID := range stringsOf(reading["track_ids"]) {
 		links = append(links, AssertedLink{
 			From:     record.Identity{Source: record.SourceSpotifyTrackID, ExternalID: trackID},

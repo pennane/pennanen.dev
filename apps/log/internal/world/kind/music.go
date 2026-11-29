@@ -90,6 +90,7 @@ func init() {
 		Fields: []Field{
 			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "artists", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
+			{Name: "album", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "duration", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "isrc", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
