@@ -13,21 +13,22 @@ import (
 )
 
 type PublicItem struct {
-	Kind       string            `json:"kind"`
-	Slug       string            `json:"slug"`
-	Fields     map[string]any    `json:"fields"`
-	Status     string            `json:"status"`
-	Scores     map[string]string `json:"scores"`
-	Rank       *PublicRank       `json:"rank,omitempty"`
-	Order      int               `json:"order,omitempty"`
-	Tags       []string          `json:"tags"`
-	Blurb      string            `json:"blurb"`
-	TimeSpent  store.TimeSpent   `json:"timeSpent,omitempty"`
-	UpdatedAt  string            `json:"updatedAt"`
-	Prose      string            `json:"prose,omitempty"`
-	ProseWords int               `json:"proseWords"`
-	Takes      []verdict.Take    `json:"takes"`
-	Parts      *PublicParts      `json:"parts,omitempty"`
+	Kind        string            `json:"kind"`
+	Slug        string            `json:"slug"`
+	Fields      map[string]any    `json:"fields"`
+	Status      string            `json:"status"`
+	Scores      map[string]string `json:"scores"`
+	Rank        *PublicRank       `json:"rank,omitempty"`
+	Order       int               `json:"order,omitempty"`
+	Tags        []string          `json:"tags"`
+	Blurb       string            `json:"blurb"`
+	TimeSpent   store.TimeSpent   `json:"timeSpent,omitempty"`
+	UpdatedAt   string            `json:"updatedAt"`
+	Prose       string            `json:"prose,omitempty"`
+	ProseWords  int               `json:"proseWords"`
+	Takes       []verdict.Take    `json:"takes"`
+	Parts       *PublicParts      `json:"parts,omitempty"`
+	PlayHistory *PlayHistory      `json:"playHistory,omitempty"`
 }
 
 type PublicParts struct {
@@ -36,9 +37,11 @@ type PublicParts struct {
 }
 
 type PublicPart struct {
-	Kind   string            `json:"kind"`
-	Fields map[string]any    `json:"fields"`
-	Scores map[string]string `json:"scores,omitempty"`
+	Kind        string            `json:"kind"`
+	Slug        string            `json:"slug,omitempty"`
+	Fields      map[string]any    `json:"fields"`
+	Scores      map[string]string `json:"scores,omitempty"`
+	PlayHistory *PlayHistory      `json:"playHistory,omitempty"`
 }
 
 type PublicRank struct {
@@ -260,6 +263,10 @@ func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
+	if item.PlayHistory, err = s.playHistoryOfItem(r, view); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, item)
 }
 
@@ -276,12 +283,17 @@ func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule
 	for _, v := range views {
 		byID[v.ID] = v
 	}
+	playDays, err := s.Store.PlayDays(r.Context(), partIDs)
+	if err != nil {
+		return nil, err
+	}
 	parts := make([]PublicPart, 0, len(partIDs))
 	for _, id := range partIDs {
 		v := byID[id]
-		part := PublicPart{Kind: v.Kind, Fields: withoutPrivateFields(v.Kind, v.Verdicts.Values)}
+		part := PublicPart{Kind: v.Kind, Fields: withoutPrivateFields(v.Kind, v.Verdicts.Values), PlayHistory: playHistoryOf(playDays[id], WithoutMonths)}
 		if v.Entry != nil && isPublic(v) {
 			part.Scores = v.Entry.EveryScore()
+			part.Slug = v.Slug
 		}
 		parts = append(parts, part)
 	}

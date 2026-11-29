@@ -58,3 +58,21 @@ func TestNewestObservationIsTheLatestAboutAnIdentity(t *testing.T) {
 		t.Fatalf("newest = %+v, %v", newest, err)
 	}
 }
+
+func TestPlayDaysAreDaysWithoutTimes(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	track, err := knowItem(ctx, s, record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: "t"}, map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []string{"2026-11-20T08:00:00.000Z", "2026-11-14T15:54:00.000Z"} {
+		if _, err := observeOnItem(ctx, s, store.Observation{ItemID: track, Source: "spotify", Signal: record.SignalPlay, Key: "play:" + at, ObservedAt: at, Data: json.RawMessage(`{}`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	days, err := s.PlayDays(ctx, []int64{track})
+	if err != nil || !slices.Equal(days[track], []string{"2026-11-14", "2026-11-20"}) {
+		t.Fatalf("days = %v, %v", days, err)
+	}
+}
