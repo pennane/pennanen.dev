@@ -29,3 +29,7 @@ func (s *Store) LoggedIdentitiesNotDismissed(ctx context.Context, kindName, sour
 	}
 	return ids, rows.Err()
 }
+
+func (s *Store) WholesOf(ctx context.Context, partID int64) ([]int64, error) {
+	return s.itemIDs(ctx, `SELECT whole_id FROM part WHERE part_id = ? ORDER BY whole_id`, partID)
+}

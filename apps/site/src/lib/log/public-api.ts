@@ -87,7 +87,11 @@ const publicItemSchema = z.object({
     .nullish()
     .transform((takes) => takes ?? []),
   parts: partsSchema,
-  playHistory: playHistorySchema
+  playHistory: playHistorySchema,
+  partOf: z
+    .object({ kind: z.string(), slug: z.string(), title: z.string() })
+    .nullish()
+    .transform((whole) => whole ?? undefined)
 })
 
 const publicKindSchema = z.object({ name: z.string(), untriaged: z.number() })

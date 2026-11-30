@@ -19,7 +19,13 @@ to a track, without showing when exactly.
   so artists can sum their tracks later.
 - Public track and album pages carry a **play history**, read from the
   stored plays when the page is asked for. It holds days and months only:
-  no time of day leaves Go.
+  no time of day leaves Go. An entry's public `updatedAt` is a day too,
+  since a track's entry is made within the hour of its first play.
+- A track's page links the first public album it is part of; otherwise it
+  names its album as text.
+- The hourly plays sync asks Spotify only for tracks it newly saw played;
+  the nightly sync asks again for every played track still unknown, and
+  reports how many Spotify did not return as one problem.
 
 ## Consequences
 

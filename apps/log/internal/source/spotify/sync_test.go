@@ -1423,3 +1423,27 @@ func TestADismissedTrackStaysDismissedAfterAPlay(t *testing.T) {
 		t.Fatalf("dismissed track = %+v, %v, want it still dismissed", view, err)
 	}
 }
+
+func TestAGoneTrackIsAskedForOnlyWhenPlayedAgain(t *testing.T) {
+	fake := newFake()
+	fake.tracksGone = map[string]struct{}{"T": {}}
+	h := newHarness(t, fake, spotify.Connected)
+	h.runPlays(t)
+	fetches := fake.trackFetches.Load()
+	if report := h.runPlays(t); len(report.Problems) != 0 || fake.trackFetches.Load() != fetches {
+		t.Fatalf("report = %+v, fetches %d → %d, want the same plays to ask nothing again", report, fetches, fake.trackFetches.Load())
+	}
+}
+
+func TestGoneTracksAreOneProblem(t *testing.T) {
+	fake := newFake()
+	fake.plays = `[` + strings.Join([]string{
+		`{"played_at":"2026-11-14T19:00:00.000Z","track":{"id":"G1","name":"G1","album":{"id":"A","name":"Alpha","artists":[{"id":"X","name":"Xena"}]},"artists":[]}}`,
+		`{"played_at":"2026-11-14T19:05:00.000Z","track":{"id":"G2","name":"G2","album":{"id":"A","name":"Alpha","artists":[{"id":"X","name":"Xena"}]},"artists":[]}}`,
+	}, ",") + `]`
+	fake.tracksGone = map[string]struct{}{"G1": {}, "G2": {}}
+	h := newHarness(t, fake, spotify.Connected)
+	if report := h.runPlays(t); len(report.Problems) != 1 || !strings.Contains(report.Problems[0], "did not return: 2") {
+		t.Fatalf("report = %+v, want one problem counting both", report)
+	}
+}

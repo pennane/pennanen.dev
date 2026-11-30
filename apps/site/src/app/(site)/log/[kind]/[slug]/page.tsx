@@ -231,6 +231,13 @@ export default async function ItemPage({ params }: { params: Params }) {
             )}
             <Stack>
               <h1>{titleOf(item)}</h1>
+              {item.partOf && (
+                <MetaLine>
+                  <span>
+                    from <Link href={itemPath(item.partOf)}>{item.partOf.title || item.partOf.slug}</Link>
+                  </span>
+                </MetaLine>
+              )}
               {item.blurb && <Lede>{item.blurb}</Lede>}
               <Facts item={item} />
             </Stack>

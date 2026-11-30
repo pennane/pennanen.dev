@@ -162,3 +162,36 @@ func TestATrackPageNamesAnAlbumThatIsNotLogged(t *testing.T) {
 		t.Fatalf("track = %s", body)
 	}
 }
+
+func TestATrackPageLinksItsLoggedAlbum(t *testing.T) {
+	st, srv := albumWithTwoTracks(t)
+	ctx := context.Background()
+	first, _ := st.FindByIdentity(ctx, record.SourceSpotifyTrackID, "t1")
+	listened := kind.Listened
+	if err := st.ChangeEntry(ctx, first, store.EntryChange{Status: &listened}); err != nil {
+		t.Fatal(err)
+	}
+	view, _ := st.GetItem(ctx, first)
+	_, body := call(t, srv, "GET", "/public/items/track/"+view.Slug, "", "")
+	var item struct {
+		PartOf *struct {
+			Kind  string `json:"kind"`
+			Slug  string `json:"slug"`
+			Title string `json:"title"`
+		} `json:"partOf"`
+	}
+	if err := json.Unmarshal([]byte(body), &item); err != nil || item.PartOf == nil || item.PartOf.Kind != kind.Album || item.PartOf.Slug != "beta" || item.PartOf.Title != "Beta" {
+		t.Fatalf("track = %s", body)
+	}
+}
+
+func TestPublicUpdatedAtIsADay(t *testing.T) {
+	_, srv := albumWithTwoTracks(t)
+	_, body := call(t, srv, "GET", "/public/items/album/beta", "", "")
+	var item struct {
+		UpdatedAt string `json:"updatedAt"`
+	}
+	if err := json.Unmarshal([]byte(body), &item); err != nil || len(item.UpdatedAt) != len("2006-01-02") {
+		t.Fatalf("updatedAt = %q, want a day", item.UpdatedAt)
+	}
+}

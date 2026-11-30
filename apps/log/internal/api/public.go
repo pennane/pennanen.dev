@@ -29,6 +29,13 @@ type PublicItem struct {
 	Takes       []verdict.Take    `json:"takes"`
 	Parts       *PublicParts      `json:"parts,omitempty"`
 	PlayHistory *PlayHistory      `json:"playHistory,omitempty"`
+	PartOf      *PublicWhole      `json:"partOf,omitempty"`
+}
+
+type PublicWhole struct {
+	Kind  string `json:"kind"`
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
 }
 
 type PublicParts struct {
@@ -267,6 +274,10 @@ func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
+	if item.PartOf, err = s.publicWholeOf(r, view.ID, isPublic); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, item)
 }
 
@@ -318,7 +329,7 @@ func publicItem(v store.ItemView) PublicItem {
 		Tags:       v.Entry.Tags,
 		Blurb:      v.Entry.Blurb,
 		TimeSpent:  v.Entry.TimeSpent,
-		UpdatedAt:  v.Entry.UpdatedAt,
+		UpdatedAt:  dayOf(v.Entry.UpdatedAt),
 		ProseWords: len(strings.Fields(v.Entry.Prose)),
 		Takes:      publicTakes(v.Takes),
 	}
@@ -376,4 +387,31 @@ func asOrderValue(value any) (float64, bool) {
 		return n, true
 	}
 	return 0, false
+}
+
+const dayLength = len("2006-01-02")
+
+func dayOf(at string) string {
+	if len(at) < dayLength {
+		return at
+	}
+	return at[:dayLength]
+}
+
+func (s *Server) publicWholeOf(r *http.Request, partID int64, isPublic publicRule) (*PublicWhole, error) {
+	wholeIDs, err := s.Store.WholesOf(r.Context(), partID)
+	if err != nil || len(wholeIDs) == 0 {
+		return nil, err
+	}
+	wholes, err := s.Store.GetItems(r.Context(), wholeIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, whole := range wholes {
+		if isPublic(whole) {
+			title, _ := whole.Verdicts.Values[kind.FieldTitle].(string)
+			return &PublicWhole{Kind: whole.Kind, Slug: whole.Slug, Title: title}, nil
+		}
+	}
+	return nil, nil
 }

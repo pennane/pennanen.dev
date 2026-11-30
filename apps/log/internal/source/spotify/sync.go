@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
@@ -60,11 +61,13 @@ func (s *Syncer) WorkPlays(ctx context.Context, p *syncs.Progress) error {
 	if err != nil {
 		return err
 	}
-	snap.plays(ctx, plays)
+	newlyPlayed := snap.plays(ctx, plays)
 	snap.recorder.RefreshClaims(ctx, p, s.Client)
-	if err := knowPlayedTracks(ctx, s.Store, s.Client, p); err != nil {
+	unknown, err := unknownTracks(ctx, s.Store, slices.Compact(slices.Sorted(slices.Values(newlyPlayed))))
+	if err != nil {
 		return err
 	}
+	knowPlayedTracks(ctx, s.Store, s.Client, p, unknown)
 	return ctx.Err()
 }
 
@@ -111,9 +114,11 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 	if err := fillTracklists(ctx, s.Store, s.Client, p); err != nil {
 		return err
 	}
-	if err := knowPlayedTracks(ctx, s.Store, s.Client, p); err != nil {
+	unknown, err := s.Store.ObservedButUnknown(ctx, ObservationSource, record.SignalPlay, record.SourceSpotifyTrackID)
+	if err != nil {
 		return err
 	}
+	knowPlayedTracks(ctx, s.Store, s.Client, p, unknown)
 	return ctx.Err()
 }
 
@@ -277,7 +282,8 @@ func (n snapshot) topListsChecked(ctx context.Context) {
 	}
 }
 
-func (n snapshot) plays(ctx context.Context, plays []Play) {
+func (n snapshot) plays(ctx context.Context, plays []Play) []string {
+	newlyPlayed := []string{}
 	for _, play := range plays {
 		var t track
 		if err := json.Unmarshal(play.Track, &t); err != nil {
@@ -302,8 +308,10 @@ func (n snapshot) plays(ctx context.Context, plays []Play) {
 		}
 		if outcome == store.Observed {
 			n.p.ChangedData()
+			newlyPlayed = append(newlyPlayed, t.ID)
 		}
 	}
+	return newlyPlayed
 }
 
 func (s *Syncer) saves(ctx context.Context, n snapshot, saved []SavedAlbum) error {
