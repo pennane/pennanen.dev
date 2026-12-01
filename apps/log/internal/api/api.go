@@ -63,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("PATCH /admin/items/{id}/entry", s.changeEntry)
 	admin.HandleFunc("PUT /admin/items/{id}/place", s.placeEntry)
 	admin.HandleFunc("GET /admin/entries", s.listEntries)
+	admin.HandleFunc("GET /admin/tags", s.tagsInUse)
 	admin.HandleFunc("POST /admin/entries/change", s.changeEntries)
 	admin.HandleFunc("PUT /admin/items/{id}/takes/{source}/{field}", s.setTakeFieldVisibility)
 	admin.HandleFunc("POST /admin/relations", s.addRelation)
@@ -320,6 +321,11 @@ func (s *Server) findSync(w http.ResponseWriter, r *http.Request) (*syncs.Sync, 
 		return nil, false
 	}
 	return s.Syncs[i], true
+}
+
+func (s *Server) tagsInUse(w http.ResponseWriter, r *http.Request) {
+	tags, err := s.Store.TagsInUse(r.Context())
+	respond(w, http.StatusOK, tags, err)
 }
 
 func (s *Server) backupNow(w http.ResponseWriter, r *http.Request) {

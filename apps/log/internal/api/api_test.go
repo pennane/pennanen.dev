@@ -619,3 +619,12 @@ func knowItem(ctx context.Context, st *store.Store, id record.Identity, data any
 	}
 	return st.FindByIdentity(ctx, id.Source, id.ExternalID)
 }
+
+func TestTagsInUseAreEachTagOnce(t *testing.T) {
+	srv := newServer(t)
+	createGame(t, srv, "Hades", `{"status":"finished","addTags":["comfort","favorite/all-time"]}`)
+	createGame(t, srv, "Celeste", `{"status":"finished","addTags":["comfort"]}`)
+	if status, body := call(t, srv, "GET", "/admin/tags", token, ""); status != http.StatusOK || strings.TrimSpace(body) != `["comfort","favorite/all-time"]` {
+		t.Fatalf("tags: %d %s", status, body)
+	}
+}
