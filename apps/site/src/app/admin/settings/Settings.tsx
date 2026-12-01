@@ -278,8 +278,8 @@ export const KindSettingsForm = ({
       </Section>
 
       <Section
-        label="shown on public pages"
-        hint="entries set to auto show when their status is picked here"
+        label="public statuses"
+        hint="entries set to auto are public only with a status picked here; none picked hides them all"
       >
         <div className={editor.chips}>
           {statuses.map((status) => (
@@ -296,7 +296,10 @@ export const KindSettingsForm = ({
         </div>
       </Section>
 
-      <Section label="status" hint="where an entry's status shows">
+      <Section
+        label="status label"
+        hint="where the status word shows; it doesn't change what's public"
+      >
         <div className={editor.chips}>
           {FIELD_USES.map((use) => (
             <button
