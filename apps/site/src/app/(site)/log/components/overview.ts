@@ -36,7 +36,11 @@ export const kindOverview = async (
 
 export const logOverview = async (presentation: Presentation) =>
   (
-    await Promise.all(publicKinds(presentation).map((kind) => kindOverview(presentation, kind)))
+    await Promise.all(
+      publicKinds(presentation)
+        .filter((kind) => presentation.kinds[kind].overview.place === 'log-page')
+        .map((kind) => kindOverview(presentation, kind))
+    )
   ).filter((overview) => overview.items.length > 0)
 
 export const listed = (words: string[]) =>

@@ -1,7 +1,14 @@
 import { z } from 'zod'
 import { requiredEnv } from './env'
 import { isTimeSpent } from './present'
-import { DEFAULT_OVERVIEW_COUNT, DEFAULT_VIEWS, FIELD_TYPES, FIELD_USES, SHAPES } from './types'
+import {
+  DEFAULT_OVERVIEW_COUNT,
+  DEFAULT_VIEWS,
+  FIELD_TYPES,
+  FIELD_USES,
+  OVERVIEW_PLACES,
+  SHAPES
+} from './types'
 
 export const LOG_CACHE_TAG = 'log'
 
@@ -174,8 +181,12 @@ const presentationSchema = z.object({
       statusUses: z.array(z.enum(FIELD_USES)).catch([...FIELD_USES]),
       fieldNames: z.record(z.string()).catch({}),
       overview: z
-        .object({ sort: z.string(), count: z.number() })
-        .catch({ sort: '', count: DEFAULT_OVERVIEW_COUNT })
+        .object({
+          sort: z.string(),
+          count: z.number(),
+          place: z.enum(OVERVIEW_PLACES).catch('log-page')
+        })
+        .catch({ sort: '', count: DEFAULT_OVERVIEW_COUNT, place: 'log-page' })
     })
   ),
   fields: z

@@ -175,7 +175,10 @@ export type ListedItem = {
   tags: string[]
   proseWords: number
   values: Record<string, FieldValue>
+  rowFacts: RowFact[]
 }
+
+export type RowFact = { key: string; name: string; value: string }
 
 export const bannerShapeOf = (items: ListedItem[]) =>
   items.flatMap((item) => (item.banner ? [item.banner.shape] : []))[0]
@@ -200,7 +203,7 @@ export const toListed = (item: PublicItem, presentation: Presentation): ListedIt
   banner: bannerOf(presentation, item),
   tile: tileOf(presentation, item),
   status: item.status,
-  listedStatus: statusUsedAs(presentation.kinds[item.kind], 'column') ? item.status : undefined,
+  listedStatus: statusUsedAs(presentation.kinds[item.kind], 'row') ? item.status : undefined,
   scores: item.scores,
   rank: item.rank,
   order: item.order,
@@ -211,8 +214,22 @@ export const toListed = (item: PublicItem, presentation: Presentation): ListedIt
       const value = fieldValueOf(item, field)
       return value === undefined ? [] : [[field.key, value]]
     })
-  )
+  ),
+  rowFacts: rowFactsOf(item, presentation)
 })
+
+const rowFactsOf = (item: PublicItem, presentation: Presentation): RowFact[] =>
+  fieldsUsedAs(presentation, item.kind, 'row').flatMap((field) => {
+    const value = fieldValueOf(item, field)
+    if (value === undefined) return []
+    return [
+      {
+        key: field.key,
+        name: fieldName(presentation.kinds[item.kind], field),
+        value: formatFieldValue(field, value)
+      }
+    ]
+  })
 
 const TAKE_SUFFIX = '-take'
 

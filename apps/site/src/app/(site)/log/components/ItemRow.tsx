@@ -30,6 +30,12 @@ export const ItemRow = ({ item }: { item: ListedItem }) => (
           <span className={styles.status}>{statusLabel(item.listedStatus)}</span>
         )}
         <Scores kind={item.kind} scores={item.scores} />
+        {item.rowFacts.map((fact) => (
+          <span key={fact.key} className={styles.score}>
+            <span className={styles.axis}>{fact.name}</span>
+            <span className={styles.word}>{fact.value}</span>
+          </span>
+        ))}
       </p>
       <Tags tags={item.tags} />
     </div>

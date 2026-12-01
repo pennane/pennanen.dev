@@ -42,7 +42,7 @@ export const DEFAULT_VIEWS = ['auto', 'tiers', 'list'] as const
 
 export type DefaultView = (typeof DEFAULT_VIEWS)[number]
 
-export const FIELD_USES = ['filter', 'column', 'page'] as const
+export const FIELD_USES = ['filter', 'column', 'page', 'row'] as const
 
 export type FieldUse = (typeof FIELD_USES)[number]
 
@@ -76,7 +76,11 @@ export type PictureField = { key: string; shape: Shape }
 
 export type Picture = { url: string; shape: Shape }
 
-export type Overview = { sort: string; count: number }
+export const OVERVIEW_PLACES = ['log-page', 'own-page'] as const
+
+export type OverviewPlace = (typeof OVERVIEW_PLACES)[number]
+
+export type Overview = { sort: string; count: number; place: OverviewPlace }
 
 export type KindSettings = {
   title: string

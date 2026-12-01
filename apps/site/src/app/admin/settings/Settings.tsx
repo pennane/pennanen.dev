@@ -14,7 +14,13 @@ import type {
   Readable,
   Reading
 } from '../../../lib/log/types'
-import { DEFAULT_VIEWS, FIELD_USES, READ_FROM_BY_SORT } from '../../../lib/log/types'
+import {
+  DEFAULT_VIEWS,
+  FIELD_USES,
+  OVERVIEW_PLACES,
+  READ_FROM_BY_SORT,
+  type OverviewPlace
+} from '../../../lib/log/types'
 import { sortOf } from '../../../lib/log/types'
 import { saveAxes, saveKindOrder, saveKindSettings, saveTagTitles } from '../actions'
 import type { Saved } from '../actions'
@@ -196,6 +202,11 @@ const VIEW_LABELS: Record<DefaultView, string> = {
   auto: 'tiers once something is scored',
   tiers: 'tiers',
   list: 'list'
+}
+
+const PLACE_LABELS: Record<OverviewPlace, string> = {
+  'log-page': 'on the log page',
+  'own-page': 'only on its own page'
 }
 
 const AUTO_SORT = ''
@@ -413,10 +424,25 @@ export const KindSettingsForm = ({
       </Section>
 
       <Section
-        label="sort"
-        hint="what the list and the log's front page start sorted by, and how many the front page shows"
+        label="log page"
+        hint="whether the kind has a section on the log page, what it and the list start sorted by, and how many the section shows"
       >
         <div className={styles.row}>
+          <select
+            className={styles.input}
+            value={settings.overview.place}
+            onChange={(event) =>
+              change({
+                overview: { ...settings.overview, place: event.target.value as OverviewPlace }
+              })
+            }
+          >
+            {OVERVIEW_PLACES.map((place) => (
+              <option key={place} value={place}>
+                {PLACE_LABELS[place]}
+              </option>
+            ))}
+          </select>
           <select
             className={styles.input}
             value={settings.overview.sort}
