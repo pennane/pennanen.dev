@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { useState, type PointerEvent, type ReactNode } from 'react'
 import { MetaLine } from '../../../../../components/MetaLine'
 import { Gap, Stack } from '../../../../../components/Stack'
 import { WrapInBox } from '../../../../../components/WrapInBox'
@@ -13,15 +14,17 @@ import {
   lastDaysOf,
   lastTwelveMonthsOf,
   playsIn,
+  spanOf,
+  ticksOf,
   todayOf,
-  yearOf,
-  yearsOf,
   type Bucket,
   type DayPlays,
   type DayRange,
   type Grain
 } from '../../../../../lib/log/plays'
+import type { ListedItem } from '../../../../../lib/log/present'
 import type { PlayHistory } from '../../../../../lib/log/public-api'
+import { ItemList } from '../../components/ItemRow'
 import styles from './item.module.css'
 
 export type ListenedPart = {
@@ -32,118 +35,214 @@ export type ListenedPart = {
   allTime: string | undefined
 }
 
-type Choice = { key: string; range: DayRange }
+export type ListenedWorks = {
+  kind: string
+  title: string
+  more: number
+  items: { listed: ListedItem; byDay: DayPlays[]; allTimePlays: number }[]
+}
 
-const ALL_TIME = 'all-time'
-const PICKED = 'picked'
+const PRESETS = ['all-time', 'last-12-months', 'last-30-days'] as const
+
+type Preset = (typeof PRESETS)[number]
+
+type Choice = { kind: Preset; range: DayRange } | { kind: 'drawn'; range: DayRange; back: Choice }
+
+type Drawing = { first: number; last: number }
+
+const PRESET_LABELS: Record<Preset, string> = {
+  'all-time': 'all time',
+  'last-12-months': '12 months',
+  'last-30-days': '30 days'
+}
+
+const PLAYS_FACT = 'plays'
 const CHART_HEIGHT = 100
-const BAR_WIDTH = 0.8
+const BAR_WIDTH = 0.7
 const BAR_INSET = (1 - BAR_WIDTH) / 2
+const SHORTEST_BAR = 2
 
 const playsLabel = (plays: number) => `${plays} ${plays === 1 ? 'play' : 'plays'}`
 
-const presetsOf = (history: PlayHistory) => [
-  { key: ALL_TIME, label: 'all time', rangeOf: () => allTimeOf(history) },
-  {
-    key: 'last-12-months',
-    label: 'last 12 months',
-    rangeOf: () => lastTwelveMonthsOf(todayOf(new Date()))
-  },
-  { key: 'last-30-days', label: 'last 30 days', rangeOf: () => lastDaysOf(todayOf(new Date())) },
-  ...yearsOf(history).map((year) => ({
-    key: String(year),
-    label: String(year),
-    rangeOf: () => yearOf(year)
-  }))
-]
-
-const busiestOf = (buckets: Bucket[]) =>
-  buckets.reduce<Bucket | undefined>(
-    (busiest, bucket) => (bucket.plays > (busiest?.plays ?? 0) ? bucket : busiest),
-    undefined
-  )
-
-const summaryOf = (byDay: DayPlays[], range: DayRange, buckets: Bucket[], grain: Grain) => {
-  const busiest = busiestOf(buckets)
-  return [
-    playsLabel(playsIn(byDay, range)),
-    `${dayPhrase(range.from)} – ${dayPhrase(range.to)}`,
-    ...(busiest && grain !== 'day'
-      ? [`busiest ${grain}: ${bucketPhrase(busiest, grain)}, ${playsLabel(busiest.plays)}`]
-      : [])
-  ].join(' · ')
+const presetRange = (preset: Preset, history: PlayHistory) => {
+  if (preset === 'all-time') return allTimeOf(history)
+  const today = todayOf(new Date())
+  return preset === 'last-12-months' ? lastTwelveMonthsOf(today) : lastDaysOf(today)
 }
 
-const Chart = ({
-  buckets,
-  grain,
-  onPick
-}: {
-  buckets: Bucket[]
-  grain: Grain
-  onPick: (range: DayRange) => void
-}) => {
+const rangePhrase = (range: DayRange) => `from ${dayPhrase(range.from)} to ${dayPhrase(range.to)}`
+
+const choicePhrase = (choice: Choice) => {
+  if (choice.kind === 'last-12-months') return 'in the last 12 months'
+  if (choice.kind === 'last-30-days') return 'in the last 30 days'
+  return rangePhrase(choice.range)
+}
+
+const backOf = (choice: Choice) => (choice.kind === 'drawn' ? choice.back : choice)
+
+const indexAt = (event: PointerEvent<HTMLDivElement>, count: number) => {
+  const box = event.currentTarget.getBoundingClientRect()
+  const index = Math.floor(((event.clientX - box.left) / box.width) * count)
+  return Math.min(count - 1, Math.max(0, index))
+}
+
+const playsBetween = (buckets: Bucket[], drawing: Drawing) =>
+  buckets
+    .slice(Math.min(drawing.first, drawing.last), Math.max(drawing.first, drawing.last) + 1)
+    .reduce((sum, bucket) => sum + bucket.plays, 0)
+
+const Bars = ({ buckets, lit }: { buckets: Bucket[]; lit: (index: number) => boolean }) => {
   const busiest = Math.max(1, ...buckets.map((bucket) => bucket.plays))
-  const zoomable = grain !== 'day'
   return (
     <svg
-      className={styles.chart}
+      className={styles.bars}
       viewBox={`0 0 ${buckets.length} ${CHART_HEIGHT}`}
       preserveAspectRatio="none"
-      role="img"
-      aria-label={`plays per ${grain}`}
+      aria-hidden
     >
       {buckets.map((bucket, i) => {
-        const height = (bucket.plays / busiest) * CHART_HEIGHT
+        const height =
+          bucket.plays === 0 ? 0 : Math.max(SHORTEST_BAR, (bucket.plays / busiest) * CHART_HEIGHT)
         return (
-          <g
+          <rect
             key={bucket.from}
-            className={zoomable ? styles.zoomable : undefined}
-            onClick={zoomable ? () => onPick(bucket) : undefined}
-          >
-            <title>{`${bucketPhrase(bucket, grain)}: ${playsLabel(bucket.plays)}`}</title>
-            <rect className={styles.slot} x={i} y={0} width={1} height={CHART_HEIGHT} />
-            <rect
-              className={styles.bar}
-              x={i + BAR_INSET}
-              y={CHART_HEIGHT - height}
-              width={BAR_WIDTH}
-              height={height}
-            />
-          </g>
+            className={lit(i) ? styles.litBar : styles.bar}
+            x={i + BAR_INSET}
+            y={CHART_HEIGHT - height}
+            width={BAR_WIDTH}
+            height={height}
+          />
         )
       })}
     </svg>
   )
 }
 
+const Chart = ({
+  buckets,
+  grain,
+  onHover,
+  onDraw
+}: {
+  buckets: Bucket[]
+  grain: Grain
+  onHover: (line: string | undefined) => void
+  onDraw: (range: DayRange) => void
+}) => {
+  const [drawing, setDrawing] = useState<Drawing>()
+  const [hovered, setHovered] = useState<number>()
+  const count = buckets.length
+  const busiest = Math.max(0, ...buckets.map((bucket) => bucket.plays))
+  const low = drawing && Math.min(drawing.first, drawing.last)
+  const high = drawing && Math.max(drawing.first, drawing.last)
+
+  const show = (index: number, now: Drawing | undefined) =>
+    onHover(
+      now
+        ? `${playsLabel(playsBetween(buckets, now))} ${rangePhrase(spanOf(buckets, now.first, now.last))}`
+        : `${bucketPhrase(buckets[index], grain)}: ${playsLabel(buckets[index].plays)}`
+    )
+
+  const start = (event: PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const index = indexAt(event, count)
+    const now = { first: index, last: index }
+    setDrawing(now)
+    show(index, now)
+  }
+
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    const index = indexAt(event, count)
+    const now = drawing && { ...drawing, last: index }
+    setHovered(index)
+    setDrawing(now)
+    show(index, now)
+  }
+
+  const finish = () => {
+    setDrawing(undefined)
+    onHover(undefined)
+    if (drawing && drawing.first !== drawing.last)
+      onDraw(spanOf(buckets, drawing.first, drawing.last))
+  }
+
+  const leave = () => {
+    setHovered(undefined)
+    if (!drawing) onHover(undefined)
+  }
+
+  return (
+    <div className={styles.chart}>
+      <div className={styles.scale} aria-hidden>
+        <span>{busiest}</span>
+        <span>0</span>
+      </div>
+      <div className={styles.plot}>
+        <Bars
+          buckets={buckets}
+          lit={(i) =>
+            low !== undefined && high !== undefined ? i >= low && i <= high : i === hovered
+          }
+        />
+        {low !== undefined && high !== undefined && (
+          <div
+            className={styles.drawn}
+            style={{
+              left: `${(low / count) * 100}%`,
+              width: `${((high - low + 1) / count) * 100}%`
+            }}
+          />
+        )}
+        <div
+          className={styles.canvas}
+          role="img"
+          aria-label={`plays per ${grain}; drag across to pick a stretch of time`}
+          onPointerDown={start}
+          onPointerMove={move}
+          onPointerUp={finish}
+          onPointerCancel={() => setDrawing(undefined)}
+          onPointerLeave={leave}
+        />
+      </div>
+      <div className={styles.ticks} aria-hidden>
+        {ticksOf(buckets, grain).map((tick) => (
+          <span key={tick.index} style={{ left: `${(tick.index / count) * 100}%` }}>
+            {tick.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const RangePicker = ({
-  presets,
+  history,
   choice,
   onChoose
 }: {
-  presets: ReturnType<typeof presetsOf>
+  history: PlayHistory
   choice: Choice
   onChoose: (choice: Choice) => void
 }) => {
   const pickDay = (edge: keyof DayRange) => (day: string) => {
     const range = { ...choice.range, [edge]: day }
-    if (day && range.from <= range.to) onChoose({ key: PICKED, range })
+    if (day && range.from <= range.to) onChoose({ kind: 'drawn', range, back: backOf(choice) })
   }
   return (
     <div className={styles.ranges}>
-      {presets.map((preset) => (
-        <button
-          key={preset.key}
-          type="button"
-          className={styles.range}
-          aria-pressed={choice.key === preset.key}
-          onClick={() => onChoose({ key: preset.key, range: preset.rangeOf() })}
-        >
-          {preset.label}
-        </button>
-      ))}
-      <span className={styles.dates}>
+      <div className={styles.segments}>
+        {PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            aria-pressed={choice.kind === preset}
+            onClick={() => onChoose({ kind: preset, range: presetRange(preset, history) })}
+          >
+            {PRESET_LABELS[preset]}
+          </button>
+        ))}
+      </div>
+      <span className={styles.dates} data-drawn={choice.kind === 'drawn'}>
         <input
           type="date"
           aria-label="from"
@@ -157,76 +256,140 @@ const RangePicker = ({
           value={choice.range.to}
           onChange={(event) => pickDay('to')(event.target.value)}
         />
+        <button
+          type="button"
+          className={styles.undraw}
+          aria-label="back to the range before"
+          title="back"
+          disabled={choice.kind !== 'drawn'}
+          onClick={() => choice.kind === 'drawn' && onChoose(choice.back)}
+        >
+          <X size={14} />
+        </button>
       </span>
     </div>
   )
 }
 
+const withPlays = (listed: ListedItem, plays: number): ListedItem => ({
+  ...listed,
+  rowFacts: [
+    ...listed.rowFacts.filter((fact) => fact.key !== PLAYS_FACT),
+    { key: PLAYS_FACT, name: PLAYS_FACT, value: String(plays) }
+  ]
+})
+
+const Parts = ({
+  title,
+  items
+}: {
+  title: string
+  items: { part: ListenedPart; listened: string | undefined }[]
+}) => (
+  <section>
+    <Stack gap={Gap.large} alignItems="stretch">
+      <header>
+        <WrapInBox>
+          <h3>{title}</h3>
+        </WrapInBox>
+      </header>
+      <ol className={styles.parts}>
+        {items.map(({ part, listened }) => (
+          <li key={part.key}>
+            {part.title}
+            <MetaLine>
+              {part.facts}
+              {listened && <span>{listened}</span>}
+            </MetaLine>
+          </li>
+        ))}
+      </ol>
+    </Stack>
+  </section>
+)
+
+const Works = ({
+  works,
+  listed,
+  more
+}: {
+  works: ListenedWorks
+  listed: ListedItem[]
+  more: number
+}) => (
+  <section>
+    <Stack gap={Gap.large} alignItems="stretch">
+      <header>
+        <WrapInBox>
+          <h3>{works.title}</h3>
+        </WrapInBox>
+      </header>
+      <ItemList items={listed} />
+      {more > 0 && (
+        <MetaLine>
+          <span>
+            and {more} more {works.title}
+          </span>
+        </MetaLine>
+      )}
+    </Stack>
+  </section>
+)
+
 export const Listening = ({
   history,
   allTime,
-  parts
+  parts,
+  works
 }: {
   history: PlayHistory
   allTime: string
   parts?: { title: string; items: ListenedPart[] }
+  works: ListenedWorks[]
 }) => {
-  const presets = presetsOf(history)
-  const [choice, setChoice] = useState<Choice>({ key: ALL_TIME, range: allTimeOf(history) })
+  const [choice, setChoice] = useState<Choice>({ kind: 'all-time', range: allTimeOf(history) })
+  const [hoverLine, setHoverLine] = useState<string>()
   const grain = grainOf(choice.range)
   const buckets = bucketsOf(history.byDay, choice.range, grain)
-  const isAllTime = choice.key === ALL_TIME
+  const isAllTime = choice.kind === 'all-time'
+  const line = isAllTime
+    ? allTime
+    : `${playsLabel(playsIn(history.byDay, choice.range))} ${choicePhrase(choice)}`
+  const playedIn = (byDay: DayPlays[]) => playsIn(byDay, choice.range)
+  const partsShown = (parts?.items ?? []).flatMap((part) => {
+    if (isAllTime) return [{ part, listened: part.allTime }]
+    const plays = playedIn(part.byDay)
+    return plays > 0 ? [{ part, listened: playsLabel(plays) }] : []
+  })
+  const worksShown = works
+    .map((each) => ({
+      works: each,
+      listed: each.items.flatMap(({ listed, byDay, allTimePlays }) => {
+        const plays = isAllTime ? allTimePlays : playedIn(byDay)
+        return plays > 0 || isAllTime ? [withPlays(listed, plays)] : []
+      })
+    }))
+    .filter(({ listed }) => listed.length > 0)
   return (
     <>
       <section>
         <Stack gap={Gap.medium} alignItems="stretch">
-          <RangePicker presets={presets} choice={choice} onChoose={setChoice} />
+          <RangePicker history={history} choice={choice} onChoose={setChoice} />
           <MetaLine>
-            <span>
-              {isAllTime ? allTime : summaryOf(history.byDay, choice.range, buckets, grain)}
-            </span>
+            <span>{hoverLine ?? line}</span>
           </MetaLine>
-          <div>
-            <Chart
-              buckets={buckets}
-              grain={grain}
-              onPick={(range) => setChoice({ key: PICKED, range })}
-            />
-            <div className={styles.chartEdges}>
-              <span>{dayPhrase(choice.range.from)}</span>
-              <span>by {grain}</span>
-              <span>{dayPhrase(choice.range.to)}</span>
-            </div>
-          </div>
+          <Chart
+            buckets={buckets}
+            grain={grain}
+            onHover={setHoverLine}
+            onDraw={(range) => setChoice({ kind: 'drawn', range, back: backOf(choice) })}
+          />
         </Stack>
       </section>
-      {parts && (
-        <section>
-          <Stack gap={Gap.large} alignItems="stretch">
-            <header>
-              <WrapInBox>
-                <h3>{parts.title}</h3>
-              </WrapInBox>
-            </header>
-            <ol className={styles.parts}>
-              {parts.items.map((part) => {
-                const listened = isAllTime
-                  ? part.allTime
-                  : playsLabel(playsIn(part.byDay, choice.range))
-                return (
-                  <li key={part.key}>
-                    {part.title}
-                    <MetaLine>
-                      {part.facts}
-                      {listened && <span>{listened}</span>}
-                    </MetaLine>
-                  </li>
-                )
-              })}
-            </ol>
-          </Stack>
-        </section>
-      )}
+      {parts && partsShown.length > 0 && <Parts title={parts.title} items={partsShown} />}
+      {worksShown.map(({ works: each, listed }) => (
+        <Works key={each.kind} works={each} listed={listed} more={isAllTime ? each.more : 0} />
+      ))}
     </>
   )
 }

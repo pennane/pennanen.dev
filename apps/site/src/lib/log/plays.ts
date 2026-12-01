@@ -44,11 +44,6 @@ export const lastTwelveMonthsOf = (today: string): DayRange => {
   return { from: toDay(date.getTime() + DAY_MS), to: today }
 }
 
-export const yearOf = (year: number): DayRange => ({ from: `${year}-01-01`, to: `${year}-12-31` })
-
-export const yearsOf = (history: PlayHistory) =>
-  [...new Set(history.byDay.map(({ day }) => Number(day.slice(0, 4))))].sort((a, b) => b - a)
-
 export const sameRange = (a: DayRange, b: DayRange) => a.from === b.from && a.to === b.to
 
 export const playsIn = (byDay: DayPlays[], range: DayRange) =>
@@ -109,4 +104,47 @@ export const bucketPhrase = (bucket: Bucket, grain: Grain) => {
   if (grain === 'day') return dayPhrase(bucket.from)
   if (grain === 'month') return monthFormat.format(toTime(bucket.from))
   return `week of ${dayPhrase(bucket.from)}`
+}
+
+export type Tick = { index: number; label: string }
+
+const MOST_TICKS = 7
+const DAYS_BETWEEN_DAY_TICKS = 7
+
+const shortMonthFormat = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' })
+
+const shortDayFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC'
+})
+
+const startsAMonth = (bucket: Bucket, grain: Grain) =>
+  grain === 'week' ? Number(bucket.to.slice(8, 10)) <= DAYS_IN_A_WEEK : bucket.from.endsWith('-01')
+
+const tickLabel = (bucket: Bucket, grain: Grain) => {
+  if (grain === 'day') return shortDayFormat.format(toTime(bucket.from))
+  const month = grain === 'week' ? bucket.to.slice(0, 7) : bucket.from.slice(0, 7)
+  if (grain === 'month' || month.endsWith('-01')) return month.slice(0, 4)
+  return shortMonthFormat.format(toTime(`${month}-01`))
+}
+
+const candidatesOf = (buckets: Bucket[], grain: Grain) =>
+  buckets.flatMap((bucket, index) => {
+    if (grain === 'day') return index % DAYS_BETWEEN_DAY_TICKS === 0 ? [index] : []
+    if (grain === 'month') return bucket.from.slice(5, 7) === '01' ? [index] : []
+    return startsAMonth(bucket, grain) ? [index] : []
+  })
+
+export const ticksOf = (buckets: Bucket[], grain: Grain): Tick[] => {
+  const candidates = candidatesOf(buckets, grain)
+  const every = Math.max(1, Math.ceil(candidates.length / MOST_TICKS))
+  return candidates
+    .filter((_, i) => i % every === 0)
+    .map((index) => ({ index, label: tickLabel(buckets[index], grain) }))
+}
+
+export const spanOf = (buckets: Bucket[], first: number, last: number): DayRange => {
+  const [from, to] = first <= last ? [first, last] : [last, first]
+  return { from: buckets[from].from, to: buckets[to].to }
 }

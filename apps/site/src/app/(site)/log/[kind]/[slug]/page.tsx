@@ -146,6 +146,17 @@ const listenedParts = (parts: PublicParts) => ({
   }))
 })
 
+const listenedWorks = (works: PublicWorks, presentation: Presentation) => ({
+  kind: works.kind,
+  title: works.title,
+  more: works.shown - works.items.length,
+  items: works.items.map((work) => ({
+    listed: toListed(work, presentation),
+    byDay: work.playHistory?.byDay ?? [],
+    allTimePlays: work.playHistory?.plays ?? 0
+  }))
+})
+
 const Parts = ({ parts }: { parts: PublicParts }) => (
   <section>
     <Stack gap={Gap.large} alignItems="stretch">
@@ -291,13 +302,16 @@ export default async function ItemPage({ params }: { params: Params }) {
           history={item.playHistory}
           allTime={playHistoryLine(item.playHistory, item.fields)}
           parts={item.parts && listenedParts(item.parts)}
+          works={item.works.map((works) => listenedWorks(works, presentation))}
         />
       ) : (
-        item.parts && <Parts parts={item.parts} />
+        <>
+          {item.parts && <Parts parts={item.parts} />}
+          {item.works.map((works) => (
+            <Works key={works.kind} works={works} presentation={presentation} />
+          ))}
+        </>
       )}
-      {item.works.map((works) => (
-        <Works key={works.kind} works={works} presentation={presentation} />
-      ))}
       <OutsideTakes item={item} />
       {item.prose.trim() && <Visions prose={item.prose} />}
       <Neighbours place={place} spot="bottom" />
