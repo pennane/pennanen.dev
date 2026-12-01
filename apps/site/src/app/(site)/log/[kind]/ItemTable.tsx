@@ -26,10 +26,15 @@ const shownValue = (column: Column, item: ListedItem) => {
 
 const ARROWS = { forward: '↓', reverse: '↑' }
 
+const AXIS_COLUMN_WIDTH = '2.25rem'
+
+const tracks = (name: string, count: number, width: string) =>
+  count > 0 ? { [name]: `repeat(${count}, ${width})` } : {}
+
 const gridFor = (axes: Axis[], metaColumns: Column[]) =>
   ({
-    '--axis-columns': `repeat(${axes.length}, 2.25rem)`,
-    '--meta-columns': `repeat(${metaColumns.length}, ${META_COLUMN_WIDTH})`
+    ...tracks('--axis-columns', axes.length, AXIS_COLUMN_WIDTH),
+    ...tracks('--meta-columns', metaColumns.length, META_COLUMN_WIDTH)
   }) as CSSProperties
 
 const Heading = ({

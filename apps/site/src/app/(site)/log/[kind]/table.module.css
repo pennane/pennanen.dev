@@ -13,8 +13,8 @@
 .row {
   display: grid;
   grid-template-columns:
-    2rem var(--thumb-column, 3.5rem) minmax(0, 1fr) var(--axis-columns)
-    var(--meta-columns);
+    2rem var(--thumb-column, 3.5rem) minmax(0, 1fr) var(--axis-columns,)
+    var(--meta-columns,);
   align-items: center;
   gap: 0 0.5rem;
   padding: 0.3rem 0;
@@ -124,7 +124,9 @@
 
 @media (max-width: 520px) {
   .row {
-    grid-template-columns: 1.75rem var(--thumb-column-narrow, 3rem) minmax(0, 1fr) var(--axis-columns);
+    grid-template-columns:
+      1.75rem var(--thumb-column-narrow, 3rem) minmax(0, 1fr)
+      var(--axis-columns,);
     row-gap: 0.1rem;
   }
 
