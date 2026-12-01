@@ -150,6 +150,10 @@ func run() error {
 			return err
 		}
 		hourly = append(hourly, plays.Job())
+		server.SpotifyHistory = spotify.NewHistory(st, server.Spotify)
+		if _, err := newSync(spotify.HistorySyncName, record.SourceSpotify, server.SpotifyHistory.Work, leaveTheSiteUntilTheDailyRun); err != nil {
+			return err
+		}
 	} else {
 		slog.Warn("SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET missing; spotify sync disabled")
 	}

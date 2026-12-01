@@ -42,6 +42,7 @@ type fakeSpotify struct {
 	albumTracks      map[string]string
 	trackFetches     atomic.Int64
 	tracksGone       map[string]struct{}
+	trackAlbums      map[string]string
 }
 
 func (f *fakeSpotify) handler(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +84,10 @@ func (f *fakeSpotify) handler(w http.ResponseWriter, r *http.Request) {
 		for _, id := range strings.Split(r.URL.Query().Get("ids"), ",") {
 			if _, gone := f.tracksGone[id]; gone {
 				items = append(items, "null")
+				continue
+			}
+			if album, onAlbum := f.trackAlbums[id]; onAlbum {
+				items = append(items, fmt.Sprintf(`{"id":%q,"name":"Song %s","duration_ms":200400,"external_ids":{"isrc":%q},"album":%s}`, id, id, f.isrcs[id], album))
 				continue
 			}
 			items = append(items, fmt.Sprintf(`{"id":%q,"name":"Song %s","duration_ms":200400,"external_ids":{"isrc":%q}}`, id, id, f.isrcs[id]))

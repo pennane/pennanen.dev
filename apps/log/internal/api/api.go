@@ -22,15 +22,16 @@ import (
 )
 
 type Server struct {
-	Store      *store.Store
-	AdminToken string
-	Syncs      []*syncs.Sync
-	IGDB       *igdb.Client
-	TMDB       *tmdb.Client
-	Letterboxd *letterboxd.Syncer
-	Spotify    *spotify.Client
-	Backup     func(ctx context.Context) (string, error)
-	Images     *images.Store
+	Store          *store.Store
+	AdminToken     string
+	Syncs          []*syncs.Sync
+	IGDB           *igdb.Client
+	TMDB           *tmdb.Client
+	Letterboxd     *letterboxd.Syncer
+	Spotify        *spotify.Client
+	SpotifyHistory *spotify.History
+	Backup         func(ctx context.Context) (string, error)
+	Images         *images.Store
 }
 
 func (s *Server) Handler() http.Handler {
@@ -81,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("GET /admin/spotify", s.spotifyConnection)
 	admin.HandleFunc("GET /admin/spotify/authorize", s.spotifyAuthorize)
 	admin.HandleFunc("POST /admin/spotify/connect", s.spotifyConnect)
+	admin.HandleFunc("POST /admin/spotify/history", s.addSpotifyHistory)
 	admin.HandleFunc("POST /admin/backup", s.backupNow)
 	admin.HandleFunc("POST /admin/images/ticket", s.uploadTicket)
 	mux.Handle("/admin/", s.requireAdmin(admin))

@@ -153,3 +153,15 @@ func (s *Store) ObservedButUnknown(ctx context.Context, source, signal, aboutSou
 	}
 	return ids, rows.Err()
 }
+
+func (s *Store) OldestObservedAt(ctx context.Context, source, signal, keyPrefix string) (string, error) {
+	var at string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT observed_at FROM record_observation
+		WHERE source = ? AND signal = ? AND substr(key, 1, length(?)) = ?
+		ORDER BY observed_at LIMIT 1`, source, signal, keyPrefix, keyPrefix).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return at, err
+}
