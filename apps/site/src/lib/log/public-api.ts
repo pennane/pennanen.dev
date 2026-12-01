@@ -27,10 +27,10 @@ const playHistorySchema = z
     plays: z.number(),
     firstHeard: z.string(),
     lastPlayed: z.string(),
-    byMonth: z
-      .array(z.object({ month: z.string(), plays: z.number() }))
+    byDay: z
+      .array(z.object({ day: z.string(), plays: z.number() }))
       .nullish()
-      .transform((months) => months ?? [])
+      .transform((days) => days ?? [])
   })
   .nullish()
   .transform((history) => history ?? undefined)

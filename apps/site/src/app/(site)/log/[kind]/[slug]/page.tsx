@@ -10,7 +10,6 @@ import {
   isPublicKind,
   itemPath,
   kindTitle,
-  monthPhrase,
   playHistoryLine,
   pageFieldsOf,
   shownTake,
@@ -25,7 +24,6 @@ import {
 } from '../../../../../lib/log/present'
 import {
   logPublic,
-  type PlayHistory,
   type PublicItem,
   type PublicParts,
   type PublicWorks
@@ -38,6 +36,7 @@ import { ScoreParts } from '../../components/Scores'
 import { Tags } from '../../components/Tags'
 import logStyles from '../../components/log.module.css'
 import { KindLink, Neighbours } from './InView'
+import { Listening } from './Listening'
 import styles from './item.module.css'
 
 type Params = Promise<{ kind: string; slug: string }>
@@ -129,29 +128,23 @@ const PartTitle = ({ part }: { part: Part }) => {
   return <Link href={itemPath({ kind: part.kind, slug: part.slug })}>{title}</Link>
 }
 
-const Plays = ({ history, fields }: { history: PlayHistory; fields: PublicItem['fields'] }) => {
-  const busiest = Math.max(1, ...history.byMonth.map((month) => month.plays))
-  return (
-    <section>
-      <Stack gap={Gap.medium} alignItems="stretch">
-        <MetaLine>
-          <span>{playHistoryLine(history, fields)}</span>
-        </MetaLine>
-        {history.byMonth.length > 1 && (
-          <ol className={styles.months} aria-label="plays per month">
-            {history.byMonth.map(({ month, plays }) => (
-              <li
-                key={month}
-                title={`${monthPhrase(month)}: ${plays} ${plays === 1 ? 'play' : 'plays'}`}
-                style={{ height: `${(plays / busiest) * 100}%` }}
-              />
-            ))}
-          </ol>
-        )}
-      </Stack>
-    </section>
-  )
-}
+const PartFacts = ({ part }: { part: Part }) => (
+  <>
+    <ScoreParts kind={part.kind} scores={part.scores} />
+    {lengthOf(part.fields) && <span>{lengthOf(part.fields)}</span>}
+  </>
+)
+
+const listenedParts = (parts: PublicParts) => ({
+  title: parts.title,
+  items: parts.items.map((part, i) => ({
+    key: String(i),
+    title: <PartTitle part={part} />,
+    facts: <PartFacts part={part} />,
+    byDay: part.playHistory?.byDay ?? [],
+    allTime: trackListeningOf(part.fields, part.playHistory)
+  }))
+})
 
 const Parts = ({ parts }: { parts: PublicParts }) => (
   <section>
@@ -166,8 +159,7 @@ const Parts = ({ parts }: { parts: PublicParts }) => (
           <li key={i}>
             <PartTitle part={part} />
             <MetaLine>
-              <ScoreParts kind={part.kind} scores={part.scores} />
-              {lengthOf(part.fields) && <span>{lengthOf(part.fields)}</span>}
+              <PartFacts part={part} />
               {trackListeningOf(part.fields, part.playHistory) && (
                 <span>{trackListeningOf(part.fields, part.playHistory)}</span>
               )}
@@ -294,8 +286,15 @@ export default async function ItemPage({ params }: { params: Params }) {
           ))}
         </dl>
       )}
-      {item.playHistory && <Plays history={item.playHistory} fields={item.fields} />}
-      {item.parts && <Parts parts={item.parts} />}
+      {item.playHistory ? (
+        <Listening
+          history={item.playHistory}
+          allTime={playHistoryLine(item.playHistory, item.fields)}
+          parts={item.parts && listenedParts(item.parts)}
+        />
+      ) : (
+        item.parts && <Parts parts={item.parts} />
+      )}
       {item.works.map((works) => (
         <Works key={works.kind} works={works} presentation={presentation} />
       ))}

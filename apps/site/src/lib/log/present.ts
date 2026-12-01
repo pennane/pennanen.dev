@@ -370,7 +370,7 @@ export const trackListeningOf = (fields: Fields, history?: Pick<PlayHistory, 'la
   const rank = positiveField(fields, 'all_time_rank')
   const shown = [
     plays === undefined ? [] : [playsLabel(plays)],
-    rank === undefined ? [] : [`#${rank} all time`],
+    rank === undefined ? [] : [`#${rank} in Spotify's past year`],
     history === undefined ? [] : [`last played ${lastPlayedPhrase(history.lastPlayed, new Date())}`]
   ].flat()
   return shown.length > 0 ? shown.join(' · ') : undefined
@@ -394,7 +394,7 @@ export const lastPlayedPhrase = (day: string, today: Date) => {
   return `in ${played.getUTCFullYear()}`
 }
 
-export const monthPhrase = (month: string) => {
+const monthPhrase = (month: string) => {
   const date = new Date(`${month}-01T00:00:00Z`)
   return `${monthName(date)} ${date.getUTCFullYear()}`
 }
@@ -403,7 +403,7 @@ export const playHistoryLine = (history: PlayHistory, fields: Fields) => {
   const rank = positiveField(fields, 'all_time_rank')
   return [
     playsLabel(history.plays),
-    ...(rank === undefined ? [] : [`#${rank} all time`]),
+    ...(rank === undefined ? [] : [`#${rank} in Spotify's past year`]),
     `first heard ${monthPhrase(history.firstHeard)}`,
     `last played ${lastPlayedPhrase(history.lastPlayed, new Date())}`
   ].join(' · ')
