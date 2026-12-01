@@ -348,6 +348,8 @@ top lists checked row per day, plays, saves and unsaves are observations.
 - The `listening` and `listened` checks read every place of a list, not
   only the first 100.
 - Every played track is fetched and logged `listened` from its first play.
+- The **streaming history** export lands as plays of 30 seconds or more
+  from before the oldest hourly play, keyed `history-play:`.
 - Tracklists are fetched for logged albums only, in batches of 50 when out
   of step.
 - The refresh token is a stored secret.
