@@ -164,3 +164,15 @@
 .list:is([data-shape='square'], [data-shape='tall']) .thumb {
   aspect-ratio: 1;
 }
+
+.pager {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--foreground-secondary);
+}
+
+.pager > :last-child {
+  justify-self: end;
+}

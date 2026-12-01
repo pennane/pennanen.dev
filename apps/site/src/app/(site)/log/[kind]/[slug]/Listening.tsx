@@ -1,7 +1,7 @@
 'use client'
 
 import { X } from 'lucide-react'
-import { useState, type PointerEvent, type ReactNode } from 'react'
+import { useMemo, useState, type PointerEvent, type ReactNode } from 'react'
 import { MetaLine } from '../../../../../components/MetaLine'
 import { Gap, Stack } from '../../../../../components/Stack'
 import { WrapInBox } from '../../../../../components/WrapInBox'
@@ -17,6 +17,7 @@ import {
   spanOf,
   ticksOf,
   todayOf,
+  unpackDays,
   type Bucket,
   type DayPlays,
   type DayRange,
@@ -31,15 +32,15 @@ export type ListenedPart = {
   key: string
   title: ReactNode
   facts: ReactNode
-  byDay: DayPlays[]
+  days: number[]
   allTime: string | undefined
+  heard: 'played' | 'unplayed'
 }
 
 export type ListenedWorks = {
   kind: string
   title: string
-  more: number
-  items: { listed: ListedItem; byDay: DayPlays[]; allTimePlays: number }[]
+  items: { listed: ListedItem; days: number[]; allTimePlays: number }[]
 }
 
 const PRESETS = ['all-time', 'last-12-months', 'last-30-days'] as const
@@ -57,6 +58,7 @@ const PRESET_LABELS: Record<Preset, string> = {
 }
 
 const PLAYS_FACT = 'plays'
+const WORKS_SHOWN = 10
 const CHART_HEIGHT = 100
 const BAR_WIDTH = 0.7
 const BAR_INSET = (1 - BAR_WIDTH) / 2
@@ -64,8 +66,8 @@ const SHORTEST_BAR = 2
 
 const playsLabel = (plays: number) => `${plays} ${plays === 1 ? 'play' : 'plays'}`
 
-const presetRange = (preset: Preset, history: PlayHistory) => {
-  if (preset === 'all-time') return allTimeOf(history)
+const presetRange = (preset: Preset, allTime: DayRange) => {
+  if (preset === 'all-time') return allTime
   const today = todayOf(new Date())
   return preset === 'last-12-months' ? lastTwelveMonthsOf(today) : lastDaysOf(today)
 }
@@ -216,11 +218,11 @@ const Chart = ({
 }
 
 const RangePicker = ({
-  history,
+  allTime,
   choice,
   onChoose
 }: {
-  history: PlayHistory
+  allTime: DayRange
   choice: Choice
   onChoose: (choice: Choice) => void
 }) => {
@@ -236,7 +238,7 @@ const RangePicker = ({
             key={preset}
             type="button"
             aria-pressed={choice.kind === preset}
-            onClick={() => onChoose({ kind: preset, range: presetRange(preset, history) })}
+            onClick={() => onChoose({ kind: preset, range: presetRange(preset, allTime) })}
           >
             {PRESET_LABELS[preset]}
           </button>
@@ -295,7 +297,7 @@ const Parts = ({
       </header>
       <ol className={styles.parts}>
         {items.map(({ part, listened }) => (
-          <li key={part.key}>
+          <li key={part.key} className={part.heard === 'unplayed' ? styles.unplayed : undefined}>
             {part.title}
             <MetaLine>
               {part.facts}
@@ -347,34 +349,55 @@ export const Listening = ({
   parts?: { title: string; items: ListenedPart[] }
   works: ListenedWorks[]
 }) => {
-  const [choice, setChoice] = useState<Choice>({ kind: 'all-time', range: allTimeOf(history) })
+  const byDay = useMemo(() => unpackDays(history.days), [history.days])
+  const unpackedParts = useMemo(
+    () => (parts?.items ?? []).map((part) => ({ part, byDay: unpackDays(part.days) })),
+    [parts]
+  )
+  const unpackedWorks = useMemo(
+    () =>
+      works.map((each) => ({
+        works: each,
+        items: each.items.map((item) => ({ ...item, byDay: unpackDays(item.days) }))
+      })),
+    [works]
+  )
+  const wholeSpan = allTimeOf(byDay, history.lastPlayed)
+  const [choice, setChoice] = useState<Choice>({ kind: 'all-time', range: wholeSpan })
   const [hoverLine, setHoverLine] = useState<string>()
   const grain = grainOf(choice.range)
-  const buckets = bucketsOf(history.byDay, choice.range, grain)
+  const buckets = bucketsOf(byDay, choice.range, grain)
   const isAllTime = choice.kind === 'all-time'
   const line = isAllTime
     ? allTime
-    : `${playsLabel(playsIn(history.byDay, choice.range))} ${choicePhrase(choice)}`
-  const playedIn = (byDay: DayPlays[]) => playsIn(byDay, choice.range)
-  const partsShown = (parts?.items ?? []).flatMap((part) => {
+    : `${playsLabel(playsIn(byDay, choice.range))} ${choicePhrase(choice)}`
+  const playedIn = (days: DayPlays[]) => playsIn(days, choice.range)
+  const partsShown = unpackedParts.flatMap(({ part, byDay: partDays }) => {
     if (isAllTime) return [{ part, listened: part.allTime }]
-    const plays = playedIn(part.byDay)
+    const plays = playedIn(partDays)
     return plays > 0 ? [{ part, listened: playsLabel(plays) }] : []
   })
-  const worksShown = works
-    .map((each) => ({
-      works: each,
-      listed: each.items.flatMap(({ listed, byDay, allTimePlays }) => {
-        const plays = isAllTime ? allTimePlays : playedIn(byDay)
-        return plays > 0 || isAllTime ? [withPlays(listed, plays)] : []
-      })
-    }))
+  const worksShown = unpackedWorks
+    .map(({ works: each, items }) => {
+      const played = items
+        .map(({ listed, byDay: workDays, allTimePlays }) => ({
+          listed,
+          plays: isAllTime ? allTimePlays : playedIn(workDays)
+        }))
+        .filter(({ plays }) => plays > 0)
+        .sort((a, b) => b.plays - a.plays)
+      return {
+        works: each,
+        listed: played.slice(0, WORKS_SHOWN).map(({ listed, plays }) => withPlays(listed, plays)),
+        more: Math.max(0, played.length - WORKS_SHOWN)
+      }
+    })
     .filter(({ listed }) => listed.length > 0)
   return (
     <>
       <section>
         <Stack gap={Gap.medium} alignItems="stretch">
-          <RangePicker history={history} choice={choice} onChoose={setChoice} />
+          <RangePicker allTime={wholeSpan} choice={choice} onChoose={setChoice} />
           <MetaLine>
             <span>{hoverLine ?? line}</span>
           </MetaLine>
@@ -387,8 +410,8 @@ export const Listening = ({
         </Stack>
       </section>
       {parts && partsShown.length > 0 && <Parts title={parts.title} items={partsShown} />}
-      {worksShown.map(({ works: each, listed }) => (
-        <Works key={each.kind} works={each} listed={listed} more={isAllTime ? each.more : 0} />
+      {worksShown.map(({ works: each, listed, more }) => (
+        <Works key={each.kind} works={each} listed={listed} more={more} />
       ))}
     </>
   )

@@ -36,7 +36,7 @@ import { ScoreParts } from '../../components/Scores'
 import { Tags } from '../../components/Tags'
 import logStyles from '../../components/log.module.css'
 import { KindLink, Neighbours } from './InView'
-import { Listening } from './Listening'
+import { Listening, type ListenedPart } from './Listening'
 import styles from './item.module.css'
 
 type Params = Promise<{ kind: string; slug: string }>
@@ -135,24 +135,24 @@ const PartFacts = ({ part }: { part: Part }) => (
   </>
 )
 
-const listenedParts = (parts: PublicParts) => ({
+const listenedParts = (parts: PublicParts): { title: string; items: ListenedPart[] } => ({
   title: parts.title,
   items: parts.items.map((part, i) => ({
     key: String(i),
     title: <PartTitle part={part} />,
     facts: <PartFacts part={part} />,
-    byDay: part.playHistory?.byDay ?? [],
-    allTime: trackListeningOf(part.fields, part.playHistory)
+    days: part.playHistory?.days ?? [],
+    allTime: trackListeningOf(part.fields, part.playHistory),
+    heard: part.playHistory ? 'played' : 'unplayed'
   }))
 })
 
 const listenedWorks = (works: PublicWorks, presentation: Presentation) => ({
   kind: works.kind,
   title: works.title,
-  more: works.shown - works.items.length,
   items: works.items.map((work) => ({
     listed: toListed(work, presentation),
-    byDay: work.playHistory?.byDay ?? [],
+    days: work.playHistory?.days ?? [],
     allTimePlays: work.playHistory?.plays ?? 0
   }))
 })

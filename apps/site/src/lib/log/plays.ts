@@ -1,6 +1,4 @@
-import type { PlayHistory } from './public-api'
-
-export type DayPlays = PlayHistory['byDay'][number]
+export type DayPlays = { day: string; plays: number }
 
 export type DayRange = { from: string; to: string }
 
@@ -28,9 +26,19 @@ const daysBetween = (range: DayRange) =>
 
 export const todayOf = (now: Date) => toDay(now.getTime())
 
-export const allTimeOf = (history: PlayHistory): DayRange => ({
-  from: history.byDay[0]?.day ?? history.lastPlayed,
-  to: history.lastPlayed
+export const unpackDays = (packed: number[]): DayPlays[] => {
+  const byDay: DayPlays[] = []
+  let dayNumber = 0
+  for (let i = 0; i + 1 < packed.length; i += 2) {
+    dayNumber += packed[i]
+    byDay.push({ day: toDay(dayNumber * DAY_MS), plays: packed[i + 1] })
+  }
+  return byDay
+}
+
+export const allTimeOf = (byDay: DayPlays[], lastPlayed: string): DayRange => ({
+  from: byDay[0]?.day ?? lastPlayed,
+  to: lastPlayed
 })
 
 export const lastDaysOf = (today: string): DayRange => ({

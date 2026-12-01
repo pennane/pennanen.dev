@@ -204,6 +204,8 @@ const VIEW_LABELS: Record<DefaultView, string> = {
   list: 'list'
 }
 
+const PLAYS_FIELD = 'plays'
+
 const PLACE_LABELS: Record<OverviewPlace, string> = {
   'log-page': 'on the log page',
   'own-page': 'only on its own page'
@@ -468,6 +470,24 @@ export const KindSettingsForm = ({
           />
         </div>
       </Section>
+
+      {fields.some((field) => field.key === PLAYS_FIELD) && (
+        <Section
+          label="listed from"
+          hint="the list and its count leave out what has fewer plays; their pages stay up"
+        >
+          <div className={styles.row}>
+            <input
+              className={styles.from}
+              type="number"
+              min={0}
+              value={settings.listedFromPlays}
+              onChange={(event) => change({ listedFromPlays: Number(event.target.value) })}
+            />
+            <span>plays</span>
+          </div>
+        </Section>
+      )}
 
       <Section
         label="fields"

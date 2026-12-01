@@ -106,6 +106,11 @@
   color: var(--foreground-secondary);
 }
 
+.parts li.unplayed {
+  color: var(--foreground-secondary);
+  opacity: 0.6;
+}
+
 .ranges {
   display: flex;
   flex-wrap: wrap;

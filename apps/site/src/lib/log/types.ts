@@ -94,6 +94,7 @@ export type KindSettings = {
   statusUses: FieldUse[]
   fieldNames: Record<string, string>
   overview: Overview
+  listedFromPlays: number
 }
 
 export type Presentation = {

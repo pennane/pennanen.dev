@@ -27,8 +27,8 @@ const playHistorySchema = z
     plays: z.number(),
     firstHeard: z.string(),
     lastPlayed: z.string(),
-    byDay: z
-      .array(z.object({ day: z.string(), plays: z.number() }))
+    days: z
+      .array(z.number())
       .nullish()
       .transform((days) => days ?? [])
   })
@@ -134,6 +134,8 @@ const NOT_FOUND = 404
 
 export const LISTED_AT_MOST = 200
 
+const TIERED_AT_MOST = 500
+
 const UNTIL_THE_LOG_SAYS_IT_CHANGED = false
 
 const fetchPublic = (path: string) =>
@@ -186,7 +188,8 @@ const presentationSchema = z.object({
           count: z.number(),
           place: z.enum(OVERVIEW_PLACES).catch('log-page')
         })
-        .catch({ sort: '', count: DEFAULT_OVERVIEW_COUNT, place: 'log-page' })
+        .catch({ sort: '', count: DEFAULT_OVERVIEW_COUNT, place: 'log-page' }),
+      listedFromPlays: z.number().catch(0)
     })
   ),
   fields: z
@@ -223,12 +226,33 @@ export const logPublic = {
     if (!response.ok) throw failure(response)
     return publicKindSchema.parse(await response.json())
   },
-  items: async (kind: string) => {
+  items: async (kind: string, page = 1) => {
     const response = await fetchPublic(
-      `/public/items?${new URLSearchParams({ kind, limit: String(LISTED_AT_MOST) })}`
+      `/public/items?${new URLSearchParams({
+        kind,
+        limit: String(LISTED_AT_MOST),
+        offset: String((page - 1) * LISTED_AT_MOST)
+      })}`
     )
     if (!response.ok) throw failure(response)
     return z.array(publicItemSchema).parse(await response.json())
+  },
+  tiered: async (kind: string) => {
+    const tiered: PublicItem[] = []
+    for (let offset = 0; ; offset += TIERED_AT_MOST) {
+      const response = await fetchPublic(
+        `/public/items?${new URLSearchParams({
+          kind,
+          among: 'tiered',
+          limit: String(TIERED_AT_MOST),
+          offset: String(offset)
+        })}`
+      )
+      if (!response.ok) throw failure(response)
+      const page = z.array(publicItemSchema).parse(await response.json())
+      tiered.push(...page)
+      if (page.length < TIERED_AT_MOST) return tiered
+    }
   },
   item: async (kind: string, slug: string) => {
     const response = await fetchPublic(
