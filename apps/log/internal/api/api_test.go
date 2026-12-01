@@ -120,7 +120,7 @@ func TestPublicListCountsProseWordsWithoutTheProse(t *testing.T) {
 	createGame(t, srv, "Outer Wilds", `{"status":"finished","prose":"the **ending** made me  cry\n\nagain"}`)
 	createGame(t, srv, "Hades", `{"status":"finished"}`)
 
-	_, body := call(t, srv, "GET", "/public/items?kind=game", "", "")
+	_, body := call(t, srv, "GET", "/public/items?kind=game&limit=500", "", "")
 	var items []struct {
 		Slug       string
 		Prose      string
@@ -146,7 +146,7 @@ func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
 func TestPublicItemsNeverIncludeDismissed(t *testing.T) {
 	srv := newServer(t)
 	id := createGame(t, srv, "Wallpaper Engine", `{"status":"finished","visibility":"public","scores":{"prestige":"s"}}`)
-	if _, body := call(t, srv, "GET", "/public/items?kind=game", "", ""); !strings.Contains(body, "wallpaper-engine") {
+	if _, body := call(t, srv, "GET", "/public/items?kind=game&limit=500", "", ""); !strings.Contains(body, "wallpaper-engine") {
 		t.Fatalf("public before dismissing: %s", body)
 	}
 	if status, body := call(t, srv, "PATCH", "/admin/items/"+id+"/entry", token, `{"status":"dismissed"}`); status != http.StatusUnprocessableEntity {
@@ -159,7 +159,7 @@ func TestPublicItemsNeverIncludeDismissed(t *testing.T) {
 	if status, _ := call(t, srv, "GET", "/public/items/game/wallpaper-engine", "", ""); status != http.StatusNotFound {
 		t.Errorf("dismissed item visible: %d", status)
 	}
-	if _, body := call(t, srv, "GET", "/public/items", "", ""); strings.Contains(body, "wallpaper-engine") {
+	if _, body := call(t, srv, "GET", "/public/items?limit=500", "", ""); strings.Contains(body, "wallpaper-engine") {
 		t.Errorf("dismissed item listed: %s", body)
 	}
 	if _, body := call(t, srv, "GET", "/public/presentation", "", ""); strings.Contains(body, `"game":{`) {
@@ -173,10 +173,10 @@ func TestPublicItemsNeverIncludeDismissed(t *testing.T) {
 			t.Errorf("%s misses the dismissed item: %s", path, body)
 		}
 	}
-	if status, _ := call(t, srv, "GET", "/public/items?kind=game&dismissal=dismissed", "", ""); status != http.StatusOK {
+	if status, _ := call(t, srv, "GET", "/public/items?kind=game&limit=500&dismissal=dismissed", "", ""); status != http.StatusOK {
 		t.Errorf("public ignores the filter: %d", status)
 	}
-	if _, body := call(t, srv, "GET", "/public/items?kind=game&dismissal=dismissed", "", ""); strings.Contains(body, "wallpaper-engine") {
+	if _, body := call(t, srv, "GET", "/public/items?kind=game&limit=500&dismissal=dismissed", "", ""); strings.Contains(body, "wallpaper-engine") {
 		t.Errorf("public dismissed filter leaks: %s", body)
 	}
 }
@@ -240,7 +240,7 @@ func TestPlayedGamesArePublicByDefault(t *testing.T) {
 	createGame(t, srv, "Hidden", `{"status":"played","visibility":"private"}`)
 	call(t, srv, "POST", "/admin/items", token, `{"kind":"game","title":"Unsorted"}`)
 
-	_, body := call(t, srv, "GET", "/public/items?kind=game", "", "")
+	_, body := call(t, srv, "GET", "/public/items?kind=game&limit=500", "", "")
 	for _, slug := range []string{"hades", "forgotten"} {
 		if !strings.Contains(body, `"slug":"`+slug+`"`) {
 			t.Errorf("%s not listed: %s", slug, body)
@@ -254,7 +254,7 @@ func TestPlayedGamesArePublicByDefault(t *testing.T) {
 	if status, _ := call(t, srv, "GET", "/public/items/game/backlog", "", ""); status != http.StatusNotFound {
 		t.Errorf("never-played page: %d", status)
 	}
-	if status, body := call(t, srv, "GET", "/public/kinds/game", "", ""); status != http.StatusOK || body != `{"name":"game","untriaged":1}`+"\n" {
+	if status, body := call(t, srv, "GET", "/public/kinds/game", "", ""); status != http.StatusOK || body != `{"name":"game","shown":2,"untriaged":1}`+"\n" {
 		t.Errorf("kind: %d %q", status, body)
 	}
 	if status, _ := call(t, srv, "GET", "/public/kinds/nope", "", ""); status != http.StatusNotFound {
@@ -304,7 +304,7 @@ func TestSettingsDecideWhatShows(t *testing.T) {
 	if status, body := call(t, srv, "PUT", "/admin/settings/kinds/game", token, settings); status != http.StatusOK || !strings.Contains(body, `"axes":["prestige"]`) {
 		t.Fatalf("put settings: %d %s", status, body)
 	}
-	_, body := call(t, srv, "GET", "/public/items?kind=game", "", "")
+	_, body := call(t, srv, "GET", "/public/items?kind=game&limit=500", "", "")
 	if strings.Contains(body, `"slug":"forgotten"`) || !strings.Contains(body, `"slug":"backlog"`) || !strings.Contains(body, `"slug":"wanted"`) {
 		t.Errorf("shown after settings: %s", body)
 	}
@@ -367,7 +367,7 @@ func TestPublicRankCountsOnlyPublicEntries(t *testing.T) {
 	if status, body := call(t, srv, "PUT", "/admin/items/"+celeste+"/place", token, `{"division":"a","index":0}`); status != http.StatusNoContent {
 		t.Fatalf("place: %d %s", status, body)
 	}
-	_, body = call(t, srv, "GET", "/public/items?kind=game", "", "")
+	_, body = call(t, srv, "GET", "/public/items?kind=game&limit=500", "", "")
 	if !strings.Contains(body, `"slug":"celeste"`) || strings.Contains(body, "secret-favourite") {
 		t.Fatalf("public items: %s", body)
 	}
@@ -533,7 +533,7 @@ func TestKnownItemsStayOutOfEntriesAndPublic(t *testing.T) {
 	if len(items) != 1 || !entryOf["ran"] {
 		t.Errorf("admin items = %s", body)
 	}
-	_, body = call(t, srv, "GET", "/public/items?kind=movie", "", "")
+	_, body = call(t, srv, "GET", "/public/items?kind=movie&limit=500", "", "")
 	if strings.Contains(body, `"slug":"heat"`) || !strings.Contains(body, `"slug":"ran"`) {
 		t.Errorf("public items = %s", body)
 	}
@@ -595,7 +595,7 @@ func TestUnrankedOrderByMeasure(t *testing.T) {
 	if _, err := d.Exec(`INSERT INTO measure (item_id, source, field, value) VALUES (?, 'spotify', 'listening', 10), (?, 'spotify', 'listening', 90)`, ids["Quiet"], ids["Loud"]); err != nil {
 		t.Fatal(err)
 	}
-	_, body := call(t, srv, "GET", "/public/items?kind=artist", "", "")
+	_, body := call(t, srv, "GET", "/public/items?kind=artist&limit=500", "", "")
 	var items []struct {
 		Slug   string
 		Order  int
@@ -672,5 +672,24 @@ func TestEntriesOnlyRankedLeaveOutTheUnplaced(t *testing.T) {
 	}
 	if status, _ := call(t, srv, "GET", "/admin/entries?kind=game&only=scored", token, ""); status != http.StatusUnprocessableEntity {
 		t.Errorf("unknown scope: %d", status)
+	}
+}
+
+func TestPublicItemsAreAScoredFirstSlice(t *testing.T) {
+	srv := newServer(t)
+	createGame(t, srv, "Rated", `{"status":"finished","scores":{"prestige":"a"}}`)
+	createGame(t, srv, "Newer", `{"status":"finished"}`)
+
+	_, body := call(t, srv, "GET", "/public/items?kind=game&limit=1", "", "")
+	if !strings.Contains(body, `"slug":"rated"`) || strings.Contains(body, `"slug":"newer"`) {
+		t.Errorf("slice of one: %s", body)
+	}
+	for _, limit := range []string{"", "0", "501", "many"} {
+		if status, _ := call(t, srv, "GET", "/public/items?kind=game&limit="+limit, "", ""); status != http.StatusBadRequest {
+			t.Errorf("limit %q: %d", limit, status)
+		}
+	}
+	if _, body := call(t, srv, "GET", "/public/kinds/game", "", ""); !strings.Contains(body, `"shown":2`) {
+		t.Errorf("kind: %s", body)
 	}
 }

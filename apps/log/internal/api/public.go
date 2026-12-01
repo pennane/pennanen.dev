@@ -2,9 +2,11 @@ package api
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
@@ -89,6 +91,7 @@ func withRank(item PublicItem, rank PublicRank, ranked bool) PublicItem {
 
 type PublicKind struct {
 	Name      string `json:"name"`
+	Shown     int    `json:"shown"`
 	Untriaged int    `json:"untriaged"`
 }
 
@@ -98,8 +101,13 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, store.ErrNotFound)
 		return
 	}
+	shown, err := s.Store.CountPublic(r.Context(), k.Name)
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
 	untriaged, err := s.Store.CountUntriaged(r.Context(), k.Name)
-	respond(w, http.StatusOK, PublicKind{Name: k.Name, Untriaged: untriaged}, err)
+	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Untriaged: untriaged}, err)
 }
 
 type Presentation struct {
@@ -159,26 +167,12 @@ func (s *Server) publicPresentation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) keepKindsWithSomethingPublic(r *http.Request, presentation *Presentation) error {
-	isPublic, err := s.publicRule(r)
+	withPublic, err := s.Store.KindsWithSomethingPublic(r.Context())
 	if err != nil {
 		return err
 	}
-	views, err := s.Store.ListItems(r.Context(), store.ItemFilter{})
-	if err != nil {
-		return err
-	}
-	hasPublic := map[string]bool{}
-	for _, v := range views {
-		if isPublic(v) {
-			hasPublic[v.Kind] = true
-		}
-	}
-	presentation.Kinds = maps.Collect(func(yield func(string, store.KindSettings) bool) {
-		for name, settings := range presentation.Kinds {
-			if hasPublic[name] && !yield(name, settings) {
-				return
-			}
-		}
+	maps.DeleteFunc(presentation.Kinds, func(name string, _ store.KindSettings) bool {
+		return !slices.Contains(withPublic, name)
 	})
 	return nil
 }
@@ -215,14 +209,16 @@ func (s *Server) publicRule(r *http.Request) (publicRule, error) {
 	}, nil
 }
 
+const mostPublicItems = 500
+
 func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
-	isPublic, err := s.publicRule(r)
-	if err != nil {
-		respond(w, 0, nil, err)
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || limit < 1 || limit > mostPublicItems {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("limit takes a number from 1 to %d", mostPublicItems))
 		return
 	}
 	kindName := r.URL.Query().Get("kind")
-	views, err := s.Store.ListItems(r.Context(), store.ItemFilter{Kind: kindName})
+	shown, err := s.Store.PublicItems(r.Context(), kindName, limit)
 	if err != nil {
 		respond(w, 0, nil, err)
 		return
@@ -232,7 +228,6 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
-	shown := slices.DeleteFunc(views, func(v store.ItemView) bool { return !isPublic(v) })
 	orders := unrankedOrders(shown)
 	items := make([]PublicItem, 0, len(shown))
 	for _, v := range shown {

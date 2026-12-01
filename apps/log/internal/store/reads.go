@@ -76,8 +76,15 @@ func (s *Store) firstItems(ctx context.Context, filter ItemFilter, where string,
 		ids = append(ids, id)
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil || len(ids) == 0 {
-		return []ItemView{}, err
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return s.itemsInOrder(ctx, ids)
+}
+
+func (s *Store) itemsInOrder(ctx context.Context, ids []int64) ([]ItemView, error) {
+	if len(ids) == 0 {
+		return []ItemView{}, nil
 	}
 	views, err := s.queryViews(ctx, "i.id IN ("+placeholders(len(ids))+")", int64sAsArgs(ids)...)
 	if err != nil {
