@@ -80,6 +80,12 @@ func (s *Store) KindsMadeBy(ctx context.Context, creatorID int64) ([]string, err
 		WHERE r.type = ? AND r.to_id = ? ORDER BY i.kind`, kind.LinkBy, creatorID)
 }
 
+func (s *Store) MadeOfKind(ctx context.Context, creatorID int64, kindName string) ([]int64, error) {
+	return s.itemIDs(ctx, `
+		SELECT r.from_id FROM relation r JOIN item i ON i.id = r.from_id
+		WHERE r.type = ? AND r.to_id = ? AND i.kind = ? ORDER BY r.from_id`, kind.LinkBy, creatorID, kindName)
+}
+
 func (s *Store) CreatorsOf(ctx context.Context, itemID int64) ([]int64, error) {
 	return s.itemIDs(ctx, `SELECT r.to_id FROM relation r WHERE r.type = ? AND r.from_id = ? ORDER BY r.to_id`, kind.LinkBy, itemID)
 }

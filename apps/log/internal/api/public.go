@@ -323,7 +323,7 @@ func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule
 	parts := make([]PublicPart, 0, len(partIDs))
 	for _, id := range partIDs {
 		v := byID[id]
-		part := PublicPart{Kind: v.Kind, Fields: withoutPrivateFields(v.Kind, v.Verdicts.Values), PlayHistory: playHistoryOf(playDays[id], WithoutMonths)}
+		part := PublicPart{Kind: v.Kind, Fields: withoutPrivateFields(v.Kind, v.Verdicts.Values), PlayHistory: playHistoryOf(playDays[id])}
 		if v.Entry != nil && isPublic(v) {
 			part.Scores = v.Entry.EveryScore()
 			part.Slug = v.Slug

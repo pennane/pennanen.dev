@@ -62,10 +62,10 @@ type playHistoryJSON struct {
 	Plays      int    `json:"plays"`
 	FirstHeard string `json:"firstHeard"`
 	LastPlayed string `json:"lastPlayed"`
-	ByMonth    []struct {
-		Month string `json:"month"`
+	ByDay      []struct {
+		Day   string `json:"day"`
 		Plays int    `json:"plays"`
-	} `json:"byMonth"`
+	} `json:"byDay"`
 }
 
 func albumWithTwoTracks(t *testing.T) (*store.Store, *httptest.Server) {
@@ -110,14 +110,14 @@ func TestAnAlbumPageSumsItsTracksPlays(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &item); status != http.StatusOK || err != nil {
 		t.Fatalf("%d %s %v", status, body, err)
 	}
-	if h := item.PlayHistory; h == nil || h.Plays != 3 || h.FirstHeard != "2026-10" || h.LastPlayed != "2026-11-20" || len(h.ByMonth) != 2 {
+	if h := item.PlayHistory; h == nil || h.Plays != 3 || h.FirstHeard != "2026-10" || h.LastPlayed != "2026-11-20" || len(h.ByDay) != 3 {
 		t.Fatalf("album history = %+v", h)
 	}
 	parts := item.Parts.Items
 	if len(parts) != 2 || parts[0].Slug == "" || parts[1].Slug != "" {
 		t.Fatalf("parts = %+v, want a slug only for the public track", parts)
 	}
-	if p := parts[0].PlayHistory; p == nil || p.Plays != 2 || p.LastPlayed != "2026-11-20" || p.ByMonth != nil {
+	if p := parts[0].PlayHistory; p == nil || p.Plays != 2 || p.LastPlayed != "2026-11-20" || len(p.ByDay) != 2 {
 		t.Fatalf("first track history = %+v", p)
 	}
 	if strings.Contains(body, "T15:54") {
@@ -158,7 +158,7 @@ func TestATrackPageNamesAnAlbumThatIsNotLogged(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &item); status != http.StatusOK || err != nil {
 		t.Fatalf("%d %s %v", status, body, err)
 	}
-	if item.Fields["album"] != "Zed" || item.PlayHistory == nil || item.PlayHistory.Plays != 1 || len(item.PlayHistory.ByMonth) != 1 {
+	if item.Fields["album"] != "Zed" || item.PlayHistory == nil || item.PlayHistory.Plays != 1 || len(item.PlayHistory.ByDay) != 1 {
 		t.Fatalf("track = %s", body)
 	}
 }
@@ -235,6 +235,31 @@ func TestAnArtistAndTheirAlbumLinkEachOther(t *testing.T) {
 		} `json:"works"`
 	}
 	if err := json.Unmarshal([]byte(body), &artistPage); err != nil || len(artistPage.Works) != 1 || artistPage.Works[0].Kind != kind.Album || artistPage.Works[0].Shown != 1 || artistPage.Works[0].Items[0].Slug != "beta" {
+		t.Fatalf("artist = %s", body)
+	}
+}
+
+func TestAnArtistPageSumsTheirTracksPlays(t *testing.T) {
+	var st *store.Store
+	srv := spotifyServer(t, func(s *store.Store) *spotify.Client { st = s; return nil })
+	ctx := context.Background()
+	artist, err := st.CreateItemFromSource(ctx, kind.Artist, "Xena", record.SourceSpotifyArtist, "X", json.RawMessage(`{"id":"X","name":"Xena"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listened := kind.Listened
+	if err := st.ChangeEntry(ctx, artist, store.EntryChange{Status: &listened}); err != nil {
+		t.Fatal(err)
+	}
+	knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I1"}, map[string]any{"id": "t1", "name": "First", "artists": []any{map[string]any{"id": "X", "name": "Xena"}}})
+	knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I2"}, map[string]any{"id": "t2", "name": "Elsewhere", "artists": []any{map[string]any{"id": "Y", "name": "Yuri"}}})
+	play(t, st, "t1", "2026-11-14T15:54:00.000Z")
+	play(t, st, "t2", "2026-11-15T15:54:00.000Z")
+	_, body := call(t, srv, "GET", "/public/items/artist/xena", "", "")
+	var page struct {
+		PlayHistory *playHistoryJSON `json:"playHistory"`
+	}
+	if err := json.Unmarshal([]byte(body), &page); err != nil || page.PlayHistory == nil || page.PlayHistory.Plays != 1 || page.PlayHistory.LastPlayed != "2026-11-14" {
 		t.Fatalf("artist = %s", body)
 	}
 }
