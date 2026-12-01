@@ -10,7 +10,7 @@ export const kindSummary = (presentation: Presentation, overview: KindOverview) 
   const written = plainText(presentation.kinds[overview.kind]?.description ?? '')
   if (written) return written
   const named = leaders(overview.items)
-  const count = `${overview.items.length} ${overview.title} in Arttu Pennanen's log`
+  const count = `${overview.count} ${overview.title} in Arttu Pennanen's log`
   return named.length > 0 ? `${count}, led by ${listed(named)}.` : `${count}.`
 }
 

@@ -40,7 +40,10 @@ export default async function KindPage({ params }: { params: Params }) {
   const { kind } = await params
   const presentation = await logPublic.presentation()
   if (!isPublicKind(presentation, kind)) notFound()
-  const [listed, { untriaged }] = await Promise.all([logPublic.items(kind), logPublic.kind(kind)])
+  const [listed, { shown, untriaged }] = await Promise.all([
+    logPublic.items(kind),
+    logPublic.kind(kind)
+  ])
   const title = kindTitle(presentation, kind)
   const description = presentation.kinds[kind]?.description.trim() ?? ''
   const items = listed.map((item) => toListed(item, presentation))
@@ -59,6 +62,11 @@ export default async function KindPage({ params }: { params: Params }) {
         <Suspense fallback={<DefaultBoard items={items} kind={kind} />}>
           <KindBrowser items={items} kind={kind} />
         </Suspense>
+      )}
+      {shown > items.length && (
+        <p className={logStyles.unsorted}>
+          and {shown - items.length} more {title} not listed here
+        </p>
       )}
       {untriaged > 0 && (
         <p className={logStyles.unsorted}>

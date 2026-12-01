@@ -3,7 +3,13 @@ import { kindTitle, publicKinds, toListed, type ListedItem } from '../../../../l
 import type { Presentation } from '../../../../lib/log/types'
 import { overviewSort, sortItems, sortsFor } from '../[kind]/view'
 
-export type KindOverview = { kind: string; title: string; items: ListedItem[]; shown: number }
+export type KindOverview = {
+  kind: string
+  title: string
+  items: ListedItem[]
+  count: number
+  shown: number
+}
 
 export const kindOverview = async (
   presentation: Presentation,
@@ -12,13 +18,18 @@ export const kindOverview = async (
   const settings = presentation.kinds[kind]
   const fields = presentation.fields[kind] ?? []
   const axes = settings.axes.flatMap((key) => presentation.axes.filter((a) => a.key === key))
-  const items = (await logPublic.items(kind)).map((item) => toListed(item, presentation))
+  const [listed, { shown: count }] = await Promise.all([
+    logPublic.items(kind),
+    logPublic.kind(kind)
+  ])
+  const items = listed.map((item) => toListed(item, presentation))
   const sorts = sortsFor(axes, fields, settings)
   const sort = overviewSort(items, axes, sorts, settings)
   return {
     kind,
     title: kindTitle(presentation, kind),
     items: sortItems(items, { by: sort.key, direction: 'forward' }, sorts),
+    count,
     shown: settings.overview.count
   }
 }
@@ -32,7 +43,7 @@ export const listed = (words: string[]) =>
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 
 export const countsOf = (overviews: KindOverview[]) =>
-  overviews.map(({ items, title }) => `${items.length} ${title}`)
+  overviews.map(({ count, title }) => `${count} ${title}`)
 
 export const postersOf = (items: ListedItem[]) => items.flatMap((item) => item.tile?.url ?? [])
 

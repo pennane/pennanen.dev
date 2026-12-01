@@ -94,7 +94,7 @@ const publicItemSchema = z.object({
     .transform((whole) => whole ?? undefined)
 })
 
-const publicKindSchema = z.object({ name: z.string(), untriaged: z.number() })
+const publicKindSchema = z.object({ name: z.string(), shown: z.number(), untriaged: z.number() })
 
 export type PublicItem = z.infer<typeof publicItemSchema>
 
@@ -103,6 +103,8 @@ export type PublicParts = NonNullable<PublicItem['parts']>
 export type PlayHistory = NonNullable<PublicItem['playHistory']>
 
 const NOT_FOUND = 404
+
+export const LISTED_AT_MOST = 200
 
 const UNTIL_THE_LOG_SAYS_IT_CHANGED = false
 
@@ -189,7 +191,9 @@ export const logPublic = {
     return publicKindSchema.parse(await response.json())
   },
   items: async (kind: string) => {
-    const response = await fetchPublic(`/public/items?${new URLSearchParams({ kind })}`)
+    const response = await fetchPublic(
+      `/public/items?${new URLSearchParams({ kind, limit: String(LISTED_AT_MOST) })}`
+    )
     if (!response.ok) throw failure(response)
     return z.array(publicItemSchema).parse(await response.json())
   },

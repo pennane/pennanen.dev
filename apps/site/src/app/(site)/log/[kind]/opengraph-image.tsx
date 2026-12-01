@@ -23,7 +23,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ kin
   return ogCard({
     title: `${overview.title} as ap saw them`,
     blurb: kindSummary(presentation, overview),
-    footer: `${overview.items.length} ${overview.title}`,
+    footer: `${overview.count} ${overview.title}`,
     backdrop: { posters: postersOf(overview.items) }
   })
 }

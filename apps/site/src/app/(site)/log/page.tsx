@@ -29,7 +29,7 @@ export default async function LogPage() {
     <Stack gap={Gap.xLarge} alignItems="stretch">
       <h1>{TITLE}</h1>
       {filled.length === 0 && <p className={styles.empty}>Nothing here yet.</p>}
-      {filled.map(({ kind, title, items, shown }) => (
+      {filled.map(({ kind, title, items, count, shown }) => (
         <section key={kind}>
           <Stack gap={Gap.large} alignItems="stretch">
             <header className={styles.sectionHeader}>
@@ -37,7 +37,7 @@ export default async function LogPage() {
                 <h3>{title}</h3>
               </WrapInBox>
               <A href={`/log/${kind}`} className={styles.more}>
-                all {items.length} {title}
+                all {count} {title}
               </A>
             </header>
             <ItemList items={items.slice(0, shown)} />
