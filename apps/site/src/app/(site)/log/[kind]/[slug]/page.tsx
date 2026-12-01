@@ -27,10 +27,12 @@ import {
   logPublic,
   type PlayHistory,
   type PublicItem,
-  type PublicParts
+  type PublicParts,
+  type PublicWorks
 } from '../../../../../lib/log/public-api'
 import type { Presentation } from '../../../../../lib/log/types'
 import { baseUrl } from '../../../../sitemap'
+import { ItemList } from '../../components/ItemRow'
 import { Prose } from '../../components/Prose'
 import { ScoreParts } from '../../components/Scores'
 import { Tags } from '../../components/Tags'
@@ -177,6 +179,26 @@ const Parts = ({ parts }: { parts: PublicParts }) => (
   </section>
 )
 
+const Works = ({ works, presentation }: { works: PublicWorks; presentation: Presentation }) => (
+  <section>
+    <Stack gap={Gap.large} alignItems="stretch">
+      <header>
+        <WrapInBox>
+          <h3>{works.title}</h3>
+        </WrapInBox>
+      </header>
+      <ItemList items={works.items.map((work) => toListed(work, presentation))} />
+      {works.shown > works.items.length && (
+        <MetaLine>
+          <span>
+            and {works.shown - works.items.length} more {works.title}
+          </span>
+        </MetaLine>
+      )}
+    </Stack>
+  </section>
+)
+
 const Visions = ({ prose }: { prose: string }) => (
   <section>
     <Stack gap={Gap.large} alignItems="stretch">
@@ -230,14 +252,29 @@ export default async function ItemPage({ params }: { params: Params }) {
             )}
             <Stack>
               <h1>{titleOf(item)}</h1>
-              {item.partOf && (
+              {(item.by.length > 0 || item.partOf) && (
                 <MetaLine>
-                  <MetaItem>
-                    from
-                    <Link href={itemPath(item.partOf)}>
-                      {item.partOf.title || item.partOf.slug}
-                    </Link>
-                  </MetaItem>
+                  {item.by.length > 0 && (
+                    <MetaItem>
+                      by
+                      <span>
+                        {item.by.map((creator, i) => (
+                          <span key={itemPath(creator)}>
+                            {i > 0 && ', '}
+                            <Link href={itemPath(creator)}>{creator.title || creator.slug}</Link>
+                          </span>
+                        ))}
+                      </span>
+                    </MetaItem>
+                  )}
+                  {item.partOf && (
+                    <MetaItem>
+                      from
+                      <Link href={itemPath(item.partOf)}>
+                        {item.partOf.title || item.partOf.slug}
+                      </Link>
+                    </MetaItem>
+                  )}
                 </MetaLine>
               )}
               {item.blurb && <Lede>{item.blurb}</Lede>}
@@ -259,6 +296,9 @@ export default async function ItemPage({ params }: { params: Params }) {
       )}
       {item.playHistory && <Plays history={item.playHistory} fields={item.fields} />}
       {item.parts && <Parts parts={item.parts} />}
+      {item.works.map((works) => (
+        <Works key={works.kind} works={works} presentation={presentation} />
+      ))}
       <OutsideTakes item={item} />
       {item.prose.trim() && <Visions prose={item.prose} />}
       <Neighbours place={place} spot="bottom" />

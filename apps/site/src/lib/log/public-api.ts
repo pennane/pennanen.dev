@@ -50,6 +50,8 @@ const partsSchema = z
   .nullish()
   .transform((parts) => parts ?? undefined)
 
+const wholeSchema = z.object({ kind: z.string(), slug: z.string(), title: z.string() })
+
 const publicItemSchema = z.object({
   kind: z.string(),
   slug: z.string(),
@@ -88,15 +90,34 @@ const publicItemSchema = z.object({
     .transform((takes) => takes ?? []),
   parts: partsSchema,
   playHistory: playHistorySchema,
-  partOf: z
-    .object({ kind: z.string(), slug: z.string(), title: z.string() })
+  partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined)
+})
+
+const publicPageSchema = publicItemSchema.extend({
+  by: z
+    .array(wholeSchema)
     .nullish()
-    .transform((whole) => whole ?? undefined)
+    .transform((by) => by ?? []),
+  works: z
+    .array(
+      z.object({
+        kind: z.string(),
+        title: z.string(),
+        shown: z.number(),
+        items: z.array(publicItemSchema)
+      })
+    )
+    .nullish()
+    .transform((works) => works ?? [])
 })
 
 const publicKindSchema = z.object({ name: z.string(), shown: z.number(), untriaged: z.number() })
 
 export type PublicItem = z.infer<typeof publicItemSchema>
+
+export type PublicPage = z.infer<typeof publicPageSchema>
+
+export type PublicWorks = PublicPage['works'][number]
 
 export type PublicParts = NonNullable<PublicItem['parts']>
 
@@ -204,6 +225,6 @@ export const logPublic = {
     )
     if (response.status === NOT_FOUND) return undefined
     if (!response.ok) throw failure(response)
-    return publicItemSchema.parse(await response.json())
+    return publicPageSchema.parse(await response.json())
   }
 }
