@@ -21,7 +21,7 @@ type listedEntry struct {
 
 func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	views, err := s.Store.ListEntries(r.Context(), q.Get("kind"), store.DismissalChange(q.Get("dismissal")))
+	views, err := s.Store.ListEntries(r.Context(), q.Get("kind"), store.DismissalChange(q.Get("dismissal")), store.EntryScope(q.Get("only")))
 	entries := []listedEntry{}
 	for _, v := range views {
 		entries = append(entries, toListedEntry(v))

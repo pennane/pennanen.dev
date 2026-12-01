@@ -653,3 +653,24 @@ func TestNeedsScoreTakesALimitInUnrankedOrderAndCounts(t *testing.T) {
 		t.Errorf("limit 0: %d", status)
 	}
 }
+
+func TestEntriesOnlyRankedLeaveOutTheUnplaced(t *testing.T) {
+	srv := newServer(t)
+	placed := createGame(t, srv, "Celeste", `{"status":"finished"}`)
+	createGame(t, srv, "Unplaced", `{"status":"finished"}`)
+	if status, body := call(t, srv, "PUT", "/admin/items/"+placed+"/place", token, `{"division":"a","index":0}`); status != http.StatusNoContent {
+		t.Fatalf("place: %d %s", status, body)
+	}
+	_, body := call(t, srv, "GET", "/admin/entries?kind=game&only=ranked", token, "")
+	var entries []struct {
+		Title string
+		Rank  int
+	}
+	json.Unmarshal([]byte(body), &entries)
+	if len(entries) != 1 || entries[0].Title != "Celeste" || entries[0].Rank != 1 {
+		t.Errorf("ranked: %s", body)
+	}
+	if status, _ := call(t, srv, "GET", "/admin/entries?kind=game&only=scored", token, ""); status != http.StatusUnprocessableEntity {
+		t.Errorf("unknown scope: %d", status)
+	}
+}

@@ -11,7 +11,14 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/verdict"
 )
 
-func (s *Store) ListEntries(ctx context.Context, kindName string, dismissal DismissalChange) ([]ItemView, error) {
+type EntryScope string
+
+const (
+	EveryEntry    EntryScope = ""
+	RankedEntries EntryScope = "ranked"
+)
+
+func (s *Store) ListEntries(ctx context.Context, kindName string, dismissal DismissalChange, scope EntryScope) ([]ItemView, error) {
 	which := shownItems
 	switch dismissal {
 	case "":
@@ -24,6 +31,10 @@ func (s *Store) ListEntries(ctx context.Context, kindName string, dismissal Dism
 	if !known {
 		return nil, fmt.Errorf("%w: unknown kind %q", ErrInvalid, kindName)
 	}
+	inScope, scopeArgs, err := entryScopeWhere(k, scope)
+	if err != nil {
+		return nil, err
+	}
 	pictures := k.Pictures()
 	shown := []string{"json_extract(v.verdicts, '$.values." + kind.FieldTitle + "')"}
 	for _, picture := range pictures {
@@ -35,8 +46,8 @@ func (s *Store) ListEntries(ctx context.Context, kindName string, dismissal Dism
 		JOIN entry e ON e.item_id = i.id
 		JOIN entry_status st ON st.item_id = i.id
 		LEFT JOIN item_verdict v ON v.item_id = i.id
-		WHERE `+which+` AND i.kind = ? AND st.status != ?
-		ORDER BY coalesce(e.updated_at, i.created_at) DESC, i.id DESC`, kindName, kind.Untriaged)
+		WHERE `+which+` AND i.kind = ? AND st.status != ?`+inScope+`
+		ORDER BY coalesce(e.updated_at, i.created_at) DESC, i.id DESC`, append([]any{kindName, kind.Untriaged}, scopeArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +103,17 @@ func (s *Store) ListEntries(ctx context.Context, kindName string, dismissal Dism
 		return nil, err
 	}
 	return views, nil
+}
+
+func entryScopeWhere(k kind.Kind, scope EntryScope) (string, []any, error) {
+	switch scope {
+	case EveryEntry:
+		return "", nil, nil
+	case RankedEntries:
+		return " AND EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id AND s.axis = ? AND s.position IS NOT NULL)", []any{k.RankedAxis}, nil
+	default:
+		return "", nil, fmt.Errorf("%w: entries take only %q", ErrInvalid, RankedEntries)
+	}
 }
 
 func picturesKeys(pictures []kind.PictureField) []string {
