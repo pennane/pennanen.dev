@@ -86,15 +86,23 @@ func (s *Store) CountPublic(ctx context.Context, kindName string, among Among) (
 }
 
 func (s *Store) KindsWithSomethingPublic(ctx context.Context) ([]string, error) {
-	where, args, err := s.publicWhere(ctx, "", Everything)
-	if err != nil {
-		return nil, err
+	withPublic := []string{}
+	for _, k := range kind.All() {
+		where, args, err := s.publicWhere(ctx, k.Name, Everything)
+		if err != nil {
+			return nil, err
+		}
+		found, err := s.texts(ctx, `
+			SELECT i.kind FROM item i
+			JOIN entry e ON e.item_id = i.id
+			JOIN entry_status st ON st.item_id = i.id
+			WHERE `+where+` LIMIT 1`, args...)
+		if err != nil {
+			return nil, err
+		}
+		withPublic = append(withPublic, found...)
 	}
-	return s.texts(ctx, `
-		SELECT DISTINCT i.kind FROM item i
-		JOIN entry e ON e.item_id = i.id
-		JOIN entry_status st ON st.item_id = i.id
-		WHERE `+where, args...)
+	return withPublic, nil
 }
 
 func (s *Store) KindsMadeBy(ctx context.Context, creatorID int64) ([]string, error) {
