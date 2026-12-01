@@ -6,15 +6,31 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
 const scoredFirst = "EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id) DESC"
 
-func (s *Store) PublicItems(ctx context.Context, kindName string, limit int) ([]ItemView, error) {
+type Among struct {
+	where string
+	args  []any
+}
+
+var Everything = Among{}
+
+func MadeBy(creatorID int64) Among {
+	return Among{
+		where: " AND i.id IN (SELECT r.from_id FROM relation r WHERE r.type = ? AND r.to_id = ?)",
+		args:  []any{kind.LinkBy, creatorID},
+	}
+}
+
+func (s *Store) PublicItems(ctx context.Context, kindName string, among Among, limit int) ([]ItemView, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("%w: public items take a positive limit", ErrInvalid)
 	}
-	where, args, err := s.publicWhere(ctx, kindName)
+	where, args, err := s.publicWhere(ctx, kindName, among)
 	if err != nil {
 		return nil, err
 	}
@@ -32,8 +48,8 @@ func (s *Store) PublicItems(ctx context.Context, kindName string, limit int) ([]
 	return s.itemsInOrder(ctx, ids)
 }
 
-func (s *Store) CountPublic(ctx context.Context, kindName string) (int, error) {
-	where, args, err := s.publicWhere(ctx, kindName)
+func (s *Store) CountPublic(ctx context.Context, kindName string, among Among) (int, error) {
+	where, args, err := s.publicWhere(ctx, kindName, among)
 	if err != nil {
 		return 0, err
 	}
@@ -47,31 +63,45 @@ func (s *Store) CountPublic(ctx context.Context, kindName string) (int, error) {
 }
 
 func (s *Store) KindsWithSomethingPublic(ctx context.Context) ([]string, error) {
-	where, args, err := s.publicWhere(ctx, "")
+	where, args, err := s.publicWhere(ctx, "", Everything)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `
+	return s.texts(ctx, `
 		SELECT DISTINCT i.kind FROM item i
 		JOIN entry e ON e.item_id = i.id
 		JOIN entry_status st ON st.item_id = i.id
 		WHERE `+where, args...)
+}
+
+func (s *Store) KindsMadeBy(ctx context.Context, creatorID int64) ([]string, error) {
+	return s.texts(ctx, `
+		SELECT DISTINCT i.kind FROM relation r JOIN item i ON i.id = r.from_id
+		WHERE r.type = ? AND r.to_id = ? ORDER BY i.kind`, kind.LinkBy, creatorID)
+}
+
+func (s *Store) CreatorsOf(ctx context.Context, itemID int64) ([]int64, error) {
+	return s.itemIDs(ctx, `SELECT r.to_id FROM relation r WHERE r.type = ? AND r.from_id = ? ORDER BY r.to_id`, kind.LinkBy, itemID)
+}
+
+func (s *Store) texts(ctx context.Context, query string, args ...any) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	kinds := []string{}
+	found := []string{}
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var value string
+		if err := rows.Scan(&value); err != nil {
 			return nil, err
 		}
-		kinds = append(kinds, name)
+		found = append(found, value)
 	}
-	return kinds, rows.Err()
+	return found, rows.Err()
 }
 
-func (s *Store) publicWhere(ctx context.Context, kindName string) (string, []any, error) {
+func (s *Store) publicWhere(ctx context.Context, kindName string, among Among) (string, []any, error) {
 	settings, err := s.AllKindSettings(ctx)
 	if err != nil {
 		return "", nil, err
@@ -82,8 +112,8 @@ func (s *Store) publicWhere(ctx context.Context, kindName string) (string, []any
 	}
 	shownWhenAuto, autoArgs := shownWhenAutoOf(settings, kindName)
 	where = append(where, "(e.visibility = ? OR (e.visibility = ? AND "+shownWhenAuto+"))")
-	args = append(append(args, Public, Auto), autoArgs...)
-	return strings.Join(where, " AND "), args, nil
+	args = append(append(append(args, Public, Auto), autoArgs...), among.args...)
+	return strings.Join(where, " AND ") + among.where, args, nil
 }
 
 func shownWhenAutoOf(settings map[string]KindSettings, kindName string) (string, []any) {

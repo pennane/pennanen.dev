@@ -195,3 +195,46 @@ func TestPublicUpdatedAtIsADay(t *testing.T) {
 		t.Fatalf("updatedAt = %q, want a day", item.UpdatedAt)
 	}
 }
+
+func TestAnArtistAndTheirAlbumLinkEachOther(t *testing.T) {
+	var st *store.Store
+	srv := spotifyServer(t, func(s *store.Store) *spotify.Client { st = s; return nil })
+	ctx := context.Background()
+	listened := kind.Listened
+	artist, err := st.CreateItemFromSource(ctx, kind.Artist, "Xena", record.SourceSpotifyArtist, "X", json.RawMessage(`{"id":"X","name":"Xena"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	album, err := st.CreateItemFromSource(ctx, kind.Album, "Beta", record.SourceSpotifyAlbum, "B", json.RawMessage(`{"id":"B","name":"Beta","artists":[{"id":"X","name":"Xena"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{artist, album} {
+		if err := st.ChangeEntry(ctx, id, store.EntryChange{Status: &listened}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, body := call(t, srv, "GET", "/public/items/album/beta", "", "")
+	var albumPage struct {
+		By []struct {
+			Kind string `json:"kind"`
+			Slug string `json:"slug"`
+		} `json:"by"`
+	}
+	if err := json.Unmarshal([]byte(body), &albumPage); err != nil || len(albumPage.By) != 1 || albumPage.By[0].Kind != kind.Artist || albumPage.By[0].Slug != "xena" {
+		t.Fatalf("album = %s", body)
+	}
+	_, body = call(t, srv, "GET", "/public/items/artist/xena", "", "")
+	var artistPage struct {
+		Works []struct {
+			Kind  string `json:"kind"`
+			Shown int    `json:"shown"`
+			Items []struct {
+				Slug string `json:"slug"`
+			} `json:"items"`
+		} `json:"works"`
+	}
+	if err := json.Unmarshal([]byte(body), &artistPage); err != nil || len(artistPage.Works) != 1 || artistPage.Works[0].Kind != kind.Album || artistPage.Works[0].Shown != 1 || artistPage.Works[0].Items[0].Slug != "beta" {
+		t.Fatalf("artist = %s", body)
+	}
+}

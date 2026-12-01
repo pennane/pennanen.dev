@@ -32,7 +32,18 @@ type PublicItem struct {
 	Parts       *PublicParts      `json:"parts,omitempty"`
 	PlayHistory *PlayHistory      `json:"playHistory,omitempty"`
 	PartOf      *PublicWhole      `json:"partOf,omitempty"`
+	By          []PublicWhole     `json:"by,omitempty"`
+	Works       []PublicWorks     `json:"works,omitempty"`
 }
+
+type PublicWorks struct {
+	Kind  string       `json:"kind"`
+	Title string       `json:"title"`
+	Shown int          `json:"shown"`
+	Items []PublicItem `json:"items"`
+}
+
+const worksShown = 20
 
 type PublicWhole struct {
 	Kind  string `json:"kind"`
@@ -101,7 +112,7 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, store.ErrNotFound)
 		return
 	}
-	shown, err := s.Store.CountPublic(r.Context(), k.Name)
+	shown, err := s.Store.CountPublic(r.Context(), k.Name, store.Everything)
 	if err != nil {
 		respond(w, 0, nil, err)
 		return
@@ -218,15 +229,23 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kindName := r.URL.Query().Get("kind")
-	shown, err := s.Store.PublicItems(r.Context(), kindName, limit)
+	shown, err := s.Store.PublicItems(r.Context(), kindName, store.Everything, limit)
 	if err != nil {
 		respond(w, 0, nil, err)
 		return
 	}
-	ranks, err := s.publicRanks(r, kindName)
+	items, err := s.listedPublicItems(r, kindName, shown)
 	if err != nil {
 		respond(w, 0, nil, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (s *Server) listedPublicItems(r *http.Request, kindName string, shown []store.ItemView) ([]PublicItem, error) {
+	ranks, err := s.publicRanks(r, kindName)
+	if err != nil {
+		return nil, err
 	}
 	orders := unrankedOrders(shown)
 	items := make([]PublicItem, 0, len(shown))
@@ -236,7 +255,7 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 		item.Order = orders[v.ID]
 		items = append(items, item)
 	}
-	writeJSON(w, http.StatusOK, items)
+	return items, nil
 }
 
 func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
@@ -270,6 +289,14 @@ func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if item.PartOf, err = s.publicWholeOf(r, view.ID, isPublic); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	if item.By, err = s.publicCreatorsOf(r, view.ID, isPublic); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	if item.Works, err = s.publicWorksOf(r, view.ID); err != nil {
 		respond(w, 0, nil, err)
 		return
 	}
@@ -404,9 +431,68 @@ func (s *Server) publicWholeOf(r *http.Request, partID int64, isPublic publicRul
 	}
 	for _, whole := range wholes {
 		if isPublic(whole) {
-			title, _ := whole.Verdicts.Values[kind.FieldTitle].(string)
-			return &PublicWhole{Kind: whole.Kind, Slug: whole.Slug, Title: title}, nil
+			found := wholeOf(whole)
+			return &found, nil
 		}
 	}
 	return nil, nil
+}
+
+func wholeOf(v store.ItemView) PublicWhole {
+	title, _ := v.Verdicts.Values[kind.FieldTitle].(string)
+	return PublicWhole{Kind: v.Kind, Slug: v.Slug, Title: title}
+}
+
+func (s *Server) publicCreatorsOf(r *http.Request, itemID int64, isPublic publicRule) ([]PublicWhole, error) {
+	creatorIDs, err := s.Store.CreatorsOf(r.Context(), itemID)
+	if err != nil || len(creatorIDs) == 0 {
+		return nil, err
+	}
+	creators, err := s.Store.GetItems(r.Context(), creatorIDs)
+	if err != nil {
+		return nil, err
+	}
+	public := []PublicWhole{}
+	for _, creator := range creators {
+		if isPublic(creator) {
+			public = append(public, wholeOf(creator))
+		}
+	}
+	return public, nil
+}
+
+func (s *Server) publicWorksOf(r *http.Request, creatorID int64) ([]PublicWorks, error) {
+	kinds, err := s.Store.KindsMadeBy(r.Context(), creatorID)
+	if err != nil {
+		return nil, err
+	}
+	works := []PublicWorks{}
+	for _, kindName := range kinds {
+		k, known := kind.Get(kindName)
+		if !known {
+			continue
+		}
+		made := store.MadeBy(creatorID)
+		shown, err := s.Store.CountPublic(r.Context(), kindName, made)
+		if err != nil {
+			return nil, err
+		}
+		if shown == 0 {
+			continue
+		}
+		views, err := s.Store.PublicItems(r.Context(), kindName, made, worksShown)
+		if err != nil {
+			return nil, err
+		}
+		items, err := s.listedPublicItems(r, kindName, views)
+		if err != nil {
+			return nil, err
+		}
+		settings, err := s.Store.KindSettings(r.Context(), k)
+		if err != nil {
+			return nil, err
+		}
+		works = append(works, PublicWorks{Kind: kindName, Title: settings.Title, Shown: shown, Items: items})
+	}
+	return works, nil
 }
