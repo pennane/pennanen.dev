@@ -87,6 +87,7 @@ func init() {
 		DefaultAxes:     []string{Prestige, Quality},
 		RankedAxis:      Prestige,
 		IdentitySource:  record.SourceSpotifyTrack,
+		UnrankedOrder:   FieldPlays,
 		Fields: []Field{
 			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "artists", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
