@@ -221,7 +221,7 @@ type Standing struct {
 
 func (s *Store) Standings(ctx context.Context, k kind.Kind) ([]Standing, error) {
 	ranks, err := s.ranksOf(ctx, k)
-	if err != nil {
+	if err != nil || len(ranks) == 0 {
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `

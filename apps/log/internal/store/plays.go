@@ -13,9 +13,11 @@ func (s *Store) PlayDays(ctx context.Context, itemIDs []int64) (map[int64][]stri
 	err := forChunks(itemIDs, func(chunk []int64) error {
 		args := append([]any{dayLength, record.SourceSpotify, record.SignalPlay}, int64sAsArgs(chunk)...)
 		rows, err := s.db.QueryContext(ctx, `
-			SELECT item_id, substr(observed_at, 1, ?) FROM observation
-			WHERE source = ? AND signal = ? AND item_id IN (`+placeholders(len(chunk))+`)
-			ORDER BY item_id, observed_at`, args...)
+			SELECT i.item_id, substr(o.observed_at, 1, ?) FROM item_identity i
+			CROSS JOIN record_observation o
+			  ON o.about_source = i.source AND o.about_external_id = i.external_id AND o.source = ? AND o.signal = ?
+			WHERE i.item_id IN (`+placeholders(len(chunk))+`)
+			ORDER BY i.item_id, o.observed_at`, args...)
 		if err != nil {
 			return err
 		}

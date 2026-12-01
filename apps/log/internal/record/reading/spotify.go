@@ -50,22 +50,42 @@ type SpotifyAlbum struct {
 
 type TracklistEntry struct {
 	ID          string `json:"id"`
+	Name        string `json:"name"`
+	DurationMS  *int64 `json:"duration_ms"`
 	DiscNumber  int    `json:"disc_number"`
 	TrackNumber int    `json:"track_number"`
 }
 
-func InTracklistOrder(entries []TracklistEntry) []string {
+func sortedTracklist(entries []TracklistEntry) []TracklistEntry {
 	sorted := slices.Clone(entries)
 	slices.SortStableFunc(sorted, func(a, b TracklistEntry) int {
 		return cmp.Or(cmp.Compare(a.DiscNumber, b.DiscNumber), cmp.Compare(a.TrackNumber, b.TrackNumber))
 	})
-	ids := make([]string, 0, len(sorted))
-	for _, entry := range sorted {
-		if entry.ID != "" {
-			ids = append(ids, entry.ID)
-		}
+	return slices.DeleteFunc(sorted, func(entry TracklistEntry) bool { return entry.ID == "" })
+}
+
+func InTracklistOrder(entries []TracklistEntry) []string {
+	ids := []string{}
+	for _, entry := range sortedTracklist(entries) {
+		ids = append(ids, entry.ID)
 	}
 	return ids
+}
+
+func tracklistOf(entries []TracklistEntry) []map[string]any {
+	tracklist := []map[string]any{}
+	for _, entry := range sortedTracklist(entries) {
+		listed := map[string]any{"spotify_id": entry.ID, "title": entry.Name}
+		if entry.DurationMS != nil {
+			listed["duration"] = secondsOf(*entry.DurationMS)
+		}
+		tracklist = append(tracklist, listed)
+	}
+	return tracklist
+}
+
+func secondsOf(milliseconds int64) int64 {
+	return (milliseconds + millisecondsPerSecond/2) / millisecondsPerSecond
 }
 
 func readSpotifyArtist(raw json.RawMessage) (map[string]any, error) {
@@ -103,6 +123,7 @@ func readSpotifyAlbum(raw json.RawMessage) (map[string]any, error) {
 		"artists":    credited,
 		"artist_ids": creditedIDs,
 		"track_ids":  InTracklistOrder(a.Tracks.Items),
+		"tracklist":  tracklistOf(a.Tracks.Items),
 		"released":   a.ReleaseDate,
 		"album_type": a.AlbumType,
 		"label":      a.Label,
@@ -177,7 +198,7 @@ func readSpotifyTrack(raw json.RawMessage) (map[string]any, error) {
 		"link":       t.ExternalURLs.Spotify,
 	})
 	if t.DurationMS != nil {
-		values["duration"] = (*t.DurationMS + millisecondsPerSecond/2) / millisecondsPerSecond
+		values["duration"] = secondsOf(*t.DurationMS)
 	}
 	putWhenGiven(values, "popularity", t.Popularity)
 	return values, nil

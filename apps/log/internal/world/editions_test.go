@@ -1,0 +1,103 @@
+package world_test
+
+import (
+	"testing"
+)
+
+const (
+	firstEdition  = `{"id":"e1","name":"This Is Happening","album_type":"album","artists":[{"id":"a","name":"Artist"}]}`
+	secondEdition = `{"id":"e2","name":"This  is Happening","album_type":"album","artists":[{"id":"a","name":"Artist"}]}`
+	singleOfIt    = `{"id":"s1","name":"This Is Happening","album_type":"single","artists":[{"id":"a","name":"Artist"}]}`
+	otherArtists  = `{"id":"o1","name":"This Is Happening","album_type":"album","artists":[{"id":"z","name":"Other"}]}`
+)
+
+func TestANewEditionJoinsItsAlbum(t *testing.T) {
+	f := newFixture(t)
+	first := f.put("spotify-album:e1", firstEdition)
+	f.settle(first)
+	second := f.put("spotify-album:e2", secondEdition)
+	f.settle(second)
+
+	if f.itemOf(first) != f.itemOf(second) || f.count("item") != 1 {
+		t.Fatalf("items = %d", f.count("item"))
+	}
+}
+
+func TestEditionsSettledApartFoldIntoTheFirst(t *testing.T) {
+	f := newFixture(t)
+	first := f.put("spotify-album:e1", `{"id":"e1","name":"This Is Happening","artists":[{"id":"a","name":"Artist"}]}`)
+	second := f.put("spotify-album:e2", `{"id":"e2","name":"This Is Happening","artists":[{"id":"a","name":"Artist"}]}`)
+	f.settle(first)
+	f.settle(second)
+	kept := f.itemOf(first)
+	if f.count("item") != 2 {
+		t.Fatalf("items before = %d", f.count("item"))
+	}
+
+	f.put("spotify-album:e1", firstEdition)
+	f.put("spotify-album:e2", secondEdition)
+	report := f.settle(first, second)
+
+	if f.itemOf(second) != kept || f.count("item") != 1 || len(report.Folds) != 1 {
+		t.Fatalf("items = %d, folds = %+v", f.count("item"), report.Folds)
+	}
+	if _, slug := f.kindAndSlug(kept); slug != "this-is-happening" {
+		t.Fatalf("slug = %q", slug)
+	}
+}
+
+func TestAnEditionApWroteOnIsKeptWithTheShorterSlug(t *testing.T) {
+	f := newFixture(t)
+	first := f.put("spotify-album:e1", `{"id":"e1","name":"This Is Happening","artists":[{"id":"a","name":"Artist"}]}`)
+	second := f.put("spotify-album:e2", `{"id":"e2","name":"This Is Happening","artists":[{"id":"a","name":"Artist"}]}`)
+	f.settle(first)
+	f.settle(second)
+	written := f.itemOf(second)
+	if _, err := f.db.Exec(`INSERT INTO status_choice (item_id, status, chosen_at) VALUES (?, 'loved', '2026-01-01T00:00:00Z')`, written); err != nil {
+		t.Fatal(err)
+	}
+
+	f.put("spotify-album:e1", firstEdition)
+	f.put("spotify-album:e2", secondEdition)
+	f.settle(first, second)
+
+	if f.itemOf(first) != written || f.count("item") != 1 {
+		t.Fatalf("items = %d", f.count("item"))
+	}
+	if _, slug := f.kindAndSlug(written); slug != "this-is-happening" {
+		t.Fatalf("slug = %q", slug)
+	}
+}
+
+func TestTwoEditionsApWroteOnBothStayAsAnOverlap(t *testing.T) {
+	f := newFixture(t)
+	first := f.put("spotify-album:e1", `{"id":"e1","name":"This Is Happening","artists":[{"id":"a","name":"Artist"}]}`)
+	second := f.put("spotify-album:e2", `{"id":"e2","name":"This Is Happening","artists":[{"id":"a","name":"Artist"}]}`)
+	f.settle(first)
+	f.settle(second)
+	for _, id := range []int64{f.itemOf(first), f.itemOf(second)} {
+		if _, err := f.db.Exec(`INSERT INTO status_choice (item_id, status, chosen_at) VALUES (?, 'loved', '2026-01-01T00:00:00Z')`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	f.put("spotify-album:e1", firstEdition)
+	f.put("spotify-album:e2", secondEdition)
+	report := f.settle(first, second)
+
+	if f.count("item") != 2 || len(report.Overlaps) != 1 || len(report.Folds) != 0 {
+		t.Fatalf("items = %d, overlaps = %d, folds = %d", f.count("item"), len(report.Overlaps), len(report.Folds))
+	}
+}
+
+func TestASingleOrAnotherArtistsAlbumOfTheSameTitleStaysApart(t *testing.T) {
+	f := newFixture(t)
+	album := f.put("spotify-album:e1", firstEdition)
+	single := f.put("spotify-album:s1", singleOfIt)
+	other := f.put("spotify-album:o1", otherArtists)
+	f.settle(album, single, other)
+
+	if f.count("item") != 3 {
+		t.Fatalf("items = %d", f.count("item"))
+	}
+}

@@ -128,7 +128,7 @@ func (f *fakeSpotify) album(id string) string {
 		}
 	}
 	if len(album) == 0 {
-		json.Unmarshal([]byte(fmt.Sprintf(`{"id":%q,"name":"Album %s","label":"Label %s","popularity":3,"artists":[{"id":"X","name":"Xena"}]}`, id, id, id)), &album)
+		json.Unmarshal([]byte(fmt.Sprintf(`{"id":%q,"name":"Album %s","album_type":"album","label":"Label %s","popularity":3,"artists":[{"id":"X","name":"Xena"}]}`, id, id, id)), &album)
 	}
 	if listed, known := f.albumTracks[id]; known {
 		album["tracks"] = json.RawMessage(listed)
@@ -1089,54 +1089,68 @@ func TestAWeightIsAPercentileThatHoldsAcrossDays(t *testing.T) {
 	}
 }
 
-func TestASavedAlbumListsItsTracksAsRecordingsInOrder(t *testing.T) {
+func (h *harness) tracklist(t *testing.T, albumID int64) []string {
+	t.Helper()
+	entries, err := h.store.TracklistOf(context.Background(), albumID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := []string{}
+	for _, entry := range entries {
+		state := "unknown"
+		if entry.ItemID != nil {
+			state = "known"
+		}
+		listed = append(listed, entry.SpotifyID+":"+entry.Title+":"+state)
+	}
+	return listed
+}
+
+func TestASavedAlbumListsItsTracksInOrderWithoutFetchingThem(t *testing.T) {
 	fake := newFake()
 	fake.saved = `[
 		{"added_at":"2026-11-10T09:00:00Z","album":{"id":"B","name":"Beta","popularity":1,"artists":[{"id":"Y","name":"Yara"}],
-			"tracks":{"total":2,"items":[{"id":"b2","disc_number":1,"track_number":2},{"id":"b1","disc_number":1,"track_number":1}]}}},
-		{"added_at":"2026-11-10T09:00:00Z","album":{"id":"S","name":"Single","popularity":1,"artists":[{"id":"Y","name":"Yara"}],
-			"tracks":{"total":1,"items":[{"id":"s1","disc_number":1,"track_number":1}]}}}]`
-	fake.isrcs = map[string]string{"b1": "ISRC1", "s1": "ISRC1"}
+			"tracks":{"total":2,"items":[{"id":"b2","name":"Two","disc_number":1,"track_number":2},{"id":"b1","name":"One","disc_number":1,"track_number":1}]}}}]`
 	h := newHarness(t, fake, spotify.Connected)
 	if report := h.run(t); report.State != syncs.Succeeded {
 		t.Fatalf("report %+v", report)
 	}
-	ctx := context.Background()
-	recording := h.item(t, record.SourceSpotifyTrack, "ISRC1")
-	withoutISRC := h.item(t, record.SourceSpotifyTrack, "spotify:b2")
-	if parts, err := h.store.PartsOf(ctx, h.item(t, record.SourceSpotifyAlbum, "B")); err != nil || !slices.Equal(parts, []int64{recording, withoutISRC}) {
-		t.Errorf("album parts %v %v", parts, err)
+	if got := h.tracklist(t, h.item(t, record.SourceSpotifyAlbum, "B")); !slices.Equal(got, []string{"b1:One:unknown", "b2:Two:unknown"}) {
+		t.Errorf("tracklist %v", got)
 	}
-	if parts, err := h.store.PartsOf(ctx, h.item(t, record.SourceSpotifyAlbum, "S")); err != nil || !slices.Equal(parts, []int64{recording}) {
-		t.Errorf("single parts %v %v", parts, err)
-	}
-	track, err := h.store.GetItem(ctx, withoutISRC)
-	if err != nil || track.Verdicts.Values["duration"] != int64(200) || track.Entry != nil {
-		t.Errorf("track %+v %v", track, err)
-	}
-	fetches := fake.trackFetches.Load()
-	h.day = "2026-11-16"
-	h.run(t)
-	if fake.trackFetches.Load() != fetches {
-		t.Errorf("tracklists in step fetched tracks again")
+	if fake.trackFetches.Load() != 0 {
+		t.Errorf("unplayed tracks were fetched")
 	}
 }
 
 func TestAnAlbumMetWithoutItsTracksGetsItsTracklistOnceFetchedInFull(t *testing.T) {
 	fake := newFake()
 	fake.saved = `[{"added_at":"2026-11-10T09:00:00Z","album":{"id":"A","name":"Alpha","artists":[{"id":"X","name":"Xena"}]}}]`
-	fake.albumTracks = map[string]string{"A": `{"total":2,"items":[{"id":"a2","disc_number":1,"track_number":2},{"id":"a1","disc_number":1,"track_number":1}]}`}
+	fake.albumTracks = map[string]string{"A": `{"total":2,"items":[{"id":"a2","name":"Two","disc_number":1,"track_number":2},{"id":"a1","name":"One","disc_number":1,"track_number":1}]}`}
 	h := newHarness(t, fake, spotify.Connected)
 	report := h.run(t)
 	if report.State != syncs.Succeeded || report.Counts[spotify.CountTracklists] != 1 {
 		t.Fatalf("report %+v", report)
 	}
-	ctx := context.Background()
+	if got := h.tracklist(t, h.item(t, record.SourceSpotifyAlbum, "A")); !slices.Equal(got, []string{"a1:One:unknown", "a2:Two:unknown"}) {
+		t.Errorf("tracklist %v", got)
+	}
+}
+
+func TestAPlayedAlbumGetsItsTracklistAndIsLogged(t *testing.T) {
+	fake := newFake()
+	fake.saved = `[]`
+	fake.albumTracks = map[string]string{"A": `{"total":1,"items":[{"id":"T","name":"Track","disc_number":1,"track_number":1}]}`}
+	h := newHarness(t, fake, spotify.Connected)
+	h.runPlays(t)
+	h.run(t)
 	album := h.item(t, record.SourceSpotifyAlbum, "A")
-	first := h.item(t, record.SourceSpotifyTrack, "spotify:a1")
-	second := h.item(t, record.SourceSpotifyTrack, "spotify:a2")
-	if parts, err := h.store.PartsOf(ctx, album); err != nil || !slices.Equal(parts, []int64{first, second}) {
-		t.Errorf("album parts %v %v, want %v", parts, err, []int64{first, second})
+	if got := h.tracklist(t, album); !slices.Equal(got, []string{"T:Track:known"}) {
+		t.Errorf("tracklist %v", got)
+	}
+	view, err := h.store.GetItem(context.Background(), album)
+	if err != nil || view.Entry == nil {
+		t.Fatalf("played album %+v %v, want it logged", view, err)
 	}
 }
 
@@ -1145,12 +1159,11 @@ func TestAnAlbumMetWithoutCreditsButWithATracklistIsStillWritten(t *testing.T) {
 	fake.saved = savedWithCredits("CA")
 	h := newHarness(t, fake, spotify.Connected)
 	h.run(t)
-	fake.saved = `[{"added_at":"2026-11-10T09:00:00Z","album":{"id":"K","name":"Kappa","tracks":{"total":1,"items":[{"id":"k1","disc_number":1,"track_number":1}]}}}]`
+	fake.saved = `[{"added_at":"2026-11-10T09:00:00Z","album":{"id":"K","name":"Kappa","tracks":{"total":1,"items":[{"id":"k1","name":"Kay","disc_number":1,"track_number":1}]}}}]`
 	h.day = "2026-11-16"
 	h.run(t)
-	album := h.item(t, record.SourceSpotifyAlbum, "K")
-	if parts, err := h.store.PartsOf(context.Background(), album); err != nil || !slices.Equal(parts, []int64{h.item(t, record.SourceSpotifyTrack, "spotify:k1")}) {
-		t.Errorf("album parts %v %v", parts, err)
+	if got := h.tracklist(t, h.item(t, record.SourceSpotifyAlbum, "K")); !slices.Equal(got, []string{"k1:Kay:unknown"}) {
+		t.Errorf("tracklist %v", got)
 	}
 }
 

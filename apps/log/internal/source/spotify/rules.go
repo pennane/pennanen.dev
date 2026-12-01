@@ -28,9 +28,18 @@ type mainArtist struct {
 	artistID int64
 }
 
+type release struct {
+	trackID   int64
+	albumID   int64
+	albumType string
+}
+
+var mainReleaseTypes = []string{AlbumTypeAlbum, AlbumTypeSingle}
+
 type heardTimes struct {
 	firstSaved string
 	firstHeard string
+	firstMain  string
 }
 
 type artistSnapshot struct {
@@ -38,7 +47,7 @@ type artistSnapshot struct {
 	shortTerm map[int64]struct{}
 }
 
-func propose(r records, mainArtists []mainArtist) []rule.Proposal {
+func propose(r records, mainArtists []mainArtist, releases []release) []rule.Proposal {
 	albums := map[int64]heardTimes{}
 	for _, s := range r.saves {
 		album := albums[s.itemID]
@@ -67,6 +76,12 @@ func propose(r records, mainArtists []mainArtist) []rule.Proposal {
 		if itemID, known := r.items.tracks[p.track]; known {
 			firstPlayed[itemID] = earlier(firstPlayed[itemID], atSecond(p.at))
 		}
+	}
+	for albumID, firstPlayedOn := range mainReleasesOf(releases, firstPlayed) {
+		album := albums[albumID]
+		album.firstHeard = earlier(album.firstHeard, firstPlayedOn)
+		album.firstMain = firstPlayedOn
+		albums[albumID] = album
 	}
 	firstListed := map[int64]string{}
 	for _, list := range r.artistLists {
@@ -144,9 +159,29 @@ func artistSnapshots(r records) []artistSnapshot {
 	return snapshots
 }
 
+func mainReleasesOf(releases []release, firstPlayed map[int64]string) map[int64]string {
+	bestRank := map[int64]int{}
+	for _, r := range releases {
+		rank := slices.Index(mainReleaseTypes, r.albumType)
+		if _, played := firstPlayed[r.trackID]; !played || rank < 0 {
+			continue
+		}
+		if best, seen := bestRank[r.trackID]; !seen || rank < best {
+			bestRank[r.trackID] = rank
+		}
+	}
+	main := map[int64]string{}
+	for _, r := range releases {
+		if best, ranked := bestRank[r.trackID]; ranked && slices.Index(mainReleaseTypes, r.albumType) == best {
+			main[r.albumID] = earlier(main[r.albumID], firstPlayed[r.trackID])
+		}
+	}
+	return main
+}
+
 func albumProposals(itemID int64, album heardTimes) []rule.Proposal {
 	var proposals []rule.Proposal
-	if album.firstSaved != "" {
+	if album.firstSaved != "" || album.firstMain != "" {
 		proposals = append(proposals, rule.Proposal{ItemID: itemID, Rule: RuleAlbum, Subject: rule.SubjectEntry, Value: rule.EntryLogged, Strength: rule.Applying})
 	}
 	switch {
@@ -220,7 +255,31 @@ func loadAndPropose(ctx context.Context, q record.Queryer) ([]rule.Proposal, err
 	if err != nil {
 		return nil, err
 	}
-	return propose(r, links), nil
+	releases, err := releasesOfTracks(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return propose(r, links, releases), nil
+}
+
+func releasesOfTracks(ctx context.Context, q record.Queryer) ([]release, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT p.part_id, p.whole_id, coalesce(json_extract(c.data, '$.album_type'), '') FROM part p
+		JOIN claim c ON c.item_id = p.whole_id AND c.source = ?
+		ORDER BY p.part_id, p.whole_id`, record.SourceSpotifyAlbum)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	releases := []release{}
+	for rows.Next() {
+		var r release
+		if err := rows.Scan(&r.trackID, &r.albumID, &r.albumType); err != nil {
+			return nil, err
+		}
+		releases = append(releases, r)
+	}
+	return releases, rows.Err()
 }
 
 func mainArtistsOfSaved(ctx context.Context, q record.Queryer) ([]mainArtist, error) {

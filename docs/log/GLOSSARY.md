@@ -135,6 +135,16 @@ links. Only ordered types have one.
 whole decides. One recording can be a part of an album and a single, at a
 different position in each. A part is an item like any other.
 
+**Main release** — the best kind of release a track is on: an album, else a
+single. Compilations never are. Main releases of played tracks are logged.
+
+**Edition** — one of the Spotify albums that are the same release: same
+main artist, release type and title. Editions are one album; ap's word on
+one keeps it when they fold.
+
+**Listed from** — the fewest plays something needs to show in its kind's
+list. What has fewer keeps its page.
+
 ## Takes
 
 **Entry** — ap's take on one item, at most one per item: visibility, scores,

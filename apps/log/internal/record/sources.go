@@ -10,6 +10,7 @@ const (
 	SourceSpotify           = "spotify"
 	SourceSpotifyAlbum      = "spotify-album"
 	SourceSpotifyArtist     = "spotify-artist"
+	SourceSpotifyRelease    = "spotify-release"
 	SourceSpotifyTrack      = "spotify-track"
 	SourceSpotifyTrackID    = "spotify-track-id"
 	SourceSteam             = "steam"

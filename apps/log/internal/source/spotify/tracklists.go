@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"slices"
+	"strings"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
@@ -18,6 +18,10 @@ const (
 	CountTracks          = "tracks"
 	CountTracklists      = "tracklists"
 	recordingWithoutISRC = "spotify:"
+	AlbumTypeAlbum       = "album"
+	AlbumTypeSingle      = "single"
+	AlbumTypeCompilation = "compilation"
+	tracklistsPerSync    = 1000
 )
 
 type albumTracklist struct {
@@ -28,11 +32,6 @@ type albumTracklist struct {
 	} `json:"tracks"`
 }
 
-type tracklistToFill struct {
-	album    record.Identity
-	trackIDs []string
-}
-
 func RecordingKey(t reading.SpotifyTrack) string {
 	if t.ExternalIDs.ISRC != "" {
 		return t.ExternalIDs.ISRC
@@ -41,39 +40,71 @@ func RecordingKey(t reading.SpotifyTrack) string {
 }
 
 func fillTracklists(ctx context.Context, st *store.Store, c *Client, p *syncs.Progress) error {
-	if err := fetchAlbumsWithoutTracklists(ctx, st, c, p); err != nil {
-		return err
-	}
-	toFill, err := tracklistsOutOfStep(ctx, st, p)
-	if err != nil || len(toFill) == 0 {
-		return err
-	}
-	wanted := []string{}
-	for _, list := range toFill {
-		wanted = append(wanted, list.trackIDs...)
-	}
-	fetched, err := c.Tracks(ctx, slices.Compact(slices.Sorted(slices.Values(wanted))))
+	releases, err := releasesToFill(ctx, st)
 	if err != nil {
-		p.Problem("%s: %v", record.SourceSpotifyTrack, err)
+		return err
+	}
+	wanted, err := withoutTracklists(ctx, st, releases)
+	if err != nil || len(wanted) == 0 {
+		return err
+	}
+	fetched, err := c.Albums(ctx, wanted[:min(len(wanted), tracklistsPerSync)])
+	if err != nil {
+		p.Problem("%s: %v", record.SourceSpotifyAlbum, err)
 	}
 	for _, raw := range fetched {
-		if spotifyID, _, err := knowTrack(ctx, st, p, raw); err != nil {
-			p.Problem("track %s: %v", spotifyID, err)
+		var album struct {
+			ID string `json:"id"`
+			albumTracklist
 		}
-	}
-	for _, list := range toFill {
-		unknown, err := unknownTracks(ctx, st, list.trackIDs)
-		if err != nil {
-			return err
+		if json.Unmarshal(raw, &album) != nil || len(album.Tracks.Items) == 0 {
+			continue
 		}
-		if len(unknown) > 0 {
-			p.Problem("album %s: %d of its %d tracks came back", list.album.ExternalID, len(list.trackIDs)-len(unknown), len(list.trackIDs))
+		if !slices.Contains(wanted, album.ID) {
+			continue
+		}
+		if err := st.PutClaim(ctx, record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: album.ID}, raw); err != nil {
+			p.Problem("%s %s: %v", record.SourceSpotifyAlbum, album.ID, err)
 			continue
 		}
 		p.Add(CountTracklists, 1)
 		p.ChangedData()
 	}
 	return ctx.Err()
+}
+
+func releasesToFill(ctx context.Context, st *store.Store) ([]record.Identity, error) {
+	logged, err := st.LoggedIdentitiesNotDismissed(ctx, kind.Album, record.SourceSpotifyAlbum)
+	if err != nil {
+		return nil, err
+	}
+	played, err := st.PlayedReleases(ctx, AlbumTypeCompilation)
+	if err != nil {
+		return nil, err
+	}
+	return slices.CompactFunc(slices.SortedFunc(slices.Values(append(logged, played...)), byExternalID), sameIdentity), nil
+}
+
+func byExternalID(a, b record.Identity) int { return strings.Compare(a.ExternalID, b.ExternalID) }
+
+func sameIdentity(a, b record.Identity) bool { return a == b }
+
+func withoutTracklists(ctx context.Context, st *store.Store, releases []record.Identity) ([]string, error) {
+	wanted := []string{}
+	for _, release := range releases {
+		claim, err := st.ClaimOf(ctx, release, record.SourceSpotifyAlbum)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var album albumTracklist
+		if json.Unmarshal(claim.Data, &album) == nil && album.Tracks.Total == 0 && len(album.Tracks.Items) == 0 {
+			wanted = append(wanted, claim.ExternalID)
+		}
+	}
+	return wanted, nil
 }
 
 func knowPlayedTracks(ctx context.Context, st *store.Store, c *Client, p *syncs.Progress, unknown []string) {
@@ -113,85 +144,6 @@ func unknownTracks(ctx context.Context, st *store.Store, trackIDs []string) ([]s
 		}
 	}
 	return unknown, nil
-}
-
-func fetchAlbumsWithoutTracklists(ctx context.Context, st *store.Store, c *Client, p *syncs.Progress) error {
-	albums, err := st.LoggedIdentitiesNotDismissed(ctx, kind.Album, record.SourceSpotifyAlbum)
-	if err != nil {
-		return err
-	}
-	wanted := map[string]struct{}{}
-	for _, albumIdentity := range albums {
-		claim, err := st.ClaimOf(ctx, albumIdentity, record.SourceSpotifyAlbum)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		var album albumTracklist
-		if json.Unmarshal(claim.Data, &album) == nil && album.Tracks.Total == 0 && len(album.Tracks.Items) == 0 {
-			wanted[claim.ExternalID] = struct{}{}
-		}
-	}
-	if len(wanted) == 0 {
-		return nil
-	}
-	fetched, err := c.Albums(ctx, slices.Sorted(maps.Keys(wanted)))
-	if err != nil {
-		p.Problem("%s: %v", record.SourceSpotifyAlbum, err)
-	}
-	for _, raw := range fetched {
-		var album struct {
-			ID string `json:"id"`
-			albumTracklist
-		}
-		if json.Unmarshal(raw, &album) != nil || len(album.Tracks.Items) == 0 {
-			continue
-		}
-		if _, asked := wanted[album.ID]; !asked {
-			continue
-		}
-		if err := st.PutClaim(ctx, record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: album.ID}, raw); err != nil {
-			p.Problem("%s %s: %v", record.SourceSpotifyAlbum, album.ID, err)
-		}
-	}
-	return ctx.Err()
-}
-
-func tracklistsOutOfStep(ctx context.Context, st *store.Store, p *syncs.Progress) ([]tracklistToFill, error) {
-	albums, err := st.LoggedIdentitiesNotDismissed(ctx, kind.Album, record.SourceSpotifyAlbum)
-	if err != nil {
-		return nil, err
-	}
-	toFill := []tracklistToFill{}
-	for _, albumIdentity := range albums {
-		claim, err := st.ClaimOf(ctx, albumIdentity, record.SourceSpotifyAlbum)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		var album albumTracklist
-		if err := json.Unmarshal(claim.Data, &album); err != nil {
-			p.Problem("album %s: %v", albumIdentity.ExternalID, err)
-			continue
-		}
-		trackIDs := reading.InTracklistOrder(album.Tracks.Items)
-		if album.Tracks.Total > len(trackIDs) {
-			p.Problem("%s lists %d of its %d tracks", album.Name, len(trackIDs), album.Tracks.Total)
-			continue
-		}
-		unknown, err := unknownTracks(ctx, st, trackIDs)
-		if err != nil {
-			return nil, err
-		}
-		if len(unknown) > 0 {
-			toFill = append(toFill, tracklistToFill{album: albumIdentity, trackIDs: trackIDs})
-		}
-	}
-	return toFill, nil
 }
 
 func knowTrack(ctx context.Context, st *store.Store, p *syncs.Progress, raw json.RawMessage) (string, record.Identity, error) {

@@ -62,10 +62,7 @@ type playHistoryJSON struct {
 	Plays      int    `json:"plays"`
 	FirstHeard string `json:"firstHeard"`
 	LastPlayed string `json:"lastPlayed"`
-	ByDay      []struct {
-		Day   string `json:"day"`
-		Plays int    `json:"plays"`
-	} `json:"byDay"`
+	Days       []int  `json:"days"`
 }
 
 func albumWithTwoTracks(t *testing.T) (*store.Store, *httptest.Server) {
@@ -110,14 +107,14 @@ func TestAnAlbumPageSumsItsTracksPlays(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &item); status != http.StatusOK || err != nil {
 		t.Fatalf("%d %s %v", status, body, err)
 	}
-	if h := item.PlayHistory; h == nil || h.Plays != 3 || h.FirstHeard != "2026-10" || h.LastPlayed != "2026-11-20" || len(h.ByDay) != 3 {
+	if h := item.PlayHistory; h == nil || h.Plays != 3 || h.FirstHeard != "2026-10" || h.LastPlayed != "2026-11-20" || len(h.Days) != 6 {
 		t.Fatalf("album history = %+v", h)
 	}
 	parts := item.Parts.Items
 	if len(parts) != 2 || parts[0].Slug == "" || parts[1].Slug != "" {
 		t.Fatalf("parts = %+v, want a slug only for the public track", parts)
 	}
-	if p := parts[0].PlayHistory; p == nil || p.Plays != 2 || p.LastPlayed != "2026-11-20" || len(p.ByDay) != 2 {
+	if p := parts[0].PlayHistory; p == nil || p.Plays != 2 || p.LastPlayed != "2026-11-20" || len(p.Days) != 4 {
 		t.Fatalf("first track history = %+v", p)
 	}
 	if strings.Contains(body, "T15:54") {
@@ -158,7 +155,7 @@ func TestATrackPageNamesAnAlbumThatIsNotLogged(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &item); status != http.StatusOK || err != nil {
 		t.Fatalf("%d %s %v", status, body, err)
 	}
-	if item.Fields["album"] != "Zed" || item.PlayHistory == nil || item.PlayHistory.Plays != 1 || len(item.PlayHistory.ByDay) != 1 {
+	if item.Fields["album"] != "Zed" || item.PlayHistory == nil || item.PlayHistory.Plays != 1 || len(item.PlayHistory.Days) != 2 {
 		t.Fatalf("track = %s", body)
 	}
 }

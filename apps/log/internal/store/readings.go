@@ -19,8 +19,8 @@ func (s *Store) RereadClaims(ctx context.Context) (int, error) {
 	if err != nil {
 		return reread, err
 	}
-	if len(report.Created) > 0 || len(report.Moves) > 0 || len(report.Overlaps) > 0 {
-		slog.Info("world rebuilt", "created", len(report.Created), "moves", len(report.Moves), "overlaps", len(report.Overlaps))
+	if len(report.Created) > 0 || len(report.Moves) > 0 || len(report.Overlaps) > 0 || len(report.Folds) > 0 {
+		slog.Info("world rebuilt", "created", len(report.Created), "moves", len(report.Moves), "overlaps", len(report.Overlaps), "folds", len(report.Folds))
 	}
 	return reread, nil
 }

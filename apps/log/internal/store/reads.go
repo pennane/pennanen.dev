@@ -464,7 +464,10 @@ func (s *Store) attachScoresAndTags(ctx context.Context, ids []int64, byID map[i
 
 func (s *Store) relationsOf(ctx context.Context, itemID int64) ([]Relation, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT from_id, type, to_id FROM relation WHERE from_id = ? OR to_id = ? ORDER BY type, from_id, to_id`, itemID, itemID)
+		SELECT from_id, type, to_id FROM relation WHERE from_id = ?
+		UNION
+		SELECT from_id, type, to_id FROM relation WHERE to_id = ?
+		ORDER BY type, from_id, to_id`, itemID, itemID)
 	if err != nil {
 		return nil, err
 	}

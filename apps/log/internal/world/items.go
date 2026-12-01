@@ -94,7 +94,10 @@ func (s *settling) settleGroup(g []record.Identity) error {
 		return s.create(g)
 	}
 	items := sortedItems(setOf(owners))
-	target := items[0]
+	target, err := s.keptOf(items)
+	if err != nil {
+		return err
+	}
 	for _, id := range unresolved {
 		if err := s.resolve(target, id); err != nil {
 			return err
@@ -103,11 +106,94 @@ func (s *settling) settleGroup(g []record.Identity) error {
 	for _, itemID := range items {
 		s.touched[itemID] = struct{}{}
 	}
-	for _, other := range items[1:] {
-		if err := s.overlap(Overlap{Identity: owners[other][0], ItemID: target, OtherItemID: other}); err != nil {
+	for _, other := range items {
+		if other == target {
+			continue
+		}
+		if err := s.foldOrOverlap(g, target, other, owners[other][0]); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+type authorship string
+
+const (
+	writtenByAp   authorship = "written-by-ap"
+	untouchedByAp authorship = "untouched-by-ap"
+)
+
+func (s *settling) authorshipOf(itemID int64) (authorship, error) {
+	var words int
+	err := s.q.QueryRowContext(s.ctx, `
+		SELECT (SELECT count(*) FROM status_choice WHERE item_id = ?1)
+		     + (SELECT count(*) FROM tag_choice WHERE item_id = ?1)
+		     + (SELECT count(*) FROM score WHERE item_id = ?1)
+		     + (SELECT count(*) FROM dismissal WHERE item_id = ?1)
+		     + (SELECT count(*) FROM take_field_shown WHERE item_id = ?1)
+		     + (SELECT count(*) FROM entry WHERE item_id = ?1
+		          AND (prose <> '' OR blurb <> '' OR time_spent IS NOT NULL OR visibility <> 'auto'))`,
+		itemID).Scan(&words)
+	if err != nil {
+		return "", err
+	}
+	if words > 0 {
+		return writtenByAp, nil
+	}
+	return untouchedByAp, nil
+}
+
+func (s *settling) keptOf(items []int64) (int64, error) {
+	for _, itemID := range items {
+		by, err := s.authorshipOf(itemID)
+		if err != nil {
+			return 0, err
+		}
+		if by == writtenByAp {
+			return itemID, nil
+		}
+	}
+	return items[0], nil
+}
+
+func editionsOfOneRelease(g []record.Identity) bool {
+	return slices.ContainsFunc(g, func(id record.Identity) bool { return id.Source == record.SourceSpotifyRelease })
+}
+
+func (s *settling) foldOrOverlap(g []record.Identity, target, other int64, shared record.Identity) error {
+	if !editionsOfOneRelease(g) {
+		return s.overlap(Overlap{Identity: shared, ItemID: target, OtherItemID: other})
+	}
+	by, err := s.authorshipOf(other)
+	if err != nil {
+		return err
+	}
+	if by == writtenByAp {
+		return s.overlap(Overlap{Identity: shared, ItemID: target, OtherItemID: other})
+	}
+	return s.fold(target, other)
+}
+
+func (s *settling) fold(target, folded int64) error {
+	if _, err := s.q.ExecContext(s.ctx,
+		`UPDATE item_identity SET item_id = ? WHERE item_id = ?`, target, folded); err != nil {
+		return err
+	}
+	var foldedSlug string
+	if err := s.q.QueryRowContext(s.ctx,
+		`DELETE FROM item WHERE id = ? RETURNING slug`, folded).Scan(&foldedSlug); err != nil {
+		return err
+	}
+	if _, err := s.q.ExecContext(s.ctx,
+		`UPDATE item SET slug = ?1 WHERE id = ?2 AND length(slug) > length(?1)`, foldedSlug, target); err != nil {
+		return err
+	}
+	delete(s.touched, folded)
+	delete(s.related, folded)
+	delete(s.owns, folded)
+	s.report.Created = slices.DeleteFunc(s.report.Created, func(id int64) bool { return id == folded })
+	s.report.Folds = append(s.report.Folds, Fold{ItemID: target, FoldedID: folded})
 	return nil
 }
 
@@ -398,11 +484,16 @@ func (w *World) Seed(ctx context.Context, q record.Queryer, itemID int64, ids []
 	return nil
 }
 
+var reservedSlugs = []string{"page"}
+
 func FreeSlug(ctx context.Context, q record.Queryer, kindName, base string) (string, error) {
 	for attempt := 1; ; attempt++ {
 		slug := base
 		if attempt > 1 {
 			slug = fmt.Sprintf("%s-%d", base, attempt)
+		}
+		if slices.Contains(reservedSlugs, slug) {
+			continue
 		}
 		var taken int
 		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM item WHERE kind = ? AND slug = ?`, kindName, slug).Scan(&taken); err != nil {

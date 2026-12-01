@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-const DeriveVersion = 3
+const DeriveVersion = 4
 
 var ErrNotFound = errors.New("not found")
 
@@ -32,10 +32,15 @@ type Overlap struct {
 	ItemID, OtherItemID int64
 }
 
+type Fold struct {
+	ItemID, FoldedID int64
+}
+
 type Report struct {
 	Created  []int64
 	Moves    []Move
 	Overlaps []Overlap
+	Folds    []Fold
 }
 
 func (r Report) and(other Report) Report {
@@ -43,6 +48,7 @@ func (r Report) and(other Report) Report {
 		Created:  append(r.Created, other.Created...),
 		Moves:    append(r.Moves, other.Moves...),
 		Overlaps: append(r.Overlaps, other.Overlaps...),
+		Folds:    append(r.Folds, other.Folds...),
 	}
 }
 

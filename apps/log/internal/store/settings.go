@@ -79,6 +79,7 @@ type KindSettings struct {
 	StatusUses         []kind.FieldUse            `json:"statusUses"`
 	FieldNames         map[string]string          `json:"fieldNames"`
 	Overview           Overview                   `json:"overview"`
+	ListedFromPlays    int                        `json:"listedFromPlays"`
 }
 
 type View string
@@ -410,6 +411,9 @@ func (s *Store) SetKindSettings(ctx context.Context, k kind.Kind, settings KindS
 func validKindSettings(k kind.Kind, axes Axes, settings KindSettings) error {
 	if strings.TrimSpace(settings.Title) == "" {
 		return fmt.Errorf("%w: %s needs a title", ErrInvalid, k.Name)
+	}
+	if _, counted := k.Field(kind.FieldPlays); settings.ListedFromPlays < 0 || (settings.ListedFromPlays > 0 && !counted) {
+		return fmt.Errorf("%w: %s cannot be listed from %d plays", ErrInvalid, k.Name, settings.ListedFromPlays)
 	}
 	for _, status := range settings.StatusesShown {
 		if !k.HasStatus(status) || status == kind.Untriaged {

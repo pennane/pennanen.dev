@@ -10,14 +10,28 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
+const playsOfItem = `coalesce(
+		(SELECT json_extract(pv.verdicts, '$.values.` + kind.FieldPlays + `') FROM item_verdict pv WHERE pv.item_id = i.id),
+		(SELECT max(pm.value) FROM measure pm WHERE pm.item_id = i.id AND pm.field = '` + kind.FieldPlays + `'), 0)`
+
 const scoredFirst = "EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id) DESC"
+
+type Reach int
+
+const (
+	EveryShown Reach = iota
+	OnlyListed
+)
 
 type Among struct {
 	where string
 	args  []any
+	reach Reach
 }
 
 var Everything = Among{}
+
+var Listed = Among{reach: OnlyListed}
 
 func MadeBy(creatorID int64) Among {
 	return Among{
@@ -26,7 +40,7 @@ func MadeBy(creatorID int64) Among {
 	}
 }
 
-func (s *Store) PublicItems(ctx context.Context, kindName string, among Among, limit int) ([]ItemView, error) {
+func (s *Store) PublicItems(ctx context.Context, kindName string, among Among, limit, offset int) ([]ItemView, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("%w: public items take a positive limit", ErrInvalid)
 	}
@@ -41,7 +55,7 @@ func (s *Store) PublicItems(ctx context.Context, kindName string, among Among, l
 		LEFT JOIN item_verdict v ON v.item_id = i.id
 		WHERE `+where+`
 		ORDER BY `+scoredFirst+`, `+unrankedOrderOf(kindName)+` DESC, coalesce(e.updated_at, i.created_at) DESC, i.id DESC
-		LIMIT ?`, append(args, limit)...)
+		LIMIT ? OFFSET ?`, append(args, limit, max(0, offset))...)
 	if err != nil {
 		return nil, err
 	}
@@ -118,8 +132,12 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, among Among) (
 	}
 	shownWhenAuto, autoArgs := shownWhenAutoOf(settings, kindName)
 	where = append(where, "(e.visibility = ? OR (e.visibility = ? AND "+shownWhenAuto+"))")
-	args = append(append(append(args, Public, Auto), autoArgs...), among.args...)
-	return strings.Join(where, " AND ") + among.where, args, nil
+	args = append(append(args, Public, Auto), autoArgs...)
+	if floor := settings[kindName].ListedFromPlays; among.reach == OnlyListed && floor > 0 {
+		where = append(where, playsOfItem+" >= ?")
+		args = append(args, floor)
+	}
+	return strings.Join(where, " AND ") + among.where, append(args, among.args...), nil
 }
 
 func shownWhenAutoOf(settings map[string]KindSettings, kindName string) (string, []any) {

@@ -43,7 +43,12 @@ type PublicWorks struct {
 	Items []PublicItem `json:"items"`
 }
 
-const worksShown = 20
+const worksListed = 1000
+
+const (
+	fieldDuration  = "duration"
+	fieldAlbumType = "album_type"
+)
 
 type PublicWhole struct {
 	Kind  string `json:"kind"`
@@ -112,7 +117,7 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, store.ErrNotFound)
 		return
 	}
-	shown, err := s.Store.CountPublic(r.Context(), k.Name, store.Everything)
+	shown, err := s.Store.CountPublic(r.Context(), k.Name, store.Listed)
 	if err != nil {
 		respond(w, 0, nil, err)
 		return
@@ -228,8 +233,13 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("limit takes a number from 1 to %d", mostPublicItems))
 		return
 	}
+	offset, err := strconv.Atoi(cmp.Or(r.URL.Query().Get("offset"), "0"))
+	if err != nil || offset < 0 {
+		writeError(w, http.StatusBadRequest, "offset takes a number from 0")
+		return
+	}
 	kindName := r.URL.Query().Get("kind")
-	shown, err := s.Store.PublicItems(r.Context(), kindName, store.Everything, limit)
+	shown, err := s.Store.PublicItems(r.Context(), kindName, store.Listed, limit, offset)
 	if err != nil {
 		respond(w, 0, nil, err)
 		return
@@ -305,7 +315,11 @@ func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule) (*PublicParts, error) {
 	partIDs, err := s.Store.PartsOf(r.Context(), wholeID)
-	if err != nil || len(partIDs) == 0 {
+	if err != nil {
+		return nil, err
+	}
+	tracklist, err := s.Store.TracklistOf(r.Context(), wholeID)
+	if err != nil || len(partIDs)+len(tracklist) == 0 {
 		return nil, err
 	}
 	views, err := s.Store.GetItems(r.Context(), partIDs)
@@ -320,18 +334,38 @@ func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule
 	if err != nil {
 		return nil, err
 	}
-	parts := make([]PublicPart, 0, len(partIDs))
-	for _, id := range partIDs {
+	known := func(id int64) PublicPart {
 		v := byID[id]
 		part := PublicPart{Kind: v.Kind, Fields: withoutPrivateFields(v.Kind, v.Verdicts.Values), PlayHistory: playHistoryOf(playDays[id])}
 		if v.Entry != nil && isPublic(v) {
 			part.Scores = v.Entry.EveryScore()
 			part.Slug = v.Slug
 		}
-		parts = append(parts, part)
+		return part
 	}
-	partKind, known := kind.Get(parts[0].Kind)
-	if !known {
+	parts := []PublicPart{}
+	listed := map[int64]struct{}{}
+	for _, entry := range tracklist {
+		if entry.ItemID == nil {
+			parts = append(parts, unknownPart(entry))
+			continue
+		}
+		if _, isPart := byID[*entry.ItemID]; !isPart {
+			parts = append(parts, unknownPart(entry))
+			continue
+		}
+		if _, seen := listed[*entry.ItemID]; !seen {
+			listed[*entry.ItemID] = struct{}{}
+			parts = append(parts, known(*entry.ItemID))
+		}
+	}
+	for _, id := range partIDs {
+		if _, seen := listed[id]; !seen {
+			parts = append(parts, known(id))
+		}
+	}
+	partKind, found := kind.Get(parts[0].Kind)
+	if !found {
 		return nil, nil
 	}
 	settings, err := s.Store.KindSettings(r.Context(), partKind)
@@ -339,6 +373,14 @@ func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule
 		return nil, err
 	}
 	return &PublicParts{Title: settings.Title, Items: parts}, nil
+}
+
+func unknownPart(entry store.TracklistEntry) PublicPart {
+	fields := map[string]any{kind.FieldTitle: entry.Title}
+	if entry.Duration != nil {
+		fields[fieldDuration] = *entry.Duration
+	}
+	return PublicPart{Kind: kind.Track, Fields: fields}
 }
 
 func publicItem(v store.ItemView) PublicItem {
@@ -429,6 +471,7 @@ func (s *Server) publicWholeOf(r *http.Request, partID int64, isPublic publicRul
 	if err != nil {
 		return nil, err
 	}
+	slices.SortStableFunc(wholes, func(a, b store.ItemView) int { return cmp.Compare(releaseRank(a), releaseRank(b)) })
 	for _, whole := range wholes {
 		if isPublic(whole) {
 			found := wholeOf(whole)
@@ -436,6 +479,16 @@ func (s *Server) publicWholeOf(r *http.Request, partID int64, isPublic publicRul
 		}
 	}
 	return nil, nil
+}
+
+var releasesBestFirst = []string{"album", "single", "compilation"}
+
+func releaseRank(v store.ItemView) int {
+	albumType, _ := v.Verdicts.Values[fieldAlbumType].(string)
+	if rank := slices.Index(releasesBestFirst, albumType); rank >= 0 {
+		return rank
+	}
+	return len(releasesBestFirst)
 }
 
 func wholeOf(v store.ItemView) PublicWhole {
@@ -480,7 +533,7 @@ func (s *Server) publicWorksOf(r *http.Request, creatorID int64) ([]PublicWorks,
 		if shown == 0 {
 			continue
 		}
-		views, err := s.Store.PublicItems(r.Context(), kindName, made, worksShown)
+		views, err := s.Store.PublicItems(r.Context(), kindName, made, worksListed, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -488,10 +541,12 @@ func (s *Server) publicWorksOf(r *http.Request, creatorID int64) ([]PublicWorks,
 		if err != nil {
 			return nil, err
 		}
-		for i, v := range views {
-			if items[i].PlayHistory, err = s.playHistoryOfItem(r, v); err != nil {
-				return nil, err
-			}
+		histories, err := s.playHistoriesOf(r, views)
+		if err != nil {
+			return nil, err
+		}
+		for i := range items {
+			items[i].PlayHistory = histories[i]
 		}
 		settings, err := s.Store.KindSettings(r.Context(), k)
 		if err != nil {

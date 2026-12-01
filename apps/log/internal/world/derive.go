@@ -57,7 +57,7 @@ func Derive(id record.Identity, reading map[string]any) Derivation {
 	case record.SourceSpotifyArtist:
 		return Derivation{Kind: kind.Artist}
 	case record.SourceSpotifyAlbum:
-		return Derivation{Kind: kind.Album, Links: albumLinks(id, reading)}
+		return Derivation{Kind: kind.Album, About: releaseOf(reading), Links: albumLinks(id, reading)}
 	case record.SourceSpotifyTrack:
 		spotifyID, _ := reading["spotify_id"].(string)
 		return Derivation{Kind: kind.Track, About: identitiesOf(record.SourceSpotifyTrackID, spotifyID), Links: artistLinks(id, reading)}
@@ -96,6 +96,16 @@ func artistLinks(credited record.Identity, reading map[string]any) []AssertedLin
 		links = append(links, AssertedLink{From: credited, Type: linkType, To: record.Identity{Source: record.SourceSpotifyArtist, ExternalID: artistID}})
 	}
 	return links
+}
+
+func releaseOf(album map[string]any) []record.Identity {
+	artistIDs := stringsOf(album["artist_ids"])
+	title := strings.Join(strings.Fields(strings.ToLower(stringOf(album["title"]))), " ")
+	albumType := stringOf(album["album_type"])
+	if len(artistIDs) == 0 || title == "" || albumType == "" {
+		return []record.Identity{}
+	}
+	return identitiesOf(record.SourceSpotifyRelease, artistIDs[0]+"/"+albumType+"/"+title)
 }
 
 func albumLinks(album record.Identity, reading map[string]any) []AssertedLink {

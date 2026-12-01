@@ -125,6 +125,10 @@ func withoutEmpty(values map[string]any) map[string]any {
 			if len(v) == 0 {
 				delete(values, name)
 			}
+		case []map[string]any:
+			if len(v) == 0 {
+				delete(values, name)
+			}
 		}
 	}
 	return values
