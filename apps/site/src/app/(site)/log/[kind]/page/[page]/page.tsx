@@ -16,6 +16,10 @@ const pageOf = (page: string) => {
     : undefined
 }
 
+export async function generateStaticParams() {
+  return []
+}
+
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { kind, page } = await params
   const presentation = await logPublic.presentation()

@@ -47,6 +47,10 @@ const findItem = async (params: Params) => {
   return logPublic.item(kind, slug)
 }
 
+export async function generateStaticParams() {
+  return []
+}
+
 const summaryOf = (item: PublicItem) => item.blurb || undefined
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
