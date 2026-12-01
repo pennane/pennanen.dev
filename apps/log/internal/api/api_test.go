@@ -447,7 +447,7 @@ func TestPublicFieldsComeFromTheKindAndPrivateOnesNeverShow(t *testing.T) {
 		t.Errorf("public fields: %v", keys)
 	}
 	game := presentation.Kinds["game"]
-	if strings.Join(toStrings(game.FieldUses["genres"]), ",") != "filter,page" || strings.Join(toStrings(game.StatusUses), ",") != "filter,column,page" || game.Overview.Count != 5 || game.DefaultView != store.AutoView {
+	if strings.Join(toStrings(game.FieldUses["genres"]), ",") != "filter,page" || strings.Join(toStrings(game.StatusUses), ",") != "filter,column,page,row" || game.Overview.Count != 5 || game.Overview.Place != store.OnLogPage || game.DefaultView != store.AutoView {
 		t.Errorf("game defaults: %+v", game)
 	}
 
@@ -455,8 +455,8 @@ func TestPublicFieldsComeFromTheKindAndPrivateOnesNeverShow(t *testing.T) {
 	if status, body := call(t, srv, "PUT", "/admin/settings/kinds/movie", token, movie); status != http.StatusOK || !strings.Contains(body, `"genres":[]`) || !strings.Contains(body, `"released":["filter","column","page"]`) {
 		t.Errorf("movie settings: %d %s", status, body)
 	}
-	track := `{"title":"tracks","statusesShown":["listened"],"axes":["prestige"],"statusUses":["filter"]}`
-	if status, body := call(t, srv, "PUT", "/admin/settings/kinds/track", token, track); status != http.StatusOK || !strings.Contains(body, `"statusUses":["filter"]`) {
+	track := `{"title":"tracks","statusesShown":["listened"],"axes":["prestige"],"statusUses":["filter"],"overview":{"count":5,"place":"own-page"}}`
+	if status, body := call(t, srv, "PUT", "/admin/settings/kinds/track", token, track); status != http.StatusOK || !strings.Contains(body, `"statusUses":["filter"]`) || !strings.Contains(body, `"place":"own-page"`) {
 		t.Errorf("track settings: %d %s", status, body)
 	}
 	for _, refused := range []string{
@@ -464,6 +464,7 @@ func TestPublicFieldsComeFromTheKindAndPrivateOnesNeverShow(t *testing.T) {
 		`{"title":"games","statusesShown":["played"],"axes":["prestige"],"overview":{"sort":"genres"}}`,
 		`{"title":"games","statusesShown":["played"],"axes":["prestige"],"fieldUses":{"playtime_minutes":["column"]}}`,
 		`{"title":"games","statusesShown":["played"],"axes":["prestige"],"defaultView":"grid"}`,
+		`{"title":"games","statusesShown":["played"],"axes":["prestige"],"overview":{"count":5,"place":"sidebar"}}`,
 	} {
 		if status, _ := call(t, srv, "PUT", "/admin/settings/kinds/game", token, refused); status != http.StatusUnprocessableEntity {
 			t.Errorf("accepted %s: %d", refused, status)

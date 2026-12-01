@@ -10,9 +10,10 @@ const (
 	FilterUse FieldUse = "filter"
 	ColumnUse FieldUse = "column"
 	PageUse   FieldUse = "page"
+	RowUse    FieldUse = "row"
 )
 
-var FieldUses = []FieldUse{FilterUse, ColumnUse, PageUse}
+var FieldUses = []FieldUse{FilterUse, ColumnUse, PageUse, RowUse}
 
 type PublicField struct {
 	Key         string     `json:"key"`

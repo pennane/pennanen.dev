@@ -92,9 +92,19 @@ const (
 var Views = []View{AutoView, TiersView, ListView}
 
 type Overview struct {
-	Sort  string `json:"sort"`
-	Count int    `json:"count"`
+	Sort  string        `json:"sort"`
+	Count int           `json:"count"`
+	Place OverviewPlace `json:"place"`
 }
+
+type OverviewPlace string
+
+const (
+	OnLogPage OverviewPlace = "log-page"
+	OnOwnPage OverviewPlace = "own-page"
+)
+
+var OverviewPlaces = []OverviewPlace{OnLogPage, OnOwnPage}
 
 const (
 	AutoSort        = ""
@@ -299,7 +309,7 @@ func DefaultKindSettings(k kind.Kind) KindSettings {
 		FieldUses:          uses,
 		StatusUses:         slices.Clone(kind.FieldUses),
 		FieldNames:         map[string]string{},
-		Overview:           Overview{Sort: AutoSort, Count: DefaultOverviewCount},
+		Overview:           Overview{Sort: AutoSort, Count: DefaultOverviewCount, Place: OnLogPage},
 	}
 }
 
@@ -318,6 +328,9 @@ func (ks KindSettings) filledFrom(defaults KindSettings) KindSettings {
 	}
 	if ks.Overview.Count == 0 {
 		ks.Overview.Count = defaults.Overview.Count
+	}
+	if ks.Overview.Place == "" {
+		ks.Overview.Place = defaults.Overview.Place
 	}
 	uses := defaults.FieldUses
 	maps.Copy(uses, ks.FieldUses)
@@ -453,6 +466,9 @@ func validPublicSettings(k kind.Kind, settings KindSettings) error {
 	}
 	if settings.Overview.Count < 1 || settings.Overview.Count > MostInOverview {
 		return fmt.Errorf("%w: the overview shows 1 to %d entries", ErrInvalid, MostInOverview)
+	}
+	if !slices.Contains(OverviewPlaces, settings.Overview.Place) {
+		return fmt.Errorf("%w: a kind's overview is on one of %v, not %q", ErrInvalid, OverviewPlaces, settings.Overview.Place)
 	}
 	return validOverviewSort(k, settings, settings.Overview.Sort)
 }
