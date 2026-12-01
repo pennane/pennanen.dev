@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Lede, MetaLine, MetaLink } from '../../../../../components/MetaLine'
+import { Lede, MetaItem, MetaLine, MetaLink } from '../../../../../components/MetaLine'
 import { Gap, Stack } from '../../../../../components/Stack'
 import { WrapInBox } from '../../../../../components/WrapInBox'
 import {
@@ -232,12 +232,12 @@ export default async function ItemPage({ params }: { params: Params }) {
               <h1>{titleOf(item)}</h1>
               {item.partOf && (
                 <MetaLine>
-                  <span>
-                    from{' '}
+                  <MetaItem>
+                    from
                     <Link href={itemPath(item.partOf)}>
                       {item.partOf.title || item.partOf.slug}
                     </Link>
-                  </span>
+                  </MetaItem>
                 </MetaLine>
               )}
               {item.blurb && <Lede>{item.blurb}</Lede>}

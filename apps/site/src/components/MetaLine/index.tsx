@@ -13,6 +13,10 @@ export const MetaLine = ({ children }: { children: ReactNode }) => (
   </div>
 )
 
+export const MetaItem = ({ children }: { children: ReactNode }) => (
+  <span className={styles.item}>{children}</span>
+)
+
 const linkText = (href: string) => {
   if (!href.includes('://')) {
     return `pennanen.dev${href.replace(/\/index\.html$/, '')}`

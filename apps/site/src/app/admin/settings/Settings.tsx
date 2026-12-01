@@ -409,7 +409,10 @@ export const KindSettingsForm = ({
         </div>
       </Section>
 
-      <Section label="overview" hint="which entries the log's front page shows, and how many">
+      <Section
+        label="sort"
+        hint="what the list and the log's front page start sorted by, and how many the front page shows"
+      >
         <div className={styles.row}>
           <select
             className={styles.input}
