@@ -87,6 +87,7 @@ export type KindSettings = {
   axesWithoutTiers: string[]
   axesWithoutColumns: string[]
   fieldUses: Record<string, FieldUse[]>
+  statusUses: FieldUse[]
   fieldNames: Record<string, string>
   overview: Overview
 }

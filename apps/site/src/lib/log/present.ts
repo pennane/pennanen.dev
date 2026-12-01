@@ -9,6 +9,7 @@ import type {
   PublicField,
   Shape
 } from './types'
+import { FIELD_USES } from './types'
 
 export type Rank = { place: number; of: number }
 
@@ -167,6 +168,7 @@ export type ListedItem = {
   banner: Picture | undefined
   tile: Picture | undefined
   status: string
+  listedStatus: string | undefined
   scores: Record<string, string>
   rank: Rank | undefined
   order: number | undefined
@@ -198,6 +200,7 @@ export const toListed = (item: PublicItem, presentation: Presentation): ListedIt
   banner: bannerOf(presentation, item),
   tile: tileOf(presentation, item),
   status: item.status,
+  listedStatus: statusUsedAs(presentation.kinds[item.kind], 'column') ? item.status : undefined,
   scores: item.scores,
   rank: item.rank,
   order: item.order,
@@ -219,6 +222,9 @@ export const sourceName = (source: string) =>
 export const fieldName = (settings: KindSettings | undefined, field: PublicField) =>
   settings?.fieldNames[field.key] ??
   [field.take && sourceName(field.take), field.name.replaceAll('_', ' ')].filter(Boolean).join(' ')
+
+export const statusUsedAs = (settings: KindSettings | undefined, use: FieldUse) =>
+  (settings?.statusUses ?? FIELD_USES).includes(use)
 
 export const usesOf = (settings: KindSettings | undefined, field: PublicField) =>
   settings?.fieldUses[field.key] ?? field.defaultUses

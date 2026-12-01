@@ -15,6 +15,7 @@ import {
   pageFieldsOf,
   shownTake,
   statusLabel,
+  statusUsedAs,
   textField,
   bannerOf,
   TIME_SPENT_LABELS,
@@ -28,6 +29,7 @@ import {
   type PublicItem,
   type PublicParts
 } from '../../../../../lib/log/public-api'
+import type { Presentation } from '../../../../../lib/log/types'
 import { baseUrl } from '../../../../sitemap'
 import { Prose } from '../../components/Prose'
 import { ScoreParts } from '../../components/Scores'
@@ -73,11 +75,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 const PICTURE_WIDTH = 460
 const PICTURE_HEIGHT = 215
 
-const Facts = ({ item }: { item: PublicItem }) => {
+const Facts = ({ item, presentation }: { item: PublicItem; presentation: Presentation }) => {
   const link = textField(item.fields, 'link')
   return (
     <MetaLine>
-      <span>{statusLabel(item.status)}</span>
+      {statusUsedAs(presentation.kinds[item.kind], 'page') && (
+        <span>{statusLabel(item.status)}</span>
+      )}
       <ScoreParts kind={item.kind} scores={item.scores} />
       {item.timeSpent && <span>{TIME_SPENT_LABELS[item.timeSpent]}</span>}
       {link && <MetaLink href={link} icon={Link2} />}
@@ -234,12 +238,15 @@ export default async function ItemPage({ params }: { params: Params }) {
               {item.partOf && (
                 <MetaLine>
                   <span>
-                    from <Link href={itemPath(item.partOf)}>{item.partOf.title || item.partOf.slug}</Link>
+                    from{' '}
+                    <Link href={itemPath(item.partOf)}>
+                      {item.partOf.title || item.partOf.slug}
+                    </Link>
                   </span>
                 </MetaLine>
               )}
               {item.blurb && <Lede>{item.blurb}</Lede>}
-              <Facts item={item} />
+              <Facts item={item} presentation={presentation} />
             </Stack>
           </div>
         </Stack>

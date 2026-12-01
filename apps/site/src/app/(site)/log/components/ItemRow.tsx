@@ -26,7 +26,9 @@ export const ItemRow = ({ item }: { item: ListedItem }) => (
         <h4>{item.title}</h4>
       </Link>
       <p className={styles.rowMeta}>
-        <span className={styles.status}>{statusLabel(item.status)}</span>
+        {item.listedStatus && (
+          <span className={styles.status}>{statusLabel(item.listedStatus)}</span>
+        )}
         <Scores kind={item.kind} scores={item.scores} />
       </p>
       <Tags tags={item.tags} />

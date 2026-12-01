@@ -1,4 +1,4 @@
-import { fieldsUsedAs, type ListedItem } from '../../../../lib/log/present'
+import { fieldsUsedAs, statusUsedAs, type ListedItem } from '../../../../lib/log/present'
 import type { Axis, KindSettings, PublicField } from '../../../../lib/log/types'
 import { usePresentation, useTagTitle } from '../components/PresentationContext'
 import {
@@ -15,6 +15,8 @@ import {
   type Facet,
   type ViewDefaults
 } from './view'
+
+const STATUS = 'status'
 
 export type Setup = {
   axes: Axis[]
@@ -48,11 +50,17 @@ export const useSetup = (items: ListedItem[], kind: string): Setup => {
     fields: fieldsUsedAs(presentation, kind, 'filter'),
     settings,
     items
-  }).filter((facet) => splitsItems(facet, items))
+  }).filter(
+    (facet) =>
+      splitsItems(facet, items) && (facet.key !== STATUS || statusUsedAs(settings, 'filter'))
+  )
   const sorts = sortsFor(axes, fields, settings)
   const columnKeys = new Set(fieldsUsedAs(presentation, kind, 'column').map((field) => field.key))
   const columns = sorts.filter(
-    (sort) => !unlistedAxisKeys.has(sort.key) && (!sort.field || columnKeys.has(sort.key))
+    (sort) =>
+      !unlistedAxisKeys.has(sort.key) &&
+      (!sort.field || columnKeys.has(sort.key)) &&
+      (sort.key !== STATUS || statusUsedAs(settings, 'column'))
   )
   return {
     axes,

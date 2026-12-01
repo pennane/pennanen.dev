@@ -76,6 +76,7 @@ type KindSettings struct {
 	AxesWithoutTiers   []string                   `json:"axesWithoutTiers"`
 	AxesWithoutColumns []string                   `json:"axesWithoutColumns"`
 	FieldUses          map[string][]kind.FieldUse `json:"fieldUses"`
+	StatusUses         []kind.FieldUse            `json:"statusUses"`
 	FieldNames         map[string]string          `json:"fieldNames"`
 	Overview           Overview                   `json:"overview"`
 }
@@ -296,6 +297,7 @@ func DefaultKindSettings(k kind.Kind) KindSettings {
 		AxesWithoutTiers:   []string{},
 		AxesWithoutColumns: []string{},
 		FieldUses:          uses,
+		StatusUses:         slices.Clone(kind.FieldUses),
 		FieldNames:         map[string]string{},
 		Overview:           Overview{Sort: AutoSort, Count: DefaultOverviewCount},
 	}
@@ -310,6 +312,9 @@ func (ks KindSettings) filledFrom(defaults KindSettings) KindSettings {
 	}
 	if ks.AxesWithoutColumns == nil {
 		ks.AxesWithoutColumns = defaults.AxesWithoutColumns
+	}
+	if ks.StatusUses == nil {
+		ks.StatusUses = defaults.StatusUses
 	}
 	if ks.Overview.Count == 0 {
 		ks.Overview.Count = defaults.Overview.Count
@@ -434,6 +439,11 @@ func validPublicSettings(k kind.Kind, settings KindSettings) error {
 			if !slices.Contains(kind.FieldUses, use) {
 				return fmt.Errorf("%w: a field is used as one of %v, not %q", ErrInvalid, kind.FieldUses, use)
 			}
+		}
+	}
+	for _, use := range settings.StatusUses {
+		if !slices.Contains(kind.FieldUses, use) {
+			return fmt.Errorf("%w: a status is used as one of %v, not %q", ErrInvalid, kind.FieldUses, use)
 		}
 	}
 	for key := range settings.FieldNames {

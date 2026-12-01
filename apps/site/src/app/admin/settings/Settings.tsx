@@ -296,6 +296,22 @@ export const KindSettingsForm = ({
         </div>
       </Section>
 
+      <Section label="status" hint="where an entry's status shows">
+        <div className={editor.chips}>
+          {FIELD_USES.map((use) => (
+            <button
+              key={use}
+              type="button"
+              className={editor.chip}
+              aria-pressed={settings.statusUses.includes(use)}
+              onClick={() => change({ statusUses: toggledIn(settings.statusUses, use) })}
+            >
+              {use}
+            </button>
+          ))}
+        </div>
+      </Section>
+
       <Section label="axes" hint="the first one leads on list rows">
         {settings.axes.map((key, index) => (
           <div key={key} className={styles.row}>
