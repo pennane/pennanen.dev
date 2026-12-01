@@ -396,6 +396,20 @@ func TestTracksGetPlaysAndAllTimeRank(t *testing.T) {
 	})
 }
 
+func TestAlbumsGetThePlaysOfTheirTracks(t *testing.T) {
+	got := albumMeasures(records{
+		plays: []play{
+			playOf(aroundT, discovery, snapshotAt(1)), playOf(veridisT, discovery, snapshotAt(2)), playOf(aroundT, homework, snapshotAt(3)),
+			{track: "a-track-on-an-unknown-album", album: "an-unknown-album", at: snapshotAt(4)},
+		},
+		items: knownItems(),
+	})
+	assertMeasures(t, got, []rule.Measure{
+		{ItemID: discovery, Field: kind.FieldPlays, Value: 2},
+		{ItemID: homework, Field: kind.FieldPlays, Value: 1},
+	})
+}
+
 func TestSpotifyProposerReadsStoredRecords(t *testing.T) {
 	ctx := context.Background()
 	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "log.db"))
@@ -524,7 +538,7 @@ func TestListeningMeasureMatchesOldPercentiles(t *testing.T) {
 	}
 	assertMeasures(t, got, []rule.Measure{
 		listening(artistA, 100), listening(artistB, 50), listening(artistC, 0),
-		listening(albumD, 100), listening(albumF, 0),
+		listening(albumD, 100), {ItemID: albumD, Field: kind.FieldPlays, Value: 3}, listening(albumF, 0),
 	})
 }
 
@@ -540,7 +554,7 @@ func TestListeningSkipsDismissed(t *testing.T) {
 	}
 	assertMeasures(t, got, []rule.Measure{
 		listening(artistA, 100), listening(artistB, 50), listening(artistC, 0),
-		listening(albumD, 100), listening(albumF, 0),
+		listening(albumD, 100), {ItemID: albumD, Field: kind.FieldPlays, Value: 3}, listening(albumF, 0),
 	})
 }
 

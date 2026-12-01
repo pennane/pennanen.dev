@@ -261,7 +261,7 @@ func measure(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
 		return nil, err
 	}
 	albums, artists := weights(r, mainArtists)
-	measures := trackMeasures(r)
+	measures := append(trackMeasures(r), albumMeasures(r)...)
 	for _, weighing := range []struct {
 		kind    string
 		weights map[int64]float64
@@ -337,6 +337,21 @@ func trackMeasures(r records) []rule.Measure {
 	}
 	for itemID, place := range allTimeRanks {
 		measures = append(measures, rule.Measure{ItemID: itemID, Field: kind.FieldAllTimeRank, Value: place})
+	}
+	slices.SortFunc(measures, inMeasureOrder)
+	return measures
+}
+
+func albumMeasures(r records) []rule.Measure {
+	plays := map[int64]int64{}
+	for _, p := range r.plays {
+		if itemID, known := r.items.albums[p.album]; known {
+			plays[itemID]++
+		}
+	}
+	var measures []rule.Measure
+	for itemID, count := range plays {
+		measures = append(measures, rule.Measure{ItemID: itemID, Field: kind.FieldPlays, Value: count})
 	}
 	slices.SortFunc(measures, inMeasureOrder)
 	return measures
