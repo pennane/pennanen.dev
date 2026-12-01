@@ -58,8 +58,8 @@ func (l *listing) item(id record.Identity, claim map[string]any) int64 {
 func (l *listing) album(name string, plays int64) int64 {
 	l.t.Helper()
 	albumID := l.item(record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: name}, map[string]any{"id": name, "name": name})
-	public, listened := store.Public, kind.Listened
-	if err := l.s.ChangeEntry(l.ctx, albumID, store.EntryChange{Status: &listened, Visibility: &public}); err != nil {
+	auto, listened := store.Auto, kind.Listened
+	if err := l.s.ChangeEntry(l.ctx, albumID, store.EntryChange{Status: &listened, Visibility: &auto}); err != nil {
 		l.t.Fatal(err)
 	}
 	l.plays[albumID] = plays
@@ -128,13 +128,15 @@ func TestAPartlyHeardAlbumIsLeftOutOfTheList(t *testing.T) {
 	}
 }
 
-func TestRemovingThePartlyHeardTagListsTheAlbum(t *testing.T) {
+func TestAnAlbumApMadePublicIsListedWhateverTheRules(t *testing.T) {
 	l := newListing(t)
-	halfway := l.partly("halfway", 5)
+	halfway := l.partly("halfway", 1)
+	l.setFloor(3)
 	if got := l.titles(store.Listed); len(got) != 0 {
 		t.Fatalf("listed before = %v", got)
 	}
-	if err := l.s.ChangeEntry(l.ctx, halfway, store.EntryChange{RemoveTags: []string{kind.TagPartlyHeard}}); err != nil {
+	public := store.Public
+	if err := l.s.ChangeEntry(l.ctx, halfway, store.EntryChange{Visibility: &public}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -171,7 +171,7 @@ func listedWhere(kindName string, settings KindSettings) (string, []any, error) 
 	if len(rules) == 0 {
 		return "1", nil, nil
 	}
-	return "(" + scoredByAp + " OR (" + strings.Join(rules, " AND ") + "))", args, nil
+	return "(e.visibility = ? OR " + scoredByAp + " OR (" + strings.Join(rules, " AND ") + "))", append([]any{Public}, args...), nil
 }
 
 func (s *Store) tieredWhere(ctx context.Context, kindName string, settings KindSettings) (string, []any, error) {

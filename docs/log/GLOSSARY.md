@@ -143,11 +143,12 @@ main artist, release type and title. Editions are one album; ap's word on
 one keeps it when they fold.
 
 **Listed from** — the fewest plays something needs to show in its kind's
-list. What has fewer keeps its page. What ap scored is always listed.
+list. What has fewer keeps its page. What ap scored or made public is
+always listed.
 
 **Partly heard** — a tag on an album that has a track of a minute or more
 never played, on every edition. Partly heard albums are left out of the
-album list; removing the tag lists one anyway.
+album list unless ap made them public.
 
 ## Takes
 

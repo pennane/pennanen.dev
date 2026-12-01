@@ -28,8 +28,9 @@ heard once.
 - An album with a known tracklist that has an unplayed track of a minute or
   more, on every edition, is tagged **partly heard** by the rule
   `spotify-album`. A kind can name a tag that leaves its items out of the
-  list; albums name partly heard. Removing the tag lists the album anyway.
-- What ap scored is always listed, whatever the floor or the tag.
+  list; albums name partly heard.
+- What ap scored or made public is always listed, whatever the floor or the
+  tag. Visibility `public` is how ap lists an album the rules leave out.
 - Lists show 200 items a page; sorting works within a page. Tiers are not
   paged: they hold everything scored, or everything listed when a tier axis
   is read from a source.
