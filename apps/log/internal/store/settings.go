@@ -138,6 +138,7 @@ func defaultAxes() Axes {
 var defaultTagTitles = TagTitles{
 	kind.TagAnotherShot: "worth another shot",
 	kind.TagIdled:       "idled",
+	kind.TagPartlyHeard: "partly heard",
 }
 
 const (

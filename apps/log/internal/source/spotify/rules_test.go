@@ -178,7 +178,7 @@ func playOf(track, album int64, at string) play {
 }
 
 func TestSavedAlbumIsWantedUntilHeard(t *testing.T) {
-	got := propose(records{saves: []save{{discovery, "2025-05-01T10:00:00Z"}}, items: knownItems()}, nil, nil)
+	got := propose(records{saves: []save{{discovery, "2025-05-01T10:00:00Z"}}, items: knownItems()}, nil, nil, nil)
 	assertProposals(t, got, []rule.Proposal{logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Want, "2025-05-01T10:00:00Z")})
 }
 
@@ -190,13 +190,13 @@ func TestHeardAlbumIsListenedFromFirstHearing(t *testing.T) {
 			timeRange: ShortTerm, day: "2025-06-01", at: "2025-06-01T03:00:00Z", entries: []*topTrackEntry{nil, onAlbum(discovery)},
 		}},
 		items: knownItems(),
-	}, nil, nil)
+	}, nil, nil, nil)
 	assertProposals(t, got, []rule.Proposal{
 		logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Listened, "2025-06-01T03:00:00Z"),
 		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
 	})
 
-	unsaved := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00.589Z")}, items: knownItems()}, nil, nil)
+	unsaved := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00.589Z")}, items: knownItems()}, nil, nil, nil)
 	assertProposals(t, unsaved, []rule.Proposal{
 		status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z"),
 		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
@@ -206,21 +206,21 @@ func TestHeardAlbumIsListenedFromFirstHearing(t *testing.T) {
 func TestArtistInEveryRecentSnapshotIsListeningSinceTheRunBegan(t *testing.T) {
 	observed := append(snapshots(daftPunk, 1, 30), snapshots(pendulum, 21, 30)...)
 	observed = append(observed, inTopArtists(pendulum, ShortTerm, 5))
-	got := propose(storedOnChange(observed), nil, nil)
+	got := propose(storedOnChange(observed), nil, nil, nil)
 	listeningSince21st := status(pendulum, RuleArtist, kind.Listening, snapshotAt(21))
 	assertProposals(t, got, []rule.Proposal{
 		logged(pendulum, RuleArtist), listeningSince21st,
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
 	})
 
-	again := propose(storedOnChange(append(observed, inTopArtists(daftPunk, ShortTerm, 31), inTopArtists(pendulum, ShortTerm, 31))), nil, nil)
+	again := propose(storedOnChange(append(observed, inTopArtists(daftPunk, ShortTerm, 31), inTopArtists(pendulum, ShortTerm, 31))), nil, nil, nil)
 	assertProposals(t, again, got)
 }
 
 func TestArtistThatDroppedOutIsListenedFromTheNextSnapshot(t *testing.T) {
 	observed := append(snapshots(daftPunk, 1, 8), snapshots(pendulum, 1, 5)...)
 	observed = append(observed, inTopArtists(pendulum, LongTerm, 8))
-	got := propose(storedOnChange(observed), nil, nil)
+	got := propose(storedOnChange(observed), nil, nil, nil)
 	assertProposals(t, got, []rule.Proposal{
 		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(6)),
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
@@ -231,7 +231,7 @@ func TestArtistOnlyBehindASavedAlbumIsListenedFromTheSave(t *testing.T) {
 	got := propose(records{
 		saves: []save{{discovery, "2025-05-01T10:00:00Z"}, {discovery, "2026-02-01T03:00:00Z"}},
 		items: knownItems(),
-	}, []mainArtist{{albumID: discovery, artistID: daftPunk}}, nil)
+	}, []mainArtist{{albumID: discovery, artistID: daftPunk}}, nil, nil)
 	assertProposals(t, got, []rule.Proposal{
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listened, "2025-05-01T10:00:00Z"),
 		logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Want, "2025-05-01T10:00:00Z"),
@@ -240,7 +240,7 @@ func TestArtistOnlyBehindASavedAlbumIsListenedFromTheSave(t *testing.T) {
 
 func TestArtistOnlyInLongerListsIsListenedFromItsFirstListing(t *testing.T) {
 	observed := append(snapshots(daftPunk, 1, 3), inTopArtists(pendulum, MediumTerm, 2), inTopArtists(pendulum, LongTerm, 3))
-	got := propose(storedOnChange(observed), nil, nil)
+	got := propose(storedOnChange(observed), nil, nil, nil)
 	assertProposals(t, got, []rule.Proposal{
 		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(2)),
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
@@ -248,7 +248,7 @@ func TestArtistOnlyInLongerListsIsListenedFromItsFirstListing(t *testing.T) {
 }
 
 func TestStrangerArtistSaysNothing(t *testing.T) {
-	got := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []mainArtist{{albumID: discovery, artistID: strangers}}, nil)
+	got := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []mainArtist{{albumID: discovery, artistID: strangers}}, nil, nil)
 	assertProposals(t, got, []rule.Proposal{
 		status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z"),
 		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
@@ -257,7 +257,7 @@ func TestStrangerArtistSaysNothing(t *testing.T) {
 
 func TestAnEmptyShortTermListingIsASnapshotTheArtistDroppedOutOf(t *testing.T) {
 	observed := append(snapshots(pendulum, 1, 3), listed(ShortTerm, 1), listed(ShortTerm, 2), listed(ShortTerm, 3), listed(ShortTerm, 4), listed(LongTerm, 5))
-	got := propose(storedOnChange(observed), nil, nil)
+	got := propose(storedOnChange(observed), nil, nil, nil)
 	assertProposals(t, got, []rule.Proposal{
 		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(4)),
 	})
@@ -272,7 +272,7 @@ func TestArtistStatusFollowsTheShortTermListAcrossCheckedDays(t *testing.T) {
 		},
 		checked: checkedDays(1, 8),
 		items:   knownItems(),
-	}, nil, nil)
+	}, nil, nil, nil)
 	assertProposals(t, droppedOut, []rule.Proposal{
 		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, snapshotAt(6)),
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
@@ -287,7 +287,7 @@ func TestArtistStatusFollowsTheShortTermListAcrossCheckedDays(t *testing.T) {
 		},
 		checked: checkedDays(1, 30),
 		items:   knownItems(),
-	}, nil, nil)
+	}, nil, nil, nil)
 	assertProposals(t, cameBack, []rule.Proposal{
 		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listening, snapshotAt(21)),
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
@@ -297,7 +297,7 @@ func TestArtistStatusFollowsTheShortTermListAcrossCheckedDays(t *testing.T) {
 		artistLists: []topList[string]{artistsList(ShortTerm, 1, daftPunk), artistsList(ShortTerm, 9, daftPunk, pendulum)},
 		checked:     checkedDays(1, 8),
 		items:       knownItems(),
-	}, nil, nil)
+	}, nil, nil, nil)
 	assertProposals(t, onAnUncheckedDay, []rule.Proposal{
 		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listening, snapshotAt(9)),
 		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listening, snapshotAt(1)),
@@ -311,7 +311,7 @@ func TestPresenceReadsEveryPlace(t *testing.T) {
 		trackLists: []topList[topTrackEntry]{deep},
 		checked:    checkedDays(3, 3),
 		items:      knownItems(),
-	}, nil, nil)
+	}, nil, nil, nil)
 	assertProposals(t, got, []rule.Proposal{logged(homework, RuleAlbum), status(homework, RuleAlbum, kind.Listened, snapshotAt(3))})
 }
 
@@ -604,7 +604,7 @@ func TestAPlayedTrackIsListenedFromItsFirstPlay(t *testing.T) {
 	got := propose(records{
 		plays: []play{playOf(aroundT, discovery, "2026-11-20T08:00:00.000Z"), playOf(aroundT, discovery, "2026-11-14T15:54:00.000Z")},
 		items: identities{albums: map[string]int64{}, artists: map[string]int64{}, tracks: map[string]int64{externalID(aroundT): aroundT}},
-	}, nil, nil)
+	}, nil, nil, nil)
 	assertProposals(t, got, []rule.Proposal{logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2026-11-14T15:54:00Z")})
 }
 
@@ -612,7 +612,7 @@ func TestATrackWithoutPlaysSaysNothing(t *testing.T) {
 	got := propose(records{
 		trackLists: []topList[topTrackEntry]{trackList(ShortTerm, 1, theTrack(aroundT, discovery))},
 		items:      identities{albums: map[string]int64{}, artists: map[string]int64{}, tracks: map[string]int64{externalID(aroundT): aroundT}},
-	}, nil, nil)
+	}, nil, nil, nil)
 	assertProposals(t, got, nil)
 }
 
@@ -626,7 +626,7 @@ func TestATrackPlayedFromASingleLogsItsAlbumInstead(t *testing.T) {
 	got := propose(records{
 		plays: []play{playOf(aroundT, homework, "2025-07-01T10:00:00Z"), playOf(oneMoreT, strangers, "2025-08-01T10:00:00Z")},
 		items: knownItems(),
-	}, nil, releases)
+	}, nil, releases, nil)
 	assertProposals(t, got, []rule.Proposal{
 		logged(discovery, RuleAlbum), status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z"),
 		status(strangers, RuleAlbum, kind.Listened, "2025-08-01T10:00:00Z"),
@@ -634,5 +634,37 @@ func TestATrackPlayedFromASingleLogsItsAlbumInstead(t *testing.T) {
 		logged(alive, RuleAlbum), status(alive, RuleAlbum, kind.Listened, "2025-08-01T10:00:00Z"),
 		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
 		logged(oneMoreT, RuleTrack), status(oneMoreT, RuleTrack, kind.Listened, "2025-08-01T10:00:00Z"),
+	})
+}
+
+func partlyHeard(itemID int64, at string) rule.Proposal {
+	return rule.Proposal{ItemID: itemID, Rule: RuleAlbum, Subject: rule.SubjectTag, Value: kind.TagPartlyHeard, Strength: rule.Applying, ChangedAt: at}
+}
+
+func TestAnAlbumWithAnUnplayedTrackOfAMinuteOrMoreIsPartlyHeard(t *testing.T) {
+	interlude := editionTrack{spotifyID: "interlude", seconds: 30}
+	played := []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z"), playOf(oneMoreT, homework, "2025-07-02T10:00:00Z")}
+	editions := []edition{
+		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: externalID(veridisT), seconds: 200}}},
+		{albumID: homework, tracks: []editionTrack{{spotifyID: externalID(oneMoreT), seconds: 200}, interlude}},
+	}
+	got := propose(records{plays: played, items: knownItems()}, nil, nil, editions)
+	assertProposals(t, got, []rule.Proposal{
+		status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z"), partlyHeard(discovery, "2025-07-01T10:00:00Z"),
+		status(homework, RuleAlbum, kind.Listened, "2025-07-02T10:00:00Z"),
+		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
+		logged(oneMoreT, RuleTrack), status(oneMoreT, RuleTrack, kind.Listened, "2025-07-02T10:00:00Z"),
+	})
+}
+
+func TestOneEditionHeardThroughIsEnough(t *testing.T) {
+	editions := []edition{
+		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}}},
+		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: "bonus", seconds: 200}}},
+	}
+	got := propose(records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil, nil, editions)
+	assertProposals(t, got, []rule.Proposal{
+		status(discovery, RuleAlbum, kind.Listened, "2025-07-01T10:00:00Z"),
+		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-07-01T10:00:00Z"),
 	})
 }

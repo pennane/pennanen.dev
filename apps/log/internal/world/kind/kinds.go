@@ -9,6 +9,7 @@ const (
 
 	TagAnotherShot = "another-shot"
 	TagIdled       = "idled"
+	TagPartlyHeard = "partly-heard"
 )
 
 var steamTake = Take{

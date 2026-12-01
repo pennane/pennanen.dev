@@ -36,6 +36,18 @@ type release struct {
 
 var mainReleaseTypes = []string{AlbumTypeAlbum, AlbumTypeSingle}
 
+const shortestHeardTrackSeconds = 60
+
+type editionTrack struct {
+	spotifyID string
+	seconds   int64
+}
+
+type edition struct {
+	albumID int64
+	tracks  []editionTrack
+}
+
 type heardTimes struct {
 	firstSaved string
 	firstHeard string
@@ -47,7 +59,7 @@ type artistSnapshot struct {
 	shortTerm map[int64]struct{}
 }
 
-func propose(r records, mainArtists []mainArtist, releases []release) []rule.Proposal {
+func propose(r records, mainArtists []mainArtist, releases []release, editions []edition) []rule.Proposal {
 	albums := map[int64]heardTimes{}
 	for _, s := range r.saves {
 		album := albums[s.itemID]
@@ -96,9 +108,13 @@ func propose(r records, mainArtists []mainArtist, releases []release) []rule.Pro
 			firstSavedBehind[link.artistID] = earlier(firstSavedBehind[link.artistID], saved)
 		}
 	}
+	partlyHeard := partlyHeardOf(editions, r.items.tracks, firstPlayed)
 	byItem := map[int64][]rule.Proposal{}
 	for itemID, album := range albums {
 		byItem[itemID] = append(byItem[itemID], albumProposals(itemID, album)...)
+		if _, partly := partlyHeard[itemID]; partly && album.firstHeard != "" {
+			byItem[itemID] = append(byItem[itemID], rule.Proposal{ItemID: itemID, Rule: RuleAlbum, Subject: rule.SubjectTag, Value: kind.TagPartlyHeard, Strength: rule.Applying, ChangedAt: album.firstHeard})
+		}
 	}
 	for itemID, listed := range firstListed {
 		byItem[itemID] = append(byItem[itemID], artistProposals(itemID, listed, snapshots, firstSavedBehind[itemID])...)
@@ -177,6 +193,27 @@ func mainReleasesOf(releases []release, firstPlayed map[int64]string) map[int64]
 		}
 	}
 	return main
+}
+
+func partlyHeardOf(editions []edition, trackItems map[string]int64, firstPlayed map[int64]string) map[int64]struct{} {
+	played := func(t editionTrack) bool {
+		itemID, known := trackItems[t.spotifyID]
+		_, heard := firstPlayed[itemID]
+		return known && heard
+	}
+	missed := func(t editionTrack) bool { return t.seconds >= shortestHeardTrackSeconds && !played(t) }
+	partly, through := map[int64]struct{}{}, map[int64]struct{}{}
+	for _, e := range editions {
+		if slices.ContainsFunc(e.tracks, missed) {
+			partly[e.albumID] = struct{}{}
+		} else {
+			through[e.albumID] = struct{}{}
+		}
+	}
+	for albumID := range through {
+		delete(partly, albumID)
+	}
+	return partly
 }
 
 func albumProposals(itemID int64, album heardTimes) []rule.Proposal {
@@ -259,7 +296,42 @@ func loadAndPropose(ctx context.Context, q record.Queryer) ([]rule.Proposal, err
 	if err != nil {
 		return nil, err
 	}
-	return propose(r, links, releases), nil
+	editions, err := editionsOfAlbums(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return propose(r, links, releases, editions), nil
+}
+
+func editionsOfAlbums(ctx context.Context, q record.Queryer) ([]edition, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT ai.item_id, ai.external_id, json_extract(t.value, '$.spotify_id'), coalesce(json_extract(t.value, '$.duration'), ?)
+		FROM item_identity ai
+		JOIN record_reading r ON r.source = ai.source AND r.external_id = ai.external_id
+		JOIN json_each(r.reading, '$.tracklist') t
+		WHERE ai.source = ?
+		ORDER BY ai.item_id, ai.external_id, t.key`, shortestHeardTrackSeconds, record.SourceSpotifyAlbum)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	editions := []edition{}
+	var lastEdition string
+	for rows.Next() {
+		var albumID int64
+		var editionID string
+		var track editionTrack
+		if err := rows.Scan(&albumID, &editionID, &track.spotifyID, &track.seconds); err != nil {
+			return nil, err
+		}
+		if editionID != lastEdition || len(editions) == 0 {
+			editions = append(editions, edition{albumID: albumID})
+			lastEdition = editionID
+		}
+		last := &editions[len(editions)-1]
+		last.tracks = append(last.tracks, track)
+	}
+	return editions, rows.Err()
 }
 
 func releasesOfTracks(ctx context.Context, q record.Queryer) ([]release, error) {

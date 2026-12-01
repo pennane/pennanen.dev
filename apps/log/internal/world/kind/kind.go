@@ -71,6 +71,7 @@ type Kind struct {
 	IdentitySource  string   `json:"identitySource,omitempty"`
 	UnrankedOrder   string   `json:"unrankedOrder,omitempty"`
 	Takes           []Take   `json:"takes"`
+	UnlistedTag     string   `json:"unlistedTag,omitempty"`
 }
 
 type Take struct {

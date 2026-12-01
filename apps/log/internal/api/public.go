@@ -227,6 +227,8 @@ func (s *Server) publicRule(r *http.Request) (publicRule, error) {
 
 const mostPublicItems = 500
 
+var publicAmong = map[string]store.Among{"": store.Listed, "listed": store.Listed, "tiered": store.Tiered}
+
 func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
 	if err != nil || limit < 1 || limit > mostPublicItems {
@@ -238,8 +240,13 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "offset takes a number from 0")
 		return
 	}
+	among, found := publicAmong[r.URL.Query().Get("among")]
+	if !found {
+		writeError(w, http.StatusBadRequest, "among takes listed or tiered")
+		return
+	}
 	kindName := r.URL.Query().Get("kind")
-	shown, err := s.Store.PublicItems(r.Context(), kindName, store.Listed, limit, offset)
+	shown, err := s.Store.PublicItems(r.Context(), kindName, among, limit, offset)
 	if err != nil {
 		respond(w, 0, nil, err)
 		return

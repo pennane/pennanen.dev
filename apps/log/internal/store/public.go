@@ -14,13 +14,20 @@ const playsOfItem = `coalesce(
 		(SELECT json_extract(pv.verdicts, '$.values.` + kind.FieldPlays + `') FROM item_verdict pv WHERE pv.item_id = i.id),
 		(SELECT max(pm.value) FROM measure pm WHERE pm.item_id = i.id AND pm.field = '` + kind.FieldPlays + `'), 0)`
 
-const scoredFirst = "EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id) DESC"
+const scoredByAp = "EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id)"
+
+const scoredFirst = scoredByAp + " DESC"
+
+const taggedByItsNewestWord = `coalesce((
+	SELECT w.presence FROM tag_word w WHERE w.item_id = i.id AND w.tag = ?
+	ORDER BY coalesce(w.said_at, '') DESC, w.said_by = 'ap' DESC, w.said_by LIMIT 1), '') = 'added'`
 
 type Reach int
 
 const (
 	EveryShown Reach = iota
 	OnlyListed
+	OnlyTiered
 )
 
 type Among struct {
@@ -32,6 +39,8 @@ type Among struct {
 var Everything = Among{}
 
 var Listed = Among{reach: OnlyListed}
+
+var Tiered = Among{reach: OnlyTiered}
 
 func MadeBy(creatorID int64) Among {
 	return Among{
@@ -133,11 +142,51 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, among Among) (
 	shownWhenAuto, autoArgs := shownWhenAutoOf(settings, kindName)
 	where = append(where, "(e.visibility = ? OR (e.visibility = ? AND "+shownWhenAuto+"))")
 	args = append(append(args, Public, Auto), autoArgs...)
-	if floor := settings[kindName].ListedFromPlays; among.reach == OnlyListed && floor > 0 {
-		where = append(where, playsOfItem+" >= ?")
-		args = append(args, floor)
+	switch among.reach {
+	case OnlyListed:
+		listed, listedArgs, err := listedWhere(kindName, settings[kindName])
+		if err != nil {
+			return "", nil, err
+		}
+		where, args = append(where, listed), append(args, listedArgs...)
+	case OnlyTiered:
+		tiered, tieredArgs, err := s.tieredWhere(ctx, kindName, settings[kindName])
+		if err != nil {
+			return "", nil, err
+		}
+		where, args = append(where, tiered), append(args, tieredArgs...)
 	}
 	return strings.Join(where, " AND ") + among.where, append(args, among.args...), nil
+}
+
+func listedWhere(kindName string, settings KindSettings) (string, []any, error) {
+	rules, args := []string{}, []any{}
+	if settings.ListedFromPlays > 0 {
+		rules, args = append(rules, playsOfItem+" >= ?"), append(args, settings.ListedFromPlays)
+	}
+	if k, found := kind.Get(kindName); found && k.UnlistedTag != "" {
+		rules = append(rules, "NOT "+taggedByItsNewestWord)
+		args = append(args, k.UnlistedTag)
+	}
+	if len(rules) == 0 {
+		return "1", nil, nil
+	}
+	return "(" + scoredByAp + " OR (" + strings.Join(rules, " AND ") + "))", args, nil
+}
+
+func (s *Store) tieredWhere(ctx context.Context, kindName string, settings KindSettings) (string, []any, error) {
+	axes, err := s.Axes(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	readTiers := slices.ContainsFunc(settings.Axes, func(key string) bool {
+		axis, _ := axes.Find(key)
+		return axis.Reading != nil && !slices.Contains(settings.AxesWithoutTiers, key)
+	})
+	if readTiers {
+		return listedWhere(kindName, settings)
+	}
+	return scoredByAp, nil, nil
 }
 
 func shownWhenAutoOf(settings map[string]KindSettings, kindName string) (string, []any) {

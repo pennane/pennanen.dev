@@ -25,7 +25,14 @@ heard once.
 - A kind with plays can set **listed from** N plays. What has fewer stays
   public and keeps its page, but is left out of the kind's list and its
   count.
-- Lists show 200 items a page; sorting works within a page.
+- An album with a known tracklist that has an unplayed track of a minute or
+  more, on every edition, is tagged **partly heard** by the rule
+  `spotify-album`. A kind can name a tag that leaves its items out of the
+  list; albums name partly heard. Removing the tag lists the album anyway.
+- What ap scored is always listed, whatever the floor or the tag.
+- Lists show 200 items a page; sorting works within a page. Tiers are not
+  paged: they hold everything scored, or everything listed when a tier axis
+  is read from a source.
 - An artist page carries every public work with its play days; the site
   shows the ten most played for the chosen stretch of time.
 - **Editions** of one release are one album: Spotify albums sharing a main
