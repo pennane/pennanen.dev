@@ -50,7 +50,7 @@ export default async function TriagePage({ searchParams }: { searchParams: Searc
   const { kind } = chosen
   const isGame = kind.name === GAME
   const [entries, steamSync, matchSync] = await Promise.all([
-    logAdmin.entries(kind.name),
+    logAdmin.rankedEntries(kind.name),
     isGame ? logAdmin.syncReport(STEAM_SYNC).catch(() => undefined) : undefined,
     isGame ? logAdmin.syncReport(IGDB_MATCH).catch(() => undefined) : undefined
   ])

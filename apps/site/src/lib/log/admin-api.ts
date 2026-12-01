@@ -69,6 +69,8 @@ export const logAdmin = {
     call<ListedEntry[]>(
       `/admin/entries?${new URLSearchParams({ kind, ...(dismissal ? { dismissal } : {}) })}`
     ),
+  rankedEntries: (kind: string) =>
+    call<ListedEntry[]>(`/admin/entries?${new URLSearchParams({ kind, only: 'ranked' })}`),
   place: (itemId: number, division: string, index: number) =>
     call<void>(`/admin/items/${itemId}/place`, send('PUT', { division, index })),
   createItem: (kind: string, title: string) =>

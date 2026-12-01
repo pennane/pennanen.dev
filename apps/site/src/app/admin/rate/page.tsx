@@ -42,7 +42,7 @@ export default async function RatePage({ searchParams }: { searchParams: SearchP
   const kindQueues: KindQueue[] = withWork.map((q) => ({ kind: q.kind.name, count: q.count }))
   const [items, entries] = await Promise.all([
     logAdmin.items({ kind: kind.name, ...NEEDS_SCORE, limit: String(CARDS_PER_VISIT) }),
-    logAdmin.entries(kind.name)
+    logAdmin.rankedEntries(kind.name)
   ])
   return (
     <Rate
