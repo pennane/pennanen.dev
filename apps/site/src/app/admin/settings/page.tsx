@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { requireAdmin } from '../../../lib/admin/require-admin'
 import { logAdmin } from '../../../lib/log/admin-api'
 import { QueueHeader } from '../_queue/card'
@@ -12,10 +13,10 @@ const NEVER_SHOWABLE = ['untriaged']
 export default async function SettingsPage({
   searchParams
 }: {
-  searchParams: Promise<{ spotify?: string }>
+  searchParams: Promise<{ spotify?: string; kind?: string }>
 }) {
   await requireAdmin()
-  const { spotify: spotifyOutcome } = await searchParams
+  const { spotify: spotifyOutcome, kind: chosenKind } = await searchParams
   const [kinds, presentation, syncReports, spotifyConnection, tags] = await Promise.all([
     logAdmin.kinds(),
     logAdmin.settings(),
@@ -23,6 +24,7 @@ export default async function SettingsPage({
     logAdmin.spotifyConnection(),
     logAdmin.tagsInUse()
   ])
+  const kind = kinds.find((k) => k.name === chosenKind) ?? kinds[0]
   const tagsInUse = [...new Set([...tags, ...Object.keys(presentation.tagTitles)])].sort()
 
   return (
@@ -30,7 +32,20 @@ export default async function SettingsPage({
       <QueueHeader current="settings" />
       <AxesForm initial={presentation.axes} readables={presentation.readables} />
       <KindOrderForm initial={presentation.kindOrder} />
-      {kinds.map((kind) => (
+      <nav className={styles.filters}>
+        {kinds.map((k) => (
+          <Link
+            key={k.name}
+            href={`?kind=${encodeURIComponent(k.name)}`}
+            scroll={false}
+            className={styles.filter}
+            aria-current={k.name === kind?.name}
+          >
+            {k.name}
+          </Link>
+        ))}
+      </nav>
+      {kind && (
         <KindSettingsForm
           key={kind.name}
           kind={kind.name}
@@ -40,7 +55,7 @@ export default async function SettingsPage({
           fields={presentation.fields[kind.name] ?? []}
           initial={presentation.kinds[kind.name]}
         />
-      ))}
+      )}
       <TagTitlesForm tags={tagsInUse} initial={presentation.tagTitles} />
       <SourcesForm
         reports={syncReports}
