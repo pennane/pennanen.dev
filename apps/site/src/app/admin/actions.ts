@@ -14,6 +14,7 @@ import type {
   ItemLink,
   ItemView,
   KindSettings,
+  SpotifyHistoryRow,
   TakeFieldVisibility,
   TMDBLink,
   TMDBType
@@ -194,6 +195,11 @@ export async function syncStatus(name: string) {
 export async function startSync(name: string) {
   await requireAdmin()
   return logAdmin.startSync(name)
+}
+
+export async function addSpotifyHistory(rows: SpotifyHistoryRow[]) {
+  await requireAdmin()
+  return logAdmin.addSpotifyHistory(rows)
 }
 
 export async function importLetterboxdExport(form: FormData) {

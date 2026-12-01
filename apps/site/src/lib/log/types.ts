@@ -220,6 +220,13 @@ export type SpotifyConnection = 'not-configured' | 'not-connected' | 'connected'
 
 export type SyncState = 'never-ran' | 'running' | 'succeeded' | 'failed'
 
+export type SpotifyHistoryRow = {
+  ts: string
+  ms_played: number
+  master_metadata_track_name: string | null
+  spotify_track_uri: string | null
+}
+
 export type SyncReport = {
   name: string
   state: SyncState

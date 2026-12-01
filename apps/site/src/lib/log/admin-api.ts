@@ -13,6 +13,7 @@ import type {
   KindSettings,
   Presentation,
   SpotifyConnection,
+  SpotifyHistoryRow,
   SyncReport,
   TakeFieldVisibility,
   UploadTicket
@@ -118,6 +119,8 @@ export const logAdmin = {
     ).url,
   connectSpotify: (code: string, redirectUri: string) =>
     call<void>('/admin/spotify/connect', send('POST', { code, redirectUri })),
+  addSpotifyHistory: (rows: SpotifyHistoryRow[]) =>
+    call<{ pending: number }>('/admin/spotify/history', send('POST', rows)),
   syncReports: () => call<SyncReport[]>('/admin/sync'),
   syncReport: (name: string) => call<SyncReport>(`/admin/sync/${name}`),
   startSync: (name: string) => call<SyncReport>(`/admin/sync/${name}`, { method: 'POST' }),

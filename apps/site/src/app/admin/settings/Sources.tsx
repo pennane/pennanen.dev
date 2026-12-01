@@ -2,10 +2,10 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { LETTERBOXD_EXPORT_FIELD } from '../../../lib/log/syncs'
-import type { SpotifyConnection, SyncReport } from '../../../lib/log/types'
+import { LETTERBOXD_EXPORT_FIELD, SPOTIFY_HISTORY_SYNC } from '../../../lib/log/syncs'
+import type { SpotifyConnection, SpotifyHistoryRow, SyncReport } from '../../../lib/log/types'
 import { useSync } from '../_sync/useSync'
-import { importLetterboxdExport } from '../actions'
+import { addSpotifyHistory, importLetterboxdExport, startSync } from '../actions'
 import { Section } from './Settings'
 import styles from './settings.module.css'
 
@@ -91,6 +91,77 @@ const LetterboxdExport = () => {
   )
 }
 
+const HISTORY_ROWS_PER_REQUEST = 4000
+
+type HistoryUpload =
+  | { state: 'waiting' }
+  | { state: 'sending'; sent: number; total: number }
+  | { state: 'started' }
+  | { state: 'failed'; error: string }
+
+const historyRowsOf = async (file: File): Promise<SpotifyHistoryRow[]> =>
+  (JSON.parse(await file.text()) as SpotifyHistoryRow[]).map((row) => ({
+    ts: row.ts,
+    ms_played: row.ms_played,
+    master_metadata_track_name: row.master_metadata_track_name,
+    spotify_track_uri: row.spotify_track_uri
+  }))
+
+const chunksOf = <T,>(items: T[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size)
+  )
+
+const SpotifyHistory = () => {
+  const [upload, setUpload] = useState<HistoryUpload>({ state: 'waiting' })
+  const router = useRouter()
+
+  const send = async (files: File[]) => {
+    try {
+      const rows = (await Promise.all(files.map(historyRowsOf))).flat()
+      let sent = 0
+      setUpload({ state: 'sending', sent, total: rows.length })
+      for (const chunk of chunksOf(rows, HISTORY_ROWS_PER_REQUEST)) {
+        await addSpotifyHistory(chunk)
+        sent += chunk.length
+        setUpload({ state: 'sending', sent, total: rows.length })
+      }
+      await startSync(SPOTIFY_HISTORY_SYNC)
+      setUpload({ state: 'started' })
+      router.refresh()
+    } catch (error) {
+      setUpload({ state: 'failed', error: String(error) })
+    }
+  }
+
+  return (
+    <Section
+      label="spotify history"
+      hint="every Streaming_History_Audio_*.json from the extended streaming history export. plays from before the hourly sync began; once is enough"
+    >
+      <input
+        type="file"
+        multiple
+        accept=".json,application/json"
+        disabled={upload.state === 'sending'}
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])]
+          if (files.length > 0) send(files)
+        }}
+      />
+      {upload.state === 'sending' && (
+        <p className={styles.hint}>
+          sending {upload.sent} of {upload.total} rows…
+        </p>
+      )}
+      {upload.state === 'started' && (
+        <p className={styles.hint}>sent. {SPOTIFY_HISTORY_SYNC} under syncs is importing them</p>
+      )}
+      {upload.state === 'failed' && <p className={styles.hint}>{upload.error}</p>}
+    </Section>
+  )
+}
+
 const SPOTIFY_OUTCOME_MESSAGES: Record<string, string> = {
   connected: 'connected',
   refused: 'spotify refused the connection; try again',
@@ -141,6 +212,7 @@ export const SourcesForm = ({
       ))}
     </Section>
     <SpotifyConnect connection={spotifyConnection} outcome={spotifyOutcome} />
+    {spotifyConnection === 'connected' && <SpotifyHistory />}
     <LetterboxdExport />
   </article>
 )
