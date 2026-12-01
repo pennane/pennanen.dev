@@ -121,6 +121,7 @@ export const logAdmin = {
     call<void>('/admin/spotify/connect', send('POST', { code, redirectUri })),
   addSpotifyHistory: (rows: SpotifyHistoryRow[]) =>
     call<{ pending: number }>('/admin/spotify/history', send('POST', rows)),
+  tagsInUse: () => call<string[]>('/admin/tags'),
   syncReports: () => call<SyncReport[]>('/admin/sync'),
   syncReport: (name: string) => call<SyncReport>(`/admin/sync/${name}`),
   startSync: (name: string) => call<SyncReport>(`/admin/sync/${name}`, { method: 'POST' }),

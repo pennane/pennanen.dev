@@ -16,19 +16,14 @@ export default async function SettingsPage({
 }) {
   await requireAdmin()
   const { spotify: spotifyOutcome } = await searchParams
-  const [kinds, presentation, syncReports, spotifyConnection] = await Promise.all([
+  const [kinds, presentation, syncReports, spotifyConnection, tags] = await Promise.all([
     logAdmin.kinds(),
     logAdmin.settings(),
     logAdmin.syncReports(),
-    logAdmin.spotifyConnection()
+    logAdmin.spotifyConnection(),
+    logAdmin.tagsInUse()
   ])
-  const entriesByKind = await Promise.all(kinds.map((k) => logAdmin.entries(k.name)))
-  const tagsInUse = [
-    ...new Set([
-      ...entriesByKind.flat().flatMap((entry) => entry.tags),
-      ...Object.keys(presentation.tagTitles)
-    ])
-  ].sort()
+  const tagsInUse = [...new Set([...tags, ...Object.keys(presentation.tagTitles)])].sort()
 
   return (
     <div className={styles.queue}>
