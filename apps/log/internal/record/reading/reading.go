@@ -43,7 +43,7 @@ func Read(source string, raw json.RawMessage) (map[string]any, error) {
 	return read(raw)
 }
 
-const ReadersVersion = 6
+const ReadersVersion = 7
 
 type Reading struct {
 	Source     string

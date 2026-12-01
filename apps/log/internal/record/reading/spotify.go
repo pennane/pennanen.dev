@@ -141,7 +141,8 @@ type SpotifyTrack struct {
 		ISRC string `json:"isrc"`
 	} `json:"external_ids"`
 	Album struct {
-		Name string `json:"name"`
+		Name   string         `json:"name"`
+		Images []SpotifyImage `json:"images"`
 	} `json:"album"`
 	Artists []struct {
 		ID   string `json:"id"`
@@ -170,6 +171,7 @@ func readSpotifyTrack(raw json.RawMessage) (map[string]any, error) {
 		"artists":    credited,
 		"artist_ids": creditedIDs,
 		"album":      t.Album.Name,
+		"cover":      largestImage(t.Album.Images),
 		"isrc":       t.ExternalIDs.ISRC,
 		"spotify_id": t.ID,
 		"link":       t.ExternalURLs.Spotify,

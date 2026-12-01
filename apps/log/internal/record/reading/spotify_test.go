@@ -128,3 +128,14 @@ func TestReadSpotifyTrackNamesItsAlbumAndArtists(t *testing.T) {
 		t.Errorf("track = %v, want album Zed and artist ids X, Y", got)
 	}
 }
+
+func TestTracksWearTheLargestCoverOfTheirAlbum(t *testing.T) {
+	raw := json.RawMessage(`{"id":"T","name":"Think","album":{"id":"A","name":"Zed","images":[{"url":"small","width":64,"height":64},{"url":"large","width":640,"height":640}]}}`)
+	got, err := Read(record.SourceSpotifyTrack, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["cover"] != "large" {
+		t.Errorf("track cover = %v, want large", got["cover"])
+	}
+}

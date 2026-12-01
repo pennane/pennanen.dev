@@ -98,6 +98,7 @@ func init() {
 			{Name: "isrc", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			measuredBySpotify(FieldPlays),
 			measuredBySpotify(FieldAllTimeRank),
+			{Name: "cover", Type: Picture, Shape: Square, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "spotify_id", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},
 		},
