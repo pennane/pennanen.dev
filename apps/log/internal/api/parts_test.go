@@ -253,13 +253,25 @@ func TestAnArtistPageSumsTheirTracksPlays(t *testing.T) {
 	}
 	knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I1"}, map[string]any{"id": "t1", "name": "First", "artists": []any{map[string]any{"id": "X", "name": "Xena"}}})
 	knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I2"}, map[string]any{"id": "t2", "name": "Elsewhere", "artists": []any{map[string]any{"id": "Y", "name": "Yuri"}}})
+	track, _ := st.FindByIdentity(ctx, record.SourceSpotifyTrackID, "t1")
+	if err := st.ChangeEntry(ctx, track, store.EntryChange{Status: &listened}); err != nil {
+		t.Fatal(err)
+	}
 	play(t, st, "t1", "2026-11-14T15:54:00.000Z")
 	play(t, st, "t2", "2026-11-15T15:54:00.000Z")
 	_, body := call(t, srv, "GET", "/public/items/artist/xena", "", "")
 	var page struct {
 		PlayHistory *playHistoryJSON `json:"playHistory"`
+		Works       []struct {
+			Items []struct {
+				PlayHistory *playHistoryJSON `json:"playHistory"`
+			} `json:"items"`
+		} `json:"works"`
 	}
 	if err := json.Unmarshal([]byte(body), &page); err != nil || page.PlayHistory == nil || page.PlayHistory.Plays != 1 || page.PlayHistory.LastPlayed != "2026-11-14" {
 		t.Fatalf("artist = %s", body)
+	}
+	if len(page.Works) != 1 || len(page.Works[0].Items) != 1 || page.Works[0].Items[0].PlayHistory == nil || page.Works[0].Items[0].PlayHistory.Plays != 1 {
+		t.Fatalf("works = %s", body)
 	}
 }

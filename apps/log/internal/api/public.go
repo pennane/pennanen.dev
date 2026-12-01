@@ -488,6 +488,11 @@ func (s *Server) publicWorksOf(r *http.Request, creatorID int64) ([]PublicWorks,
 		if err != nil {
 			return nil, err
 		}
+		for i, v := range views {
+			if items[i].PlayHistory, err = s.playHistoryOfItem(r, v); err != nil {
+				return nil, err
+			}
+		}
 		settings, err := s.Store.KindSettings(r.Context(), k)
 		if err != nil {
 			return nil, err
