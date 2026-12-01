@@ -63,6 +63,8 @@ export const logAdmin = {
     call<string[]>('/admin/settings/kind-order', send('PUT', order)),
   items: (filter: Record<string, string>) =>
     call<ItemView[]>(`/admin/items?${new URLSearchParams(filter)}`),
+  countItems: async (filter: Record<string, string>) =>
+    (await call<{ count: number }>(`/admin/items/count?${new URLSearchParams(filter)}`)).count,
   entries: (kind: string, dismissal?: typeof DISMISSED) =>
     call<ListedEntry[]>(
       `/admin/entries?${new URLSearchParams({ kind, ...(dismissal ? { dismissal } : {}) })}`

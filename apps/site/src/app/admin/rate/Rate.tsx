@@ -35,11 +35,13 @@ export const Rate = ({
   kind,
   kindQueues,
   cards,
+  total,
   ranked: initialRanked
 }: {
   kind: Kind
   kindQueues: KindQueue[]
   cards: GameCard[]
+  total: number
   ranked: Ranked
 }) => {
   const presets = useMemo(() => prestigeDivisions(kind), [kind])
@@ -51,6 +53,7 @@ export const Rate = ({
   const [tagsToAdd, setTagsToAdd] = useState<string[]>([])
   const saves = useSaveQueue()
   const current = queue[0]
+  const remaining = total - cards.length + queue.length
 
   const reset = () => {
     setBlurb('')
@@ -145,7 +148,7 @@ export const Rate = ({
 
   return (
     <div className={styles.queue}>
-      <QueueHeader current="rate" count={queue.length} />
+      <QueueHeader current="rate" count={remaining} />
 
       {kindQueues.length > 1 && (
         <nav className={styles.filters}>
@@ -200,6 +203,10 @@ export const Rate = ({
             ))}
           </div>
         </article>
+      ) : remaining > 0 ? (
+        <p className={styles.empty}>
+          <a href={`/admin/rate?kind=${kind.name}`}>next {Math.min(remaining, cards.length)}</a>
+        </p>
       ) : (
         <p className={styles.empty}>Everything here has a score.</p>
       )}
