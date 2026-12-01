@@ -26,15 +26,26 @@ const shownValue = (column: Column, item: ListedItem) => {
 
 const ARROWS = { forward: '↓', reverse: '↑' }
 
-const AXIS_COLUMN_WIDTH = '2.25rem'
+const NARROWEST_AXIS = '2.25rem'
 
-const tracks = (name: string, count: number, width: string) =>
-  count > 0 ? { [name]: `repeat(${count}, ${width})` } : {}
+const WIDEST_AXIS = '6.5rem'
+
+const BADGE_REM_PER_LETTER = 0.47
+
+const BADGE_PADDING_REM = 0.8
+
+const axisWidth = (axis: Axis) => {
+  const letters = Math.max(0, ...axis.divisions.map((division) => division.name.length))
+  const badge = `${letters * BADGE_REM_PER_LETTER + BADGE_PADDING_REM}rem`
+  return `clamp(${NARROWEST_AXIS}, ${badge}, ${WIDEST_AXIS})`
+}
 
 const gridFor = (axes: Axis[], metaColumns: Column[]) =>
   ({
-    ...tracks('--axis-columns', axes.length, AXIS_COLUMN_WIDTH),
-    ...tracks('--meta-columns', metaColumns.length, META_COLUMN_WIDTH)
+    ...(axes.length > 0 && { '--axis-columns': axes.map(axisWidth).join(' ') }),
+    ...(metaColumns.length > 0 && {
+      '--meta-columns': `repeat(${metaColumns.length}, ${META_COLUMN_WIDTH})`
+    })
   }) as CSSProperties
 
 const Heading = ({
