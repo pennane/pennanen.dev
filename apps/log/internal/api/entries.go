@@ -21,21 +21,12 @@ type listedEntry struct {
 
 func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	views, err := s.Store.ListItems(r.Context(), store.ItemFilter{
-		Kind:      q.Get("kind"),
-		Dismissal: store.DismissalChange(q.Get("dismissal")),
-	})
+	views, err := s.Store.ListEntries(r.Context(), q.Get("kind"), store.DismissalChange(q.Get("dismissal")))
 	entries := []listedEntry{}
 	for _, v := range views {
-		if isListed(v.Entry) {
-			entries = append(entries, toListedEntry(v))
-		}
+		entries = append(entries, toListedEntry(v))
 	}
 	respond(w, http.StatusOK, entries, err)
-}
-
-func isListed(e *store.Entry) bool {
-	return e != nil && e.Status != kind.Untriaged
 }
 
 func toListedEntry(v store.ItemView) listedEntry {

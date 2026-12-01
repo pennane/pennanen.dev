@@ -20,13 +20,94 @@ const shownItems = "i.id IN (SELECT item_id FROM shown_entry)"
 const dismissedItems = "i.id IN (SELECT item_id FROM dismissal)"
 
 func (s *Store) ListItems(ctx context.Context, filter ItemFilter) ([]ItemView, error) {
+	where, args, err := itemsWhere(filter)
+	if err != nil {
+		return nil, err
+	}
+	if filter.Limit > 0 {
+		return s.firstItems(ctx, filter, where, args)
+	}
+	views, err := s.queryViews(ctx, where, args...)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(views, func(v ItemView) bool { return !matchesQuery(v, filter) }), nil
+}
+
+func (s *Store) CountItems(ctx context.Context, filter ItemFilter) (int, error) {
+	if filter.Query != "" {
+		return 0, fmt.Errorf("%w: a count takes no title query", ErrInvalid)
+	}
+	where, args, err := itemsWhere(filter)
+	if err != nil {
+		return 0, err
+	}
+	var count int
+	err = s.db.QueryRowContext(ctx, `
+		SELECT count(*) FROM item i
+		LEFT JOIN entry e ON e.item_id = i.id
+		LEFT JOIN entry_status st ON st.item_id = i.id
+		WHERE `+where, args...).Scan(&count)
+	return count, err
+}
+
+func (s *Store) firstItems(ctx context.Context, filter ItemFilter, where string, args []any) ([]ItemView, error) {
+	if filter.Query != "" {
+		return nil, fmt.Errorf("%w: a limit takes no title query", ErrInvalid)
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT i.id FROM item i
+		LEFT JOIN entry e ON e.item_id = i.id
+		LEFT JOIN entry_status st ON st.item_id = i.id
+		LEFT JOIN item_verdict v ON v.item_id = i.id
+		WHERE `+where+`
+		ORDER BY `+unrankedOrderOf(filter.Kind)+` DESC, coalesce(e.updated_at, i.created_at) DESC, i.id DESC
+		LIMIT ?`, append(args, filter.Limit)...)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(ids) == 0 {
+		return []ItemView{}, err
+	}
+	views, err := s.queryViews(ctx, "i.id IN ("+placeholders(len(ids))+")", int64sAsArgs(ids)...)
+	if err != nil {
+		return nil, err
+	}
+	position := map[int64]int{}
+	for i, id := range ids {
+		position[id] = i
+	}
+	slices.SortFunc(views, func(a, b ItemView) int { return position[a.ID] - position[b.ID] })
+	return views, nil
+}
+
+func unrankedOrderOf(kindName string) string {
+	k, known := kind.Get(kindName)
+	if !known || k.UnrankedOrder == "" {
+		return "NULL"
+	}
+	return `coalesce(json_extract(v.verdicts, '$.values.` + k.UnrankedOrder + `'),
+		(SELECT max(m.value) FROM measure m WHERE m.item_id = i.id AND m.field = '` + k.UnrankedOrder + `'), 0)`
+}
+
+func itemsWhere(filter ItemFilter) (string, []any, error) {
 	which := shownItems
 	switch filter.Dismissal {
 	case "":
 	case Dismissed:
 		which = dismissedItems
 	default:
-		return nil, fmt.Errorf("%w: dismissal filter takes %q", ErrInvalid, Dismissed)
+		return "", nil, fmt.Errorf("%w: dismissal filter takes %q", ErrInvalid, Dismissed)
 	}
 	where, args := []string{which}, []any{}
 	if filter.Kind != "" {
@@ -46,35 +127,47 @@ func (s *Store) ListItems(ctx context.Context, filter ItemFilter) ([]ItemView, e
 		where = append(where, "EXISTS (SELECT 1 FROM entry_tag t WHERE t.item_id = i.id AND (t.tag = ? OR t.tag LIKE ? ESCAPE '\\'))")
 		args = append(args, filter.Tag, escapeLike(filter.Tag)+"/%")
 	}
-	if filter.Needs == NeedsMatch {
+	switch filter.Needs {
+	case NeedsNothing:
+	case NeedsMatch:
 		k, known := kind.Get(filter.Kind)
 		if !known || k.IdentitySource == "" {
-			return nil, fmt.Errorf("%w: needs=match takes a kind that has an identity source", ErrInvalid)
+			return "", nil, fmt.Errorf("%w: needs=match takes a kind that has an identity source", ErrInvalid)
 		}
 		claimedOrAnswered, answeredArgs := claimedOrAnsweredFrom("m", []string{k.IdentitySource})
 		where = append(where, "NOT EXISTS (SELECT 1 FROM claim m WHERE m.item_id = i.id AND ("+claimedOrAnswered+"))")
 		args = append(args, answeredArgs...)
+	case NeedsScore:
+		scored, scoredArgs := inStatusToScore()
+		where = append(where, scored, "NOT EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id)")
+		args = append(args, scoredArgs...)
+	default:
+		return "", nil, fmt.Errorf("%w: unknown need %q", ErrInvalid, filter.Needs)
 	}
-	views, err := s.queryViews(ctx, strings.Join(where, " AND "), args...)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(views, func(v ItemView) bool { return !matchesDerived(v, filter) }), nil
+	return strings.Join(where, " AND "), args, nil
 }
 
-func matchesDerived(v ItemView, filter ItemFilter) bool {
-	if filter.Query != "" && !strings.Contains(strings.ToLower(verdict.Title(v.Verdicts)), strings.ToLower(filter.Query)) {
-		return false
+func inStatusToScore() (string, []any) {
+	var each []string
+	var args []any
+	for _, k := range kind.All() {
+		if len(k.StatusesToScore) == 0 {
+			continue
+		}
+		each = append(each, "(i.kind = ? AND st.status IN ("+placeholders(len(k.StatusesToScore))+"))")
+		args = append(args, k.Name)
+		for _, status := range k.StatusesToScore {
+			args = append(args, status)
+		}
 	}
-	if filter.Needs == NeedsScore && !needsScore(v) {
-		return false
+	if len(each) == 0 {
+		return "0", nil
 	}
-	return true
+	return "(" + strings.Join(each, " OR ") + ")", args
 }
 
-func needsScore(v ItemView) bool {
-	k, known := kind.Get(v.Kind)
-	return known && v.Entry != nil && k.Scores(v.Entry.Status) && len(v.Entry.Scores) == 0
+func matchesQuery(v ItemView, filter ItemFilter) bool {
+	return filter.Query == "" || strings.Contains(strings.ToLower(verdict.Title(v.Verdicts)), strings.ToLower(filter.Query))
 }
 
 func (s *Store) CountUntriaged(ctx context.Context, kindName string) (int, error) {

@@ -628,3 +628,28 @@ func TestTagsInUseAreEachTagOnce(t *testing.T) {
 		t.Fatalf("tags: %d %s", status, body)
 	}
 }
+
+func TestNeedsScoreTakesALimitInUnrankedOrderAndCounts(t *testing.T) {
+	srv := newServer(t)
+	for title, minutes := range map[string]string{"Short": "10", "Long": "900", "Middle": "300"} {
+		id := createGame(t, srv, title, `{"status":"played"}`)
+		if status, body := call(t, srv, "PATCH", "/admin/items/"+id+"/fields", token, `{"playtime_minutes":`+minutes+`}`); status != http.StatusOK {
+			t.Fatalf("playtime %s: %d %s", title, status, body)
+		}
+	}
+	_, body := call(t, srv, "GET", "/admin/items?kind=game&needs=score&limit=2", token, "")
+	var views []struct{ Slug string }
+	json.Unmarshal([]byte(body), &views)
+	if len(views) != 2 || views[0].Slug != "long" || views[1].Slug != "middle" {
+		t.Errorf("first two by playtime: %s", body)
+	}
+	if _, body := call(t, srv, "GET", "/admin/items/count?kind=game&needs=score", token, ""); strings.TrimSpace(body) != `{"count":3}` {
+		t.Errorf("count: %s", body)
+	}
+	if status, body := call(t, srv, "GET", "/admin/items?kind=track&needs=score&limit=2", token, ""); status != http.StatusOK || strings.TrimSpace(body) != `[]` {
+		t.Errorf("a kind without an unranked order: %d %s", status, body)
+	}
+	if status, _ := call(t, srv, "GET", "/admin/items?needs=score&limit=0", token, ""); status != http.StatusBadRequest {
+		t.Errorf("limit 0: %d", status)
+	}
+}

@@ -26,6 +26,21 @@ func (s *Store) RereadClaims(ctx context.Context) (int, error) {
 }
 
 func (s *Store) readingsByItem(ctx context.Context, byID map[int64]*ItemView) (map[int64][]reading.Reading, error) {
+	return s.readingsByItemWhere(ctx, byID, "", nil)
+}
+
+func (s *Store) readingsByItemFrom(ctx context.Context, byID map[int64]*ItemView, sources []string) (map[int64][]reading.Reading, error) {
+	if len(sources) == 0 {
+		return map[int64][]reading.Reading{}, nil
+	}
+	args := make([]any, len(sources))
+	for i, source := range sources {
+		args[i] = source
+	}
+	return s.readingsByItemWhere(ctx, byID, " AND r.source IN ("+placeholders(len(sources))+")", args)
+}
+
+func (s *Store) readingsByItemWhere(ctx context.Context, byID map[int64]*ItemView, sourceClause string, sourceArgs []any) (map[int64][]reading.Reading, error) {
 	ids := make([]int64, 0, len(byID))
 	for id := range byID {
 		ids = append(ids, id)
@@ -37,7 +52,7 @@ func (s *Store) readingsByItem(ctx context.Context, byID map[int64]*ItemView) (m
 			FROM item_identity i
 			JOIN record_reading r ON r.source = i.source AND r.external_id = i.external_id
 			JOIN record_claim c ON c.source = r.source AND c.external_id = r.external_id
-			WHERE i.item_id IN (`+placeholders(len(chunk))+`) ORDER BY i.item_id, r.source, r.external_id`, int64sAsArgs(chunk)...)
+			WHERE i.item_id IN (`+placeholders(len(chunk))+`)`+sourceClause+` ORDER BY i.item_id, r.source, r.external_id`, append(int64sAsArgs(chunk), sourceArgs...)...)
 		if err != nil {
 			return err
 		}

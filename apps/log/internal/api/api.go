@@ -56,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("PUT /admin/settings/tag-titles", s.putTagTitles)
 	admin.HandleFunc("PUT /admin/settings/kind-order", s.putKindOrder)
 	admin.HandleFunc("GET /admin/items", s.listItems)
+	admin.HandleFunc("GET /admin/items/count", s.countItems)
 	admin.HandleFunc("POST /admin/items", s.createItem)
 	admin.HandleFunc("GET /admin/items/{id}", s.getItem)
 	admin.HandleFunc("DELETE /admin/items/{id}", s.deleteItem)
@@ -178,8 +179,26 @@ func (s *Server) putKindOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
+	filter, ok := itemFilterOf(w, r)
+	if !ok {
+		return
+	}
+	views, err := s.Store.ListItems(r.Context(), filter)
+	respond(w, http.StatusOK, orEmpty(views), err)
+}
+
+func (s *Server) countItems(w http.ResponseWriter, r *http.Request) {
+	filter, ok := itemFilterOf(w, r)
+	if !ok {
+		return
+	}
+	count, err := s.Store.CountItems(r.Context(), filter)
+	respond(w, http.StatusOK, map[string]int{"count": count}, err)
+}
+
+func itemFilterOf(w http.ResponseWriter, r *http.Request) (store.ItemFilter, bool) {
 	q := r.URL.Query()
-	views, err := s.Store.ListItems(r.Context(), store.ItemFilter{
+	filter := store.ItemFilter{
 		Kind:       q.Get("kind"),
 		Status:     q.Get("status"),
 		Visibility: store.Visibility(q.Get("visibility")),
@@ -188,8 +207,16 @@ func (s *Server) listItems(w http.ResponseWriter, r *http.Request) {
 		Tag:        store.NormalizeTag(q.Get("tag")),
 		Query:      q.Get("q"),
 		Needs:      store.Need(q.Get("needs")),
-	})
-	respond(w, http.StatusOK, orEmpty(views), err)
+	}
+	if limit := q.Get("limit"); limit != "" {
+		n, err := strconv.Atoi(limit)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "limit takes a positive number")
+			return store.ItemFilter{}, false
+		}
+		filter.Limit = n
+	}
+	return filter, true
 }
 
 func (s *Server) createItem(w http.ResponseWriter, r *http.Request) {

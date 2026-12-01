@@ -141,6 +141,7 @@ type ItemFilter struct {
 	Tag        string
 	Query      string
 	Needs      Need
+	Limit      int
 }
 
 type Need string
