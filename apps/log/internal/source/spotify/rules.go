@@ -30,9 +30,29 @@ type mainArtist struct {
 	artistID int64
 }
 
+type creditRole int
+
+const (
+	leadingArtist creditRole = iota
+	featuredArtist
+)
+
+var creditRoles = map[string]creditRole{kind.LinkBy: leadingArtist, kind.LinkWith: featuredArtist}
+
 type credit struct {
 	trackID  int64
 	artistID int64
+	role     creditRole
+}
+
+func leadingArtistsOnTracks(credits []credit) map[int64][]int64 {
+	led := map[int64][]int64{}
+	for _, c := range credits {
+		if c.role == leadingArtist {
+			led[c.trackID] = append(led[c.trackID], c.artistID)
+		}
+	}
+	return led
 }
 
 type release struct {
@@ -521,10 +541,7 @@ func listeningMeasures(r records, trackCounts map[int64]int64, w rule.Weighing) 
 		}
 	}
 	if halfLife, weighed := w.HalfLives[kind.Artist]; weighed {
-		creditedOn := map[int64][]int64{}
-		for _, c := range r.credits {
-			creditedOn[c.trackID] = append(creditedOn[c.trackID], c.artistID)
-		}
+		creditedOn := leadingArtistsOnTracks(r.credits)
 		for _, p := range r.plays {
 			if trackID, known := r.items.tracks[p.track]; known {
 				for _, artistID := range creditedOn[trackID] {
@@ -563,10 +580,7 @@ func listensMeasures(r records, trackCounts map[int64]int64, now time.Time) []ru
 		}
 		return counts[itemID]
 	}
-	creditedOn := map[int64][]int64{}
-	for _, c := range r.credits {
-		creditedOn[c.trackID] = append(creditedOn[c.trackID], c.artistID)
-	}
+	creditedOn := leadingArtistsOnTracks(r.credits)
 	for _, p := range r.plays {
 		if albumID, known := r.items.albums[p.album]; known {
 			if tracks := trackCounts[albumID]; tracks > 0 {
@@ -646,10 +660,7 @@ func albumMeasures(r records) []rule.Measure {
 }
 
 func artistMeasures(r records) []rule.Measure {
-	creditedOn := map[int64][]int64{}
-	for _, c := range r.credits {
-		creditedOn[c.trackID] = append(creditedOn[c.trackID], c.artistID)
-	}
+	creditedOn := leadingArtistsOnTracks(r.credits)
 	plays := map[int64]int64{}
 	for _, p := range r.plays {
 		if trackID, known := r.items.tracks[p.track]; known {
@@ -668,11 +679,11 @@ func artistMeasures(r records) []rule.Measure {
 
 func creditsOfTracks(ctx context.Context, q record.Queryer) ([]credit, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT DISTINCT r.from_id, r.to_id FROM relation r
+		SELECT DISTINCT r.from_id, r.to_id, r.type FROM relation r
 		JOIN item track ON track.id = r.from_id AND track.kind = ?
 		WHERE r.type IN (?, ?)
 		  AND NOT EXISTS (SELECT 1 FROM item_identity a WHERE a.item_id = r.to_id AND a.source = ? AND a.external_id = ?)
-		ORDER BY r.from_id, r.to_id`,
+		ORDER BY r.from_id, r.to_id, r.type`,
 		kind.Track, kind.LinkBy, kind.LinkWith, record.SourceSpotifyArtist, kind.VariousArtists)
 	if err != nil {
 		return nil, err
@@ -681,9 +692,11 @@ func creditsOfTracks(ctx context.Context, q record.Queryer) ([]credit, error) {
 	credits := []credit{}
 	for rows.Next() {
 		var c credit
-		if err := rows.Scan(&c.trackID, &c.artistID); err != nil {
+		var linkType string
+		if err := rows.Scan(&c.trackID, &c.artistID, &linkType); err != nil {
 			return nil, err
 		}
+		c.role = creditRoles[linkType]
 		credits = append(credits, c)
 	}
 	return credits, rows.Err()

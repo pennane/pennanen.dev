@@ -415,14 +415,14 @@ func TestAnAlbumScoresItsDecayedFullListens(t *testing.T) {
 	assertMeasures(t, got, []rule.Measure{listening(discovery, 1500)})
 }
 
-func TestAnArtistScoresDecayedPlaysOfEveryCreditedTrack(t *testing.T) {
+func TestAnArtistScoresDecayedPlaysOfTracksTheyLead(t *testing.T) {
 	r := records{
 		plays:   []play{playOf(aroundT, discovery, "2026-12-02T00:00:00Z"), playOf(aroundT, discovery, "2026-09-02T00:00:00Z")},
-		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum}},
+		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum, role: featuredArtist}},
 		items:   knownItems(),
 	}
 	got := listeningMeasures(r, map[int64]int64{}, weighedAt(weighingNow))
-	assertMeasures(t, got, []rule.Measure{listening(pendulum, 1500), listening(daftPunk, 1500)})
+	assertMeasures(t, got, []rule.Measure{listening(daftPunk, 1500)})
 }
 
 func TestEachKindFadesByItsOwnHalfLife(t *testing.T) {
@@ -793,7 +793,7 @@ func TestBackToBackPlaysAreTheFewestPlaysOfAnyTrack(t *testing.T) {
 func TestEveryArtistCreditedOnAPlayedTrackIsListenedFromItsFirstPlay(t *testing.T) {
 	got := propose(records{
 		plays:   []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z"), playOf(aroundT, discovery, "2025-06-01T10:00:00Z")},
-		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum}, {trackID: veridisT, artistID: strangers}},
+		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum, role: featuredArtist}, {trackID: veridisT, artistID: strangers}},
 		items:   knownItems(),
 	}, nil, nil)
 	assertProposals(t, got, []rule.Proposal{
@@ -816,16 +816,26 @@ func TestAnArtistListedBeforeTheirFirstPlayIsListenedFromTheListing(t *testing.T
 	})
 }
 
-func TestArtistsGetThePlaysOfEveryTrackTheyAreCreditedOn(t *testing.T) {
+func TestArtistsGetThePlaysOfTracksTheyLead(t *testing.T) {
 	got := artistMeasures(records{
 		plays: []play{
 			playOf(aroundT, discovery, snapshotAt(1)), playOf(aroundT, discovery, snapshotAt(2)), playOf(veridisT, discovery, snapshotAt(3)),
 		},
-		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum}, {trackID: veridisT, artistID: daftPunk}},
+		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum, role: featuredArtist}, {trackID: veridisT, artistID: daftPunk}},
 		items:   knownItems(),
 	})
 	assertMeasures(t, got, []rule.Measure{
-		{ItemID: pendulum, Field: kind.FieldPlays, Value: 2},
 		{ItemID: daftPunk, Field: kind.FieldPlays, Value: 3},
 	})
+}
+
+func TestAFeaturedArtistGetsNoListens(t *testing.T) {
+	r := records{
+		plays:   []play{playOf(aroundT, discovery, weighingNow.Format(time.RFC3339))},
+		credits: []credit{{trackID: aroundT, artistID: pendulum, role: featuredArtist}},
+		items:   knownItems(),
+	}
+	if got := listensMeasures(r, map[int64]int64{}, weighingNow); len(got) != 0 {
+		t.Fatalf("featured artist got listens %v", got)
+	}
 }

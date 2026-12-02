@@ -1460,8 +1460,8 @@ func TestEveryArtistCreditedOnAPlayedTrackIsLogged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if title, plays := view.Verdicts.Values[kind.FieldTitle], view.Verdicts.Values[kind.FieldPlays]; title != "Artist F" || fmt.Sprint(plays) != "1" {
-		t.Fatalf("featured artist title %v plays %v, want fetched with one play", title, plays)
+	if title, plays := view.Verdicts.Values[kind.FieldTitle], view.Verdicts.Values[kind.FieldPlays]; title != "Artist F" || plays != nil {
+		t.Fatalf("featured artist title %v plays %v, want fetched with no plays", title, plays)
 	}
 	if _, err := h.store.FindByIdentity(context.Background(), record.SourceSpotifyArtist, kind.VariousArtists); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("various artists = %v, want never fetched", err)

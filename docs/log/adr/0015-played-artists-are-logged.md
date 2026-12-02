@@ -18,8 +18,10 @@ albums (ADR 14) are logged from plays; artists were the gap. **Listed from**
   `listened` by the rule `spotify-artist` from the first play of their
   tracks. Spotify's "Various Artists" never is. The top lists still decide
   when an artist is `listening`.
-- Artists measure `plays`: the plays of every track they are credited on. A
-  play of a track with three artists counts once for each.
+- Artists measure `plays`: the plays of the tracks they are `by`. A `with`
+  credit logs the artist but adds no plays, so a featured singer does not
+  rank on the lead artist's plays. A play of a track with two `by` artists
+  counts once for each.
 - The daily sync fetches every credited artist the log doesn't know yet.
 - The hourly plays sync fills tracklists too, the 1,000 an hour ADR 14
   meant; only the daily sync did.

@@ -271,7 +271,7 @@ outside, crowd and activity axes._
 **Listening** — how much ap listened to an album or artist lately: decayed
 plays, where each play counts half as much for every half-life it is older,
 measured from now. Albums count full listens (album plays / largest track
-count), artists the plays of every credited track. Stored in thousandths,
+count), artists the plays of the tracks they are `by`. Stored in thousandths,
 only ap sees it. _Replaces the `spotify-listening` claim._
 
 **Half-life** — set per kind in admin; albums 1 year, artists 91 days.
@@ -337,7 +337,7 @@ TMDB numbers apart from films. Statuses `untriaged`, `want`, `watching`,
 
 **artist** — identity Spotify artist. Statuses `listening`, `listened`.
 Picture: square. Unranked order: listening. Measures `plays`: the plays of
-every track it is credited on. Listed when its band is not noise, or when ap
+the tracks it is `by`; a `with` credit adds none. Listed when its band is not noise, or when ap
 scored it or made it public.
 
 **album** — identity Spotify album. Statuses `untriaged`, `want`,
