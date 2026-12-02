@@ -1,7 +1,7 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { LISTED_AT_MOST, pagesOf } from '../../../../lib/log/paging'
 import type { ListedItem } from '../../../../lib/log/present'
 import type { Timeline } from '../../../../lib/log/types'
@@ -10,7 +10,7 @@ import { ItemTable } from './ItemTable'
 import styles from './kind.module.css'
 import { Pager, type Paging } from './Pager'
 import { TierBoard } from './TierBoard'
-import { TimelineChart } from './TimelineChart'
+import { StepSwitch, TimelineChart } from './TimelineChart'
 import { Toolbar } from './Toolbar'
 import { useSetup, type Setup } from './setup'
 import { filterItems, parseView, scopeOf, searchFor, sortItems, type Mode, type View } from './view'
@@ -48,6 +48,7 @@ type Listing = {
   shown: number
   paging: Paging
   timeline?: Timeline
+  reachSwitch?: ReactNode
 }
 
 const withTiered = (items: ListedItem[], tiered: ListedItem[]) => {
@@ -102,6 +103,7 @@ const Browser = ({
   return (
     <div className={styles.browser}>
       <div className={styles.bar}>
+        {listing.reachSwitch}
         {defaults.modes.length > 1 && (
           <Switch
             label="view"
@@ -117,6 +119,9 @@ const Browser = ({
             chosen={axis.key}
             onChoose={(key) => onChange({ ...view, axis: key })}
           />
+        )}
+        {mode === 'timeline' && listing.timeline && (
+          <StepSwitch timeline={listing.timeline} params={params} className={styles.switch} />
         )}
       </div>
       {mode !== 'timeline' && (

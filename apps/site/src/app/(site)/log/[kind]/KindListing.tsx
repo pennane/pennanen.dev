@@ -64,6 +64,9 @@ export const KindListing = async ({
   const base = reachBase(kind, reach)
   const paging = { kind, reach, base, page, pages }
   const heading = reach === 'listed' ? title : `all ${title}`
+  const reachSwitch = counts.every > counts.listed && (
+    <ReachSwitch kind={kind} reach={reach} counts={counts} />
+  )
 
   return (
     <Stack gap={Gap.large} alignItems="stretch">
@@ -79,9 +82,11 @@ export const KindListing = async ({
       </nav>
       <h1>{page > 1 ? `${heading}, page ${page}` : heading}</h1>
       {page === 1 && reach === 'listed' && description && <Prose markdown={description} />}
-      {counts.every > counts.listed && <ReachSwitch kind={kind} reach={reach} counts={counts} />}
       {items.length === 0 && tiered.length === 0 ? (
-        <p className={logStyles.empty}>Nothing here yet.</p>
+        <>
+          {reachSwitch}
+          <p className={logStyles.empty}>Nothing here yet.</p>
+        </>
       ) : (
         <Suspense
           fallback={
@@ -91,6 +96,7 @@ export const KindListing = async ({
               shown={shown}
               paging={paging}
               timeline={counted.timeline}
+              reachSwitch={reachSwitch}
             />
           }
         >
@@ -100,6 +106,7 @@ export const KindListing = async ({
             shown={shown}
             paging={paging}
             timeline={counted.timeline}
+            reachSwitch={reachSwitch}
           />
         </Suspense>
       )}

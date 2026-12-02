@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from 'react'
 import type { Timeline, TimelineMonth } from '../../../../lib/log/types'
 import styles from './timeline.module.css'
 import {
@@ -25,10 +25,10 @@ import {
 } from './timeline'
 
 const TOP = 10
-const ROW = 30
+const ROW = 26
 const PAD_TOP = 24
 const PAD_BOTTOM = 28
-const PAD_RIGHT = 150
+const PAD_RIGHT = 128
 const PAD_LEFT = 10
 const COLUMN_OVERHANG = 6
 const QUIET_SHARE = 0.3
@@ -36,6 +36,7 @@ const LEAST_QUIET_WIDTH = 3
 const LABEL_SPACING = 34
 const NAME_LIFT = 8
 const NAME_GAP = 8
+const EDGE_NAME_LENGTH = 16
 const RANK_INSET = 4
 const YEAR_INSET = 3
 const YEAR_BASELINE = 10
@@ -45,13 +46,13 @@ const GRAY_DOT = 2
 const PALETTE = [
   '#e6194b',
   '#3cb44b',
-  '#ffb000',
+  'light-dark(#b07a00, #ffb000)',
   '#4363d8',
   '#f58231',
   '#911eb4',
-  '#2bb3c0',
+  'light-dark(#13808b, #2bb3c0)',
   '#d63fa0',
-  '#9a9d00',
+  'light-dark(#6f7100, #9a9d00)',
   '#8b5a2b'
 ]
 
@@ -126,6 +127,12 @@ type Drawn = { item: string; color: string | undefined; chosen: 'chosen' | 'othe
 const drawOrder = (a: Drawn, b: Drawn) =>
   Number(a.chosen === 'chosen') - Number(b.chosen === 'chosen') ||
   Number(a.color !== undefined) - Number(b.color !== undefined)
+
+const inked = (color: string | undefined) =>
+  color ? ({ '--ink': color } as CSSProperties) : undefined
+
+const shortened = (title: string, length: number) =>
+  title.length > length ? `${title.slice(0, length - 1).trimEnd()}…` : title
 
 const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ')
 
@@ -250,14 +257,14 @@ const Chart = ({
                 cy={pointOf(stint[0]).y}
                 r={color ? LIT_DOT : GRAY_DOT}
                 className={classes(styles.dot, className)}
-                style={color ? { fill: color } : undefined}
+                style={inked(color)}
               />
             ) : (
               <path
                 key={key}
                 d={curve(stint.map(pointOf))}
                 className={classes(styles.line, className)}
-                style={color ? { stroke: color } : undefined}
+                style={inked(color)}
               />
             )
           })}
@@ -280,10 +287,11 @@ const Chart = ({
                 y={atEdge ? y + 4 : y - NAME_LIFT}
                 textAnchor={atEdge ? 'start' : 'middle'}
                 className={classes(styles.name, chosen === 'chosen' && styles.chosen)}
-                style={color ? { fill: color } : undefined}
+                style={inked(color)}
                 onClick={pick(item)}
               >
-                {titleOf(item)}
+                {atEdge ? shortened(titleOf(item), EDGE_NAME_LENGTH) : titleOf(item)}
+                <title>{titleOf(item)}</title>
               </text>
             ]
           })}
@@ -338,13 +346,9 @@ const Panel = ({
           ×
         </button>
       )}
-      {chosenItem && (
-        <>
-          <h2 className={styles.heading}>{timeline.items[chosenItem]?.title}</h2>
-          <FactList facts={factsOf(timeline, chosenItem)} />
-        </>
-      )}
-      <h2 className={styles.heading}>{focus.label}</h2>
+      <h2 className={styles.heading} title={focus.label}>
+        {focus.label}
+      </h2>
       <ol className={styles.standings}>
         {focus.top.map((standing, rank) => {
           const item = timeline.items[standing.item]
@@ -370,10 +374,21 @@ const Panel = ({
           )
         })}
       </ol>
-      <p className={styles.hint}>
-        Pick a column for that month, a year for that year, or a name for its story. Esc or an empty
-        spot clears.
-      </p>
+      <div className={styles.story}>
+        {chosenItem ? (
+          <>
+            <h2 className={styles.heading} title={timeline.items[chosenItem]?.title}>
+              {timeline.items[chosenItem]?.title}
+            </h2>
+            <FactList facts={factsOf(timeline, chosenItem)} />
+          </>
+        ) : (
+          <p className={styles.hint}>
+            Pick a column for that month, a year for that year, or a name for its story. Esc or an
+            empty spot clears.
+          </p>
+        )}
+      </div>
     </aside>
   )
 }
@@ -386,6 +401,33 @@ const writeParams = (timeline: Timeline, selection: Selection, step: Step) => {
   }
   const search = params.toString()
   window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}`)
+}
+
+export const StepSwitch = ({
+  timeline,
+  params,
+  className
+}: {
+  timeline: Timeline
+  params: URLSearchParams
+  className: string
+}) => {
+  const selection = selectionFrom(params, timeline)
+  const step = stepFrom(params)
+  return (
+    <div className={className} role="group" aria-label="step">
+      {STEPS.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={option === step}
+          onClick={() => writeParams(timeline, selection, option)}
+        >
+          {STEP_LABELS[option]}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 export const TimelineChart = ({
@@ -411,18 +453,6 @@ export const TimelineChart = ({
   }, [timeline, params])
   return (
     <div className={styles.timeline}>
-      <div className={styles.steps} role="group" aria-label="step">
-        {STEPS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={option === step}
-            onClick={() => writeParams(timeline, selection, option)}
-          >
-            {STEP_LABELS[option]}
-          </button>
-        ))}
-      </div>
       <div className={styles.layout}>
         <Chart
           timeline={timeline}
