@@ -440,6 +440,31 @@ const (
 	wholePercentile = 100
 )
 
+const playHalfLife = 365 * 24 * time.Hour
+
+func playedAt(at string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339, at)
+	return t, err == nil
+}
+
+func latestPlay(plays []play) time.Time {
+	latest := time.Time{}
+	for _, p := range plays {
+		if t, ok := playedAt(p.at); ok && t.After(latest) {
+			latest = t
+		}
+	}
+	return latest
+}
+
+func fadedSince(at string, latest time.Time) float64 {
+	t, ok := playedAt(at)
+	if !ok {
+		return 1
+	}
+	return math.Pow(0.5, latest.Sub(t).Hours()/playHalfLife.Hours())
+}
+
 var rangeFactors = map[TimeRange]float64{LongTerm: 3, MediumTerm: 2, ShortTerm: 1}
 
 func measure(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
@@ -491,9 +516,10 @@ func weights(r records, mainArtists []mainArtist) (albums, artists map[int64]flo
 			}
 		})
 	}
+	latest := latestPlay(r.plays)
 	for _, p := range r.plays {
 		if itemID, known := r.items.albums[p.album]; known {
-			albums[itemID] += pointsPerPlay
+			albums[itemID] += pointsPerPlay * fadedSince(p.at, latest)
 		}
 	}
 	artists = map[int64]float64{}
