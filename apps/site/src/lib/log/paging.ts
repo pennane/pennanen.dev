@@ -1,4 +1,4 @@
-export const LISTED_AT_MOST = 200
+export const LISTED_AT_MOST = 100
 
 export const ITEMS_PER_CHUNK = 500
 
