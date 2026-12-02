@@ -116,11 +116,14 @@ func withRank(item PublicItem, rank PublicRank, ranked bool) PublicItem {
 }
 
 type PublicKind struct {
-	Name      string `json:"name"`
-	Shown     int    `json:"shown"`
-	Every     int    `json:"every"`
-	Untriaged int    `json:"untriaged"`
+	Name      string              `json:"name"`
+	Shown     int                 `json:"shown"`
+	Every     int                 `json:"every"`
+	Untriaged int                 `json:"untriaged"`
+	Timeline  *store.KindTimeline `json:"timeline,omitempty"`
 }
+
+const withTimeline = "timeline"
 
 func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 	k, known := kind.Get(r.PathValue("kind"))
@@ -139,7 +142,15 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	untriaged, err := s.Store.CountUntriaged(r.Context(), k.Name)
-	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Every: every, Untriaged: untriaged}, err)
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	var listened *store.KindTimeline
+	if r.URL.Query().Get("with") == withTimeline {
+		listened, err = s.Store.Timeline(r.Context(), k.Name)
+	}
+	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Every: every, Untriaged: untriaged, Timeline: listened}, err)
 }
 
 type Presentation struct {

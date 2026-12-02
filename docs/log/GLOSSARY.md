@@ -287,6 +287,14 @@ datassa (`Noise`). Each band but the last has a floor of listens in its
 window; the first floor that holds wins, and the rest are noise. Floors are
 set per kind in admin. The names are the band axis's division names.
 
+**Timeline**: the monthly top 10 of albums or artists by listening, replayed
+at the end of every month in UTC, with now as the last point. It sends
+ranks and plays, never the listening itself.
+
+**Quiet month**: a month with fewer than 30 plays, counting every play. It
+keeps the ranking of the month before it, and the timeline starts at the
+first month that is not quiet.
+
 ## Presentation
 
 **Projection** — what each public page shows, resolved in Go and stored.

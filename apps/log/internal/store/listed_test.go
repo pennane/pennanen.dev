@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
@@ -25,6 +26,10 @@ type listing struct {
 }
 
 func newListing(t *testing.T) *listing {
+	return newListingWith(t, nil)
+}
+
+func newListingWith(t *testing.T, listened func(context.Context, record.Queryer, time.Time) (rule.Listened, error)) *listing {
 	l := &listing{t: t, ctx: context.Background(), plays: map[int64]int64{}, heardShare: map[int64]int64{}, listens: map[int64]int64{}, recentListens: map[int64]int64{}}
 	l.s, l.d = openStoreProposing(t, rule.Proposer{
 		Source: measuringSource,
@@ -45,6 +50,7 @@ func newListing(t *testing.T) *listing {
 			}
 			return measures, nil
 		},
+		Listened: listened,
 	})
 	return l
 }

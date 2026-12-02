@@ -92,12 +92,13 @@ var PlaysCountedForListing = []string{kind.FieldPlays}
 type View string
 
 const (
-	AutoView  View = "auto"
-	TiersView View = "tiers"
-	ListView  View = "list"
+	AutoView     View = "auto"
+	TiersView    View = "tiers"
+	ListView     View = "list"
+	TimelineView View = "timeline"
 )
 
-var Views = []View{AutoView, TiersView, ListView}
+var Views = []View{AutoView, TiersView, ListView, TimelineView}
 
 type Overview struct {
 	Sort  string        `json:"sort"`
@@ -529,6 +530,9 @@ func validListening(k kind.Kind, listening *kind.ListeningSettings) error {
 func validPublicSettings(k kind.Kind, settings KindSettings) error {
 	if !slices.Contains(Views, settings.DefaultView) {
 		return fmt.Errorf("%w: the default view must be one of %v", ErrInvalid, Views)
+	}
+	if settings.DefaultView == TimelineView && k.DefaultListening == nil {
+		return fmt.Errorf("%w: %s is not weighed by listening, so it has no timeline", ErrInvalid, k.Name)
 	}
 	for _, axis := range settings.AxesWithoutTiers {
 		if !settings.Uses(axis) {

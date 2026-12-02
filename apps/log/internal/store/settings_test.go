@@ -186,3 +186,25 @@ func TestListedPlaysCountedSavedAsBackToBackPlaysReadsAsPlays(t *testing.T) {
 		t.Errorf("listed plays counted = %q, want %q", settings.ListedPlaysCounted, kind.FieldPlays)
 	}
 }
+
+func TestTheTimelineDefaultViewIsOnlyForKindsThatListen(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	albumSettings, err := s.KindSettings(ctx, albumKind(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	albumSettings.DefaultView = store.TimelineView
+	if _, err := s.SetKindSettings(ctx, albumKind(t), albumSettings); err != nil {
+		t.Errorf("an album refused the timeline view: %v", err)
+	}
+	movie, _ := kind.Get(kind.Movie)
+	movieSettings, err := s.KindSettings(ctx, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	movieSettings.DefaultView = store.TimelineView
+	if _, err := s.SetKindSettings(ctx, movie, movieSettings); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("a movie took the timeline view: %v", err)
+	}
+}

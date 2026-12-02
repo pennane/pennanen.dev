@@ -864,3 +864,28 @@ func TestPublicFieldsCarryTheirBuckets(t *testing.T) {
 		t.Errorf("movie runtime: %s", runtime)
 	}
 }
+
+func TestPublicKindSendsTheTimelineOnlyWhenAsked(t *testing.T) {
+	srv := newServer(t)
+	status, body := call(t, srv, "GET", "/public/kinds/artist", "", "")
+	if status != http.StatusOK || strings.Contains(body, `"timeline"`) {
+		t.Errorf("plain kind: %d %s", status, body)
+	}
+	status, body = call(t, srv, "GET", "/public/kinds/artist?with=timeline", "", "")
+	var asked struct {
+		Timeline struct {
+			Months *[]json.RawMessage `json:"months"`
+		} `json:"timeline"`
+	}
+	if err := json.Unmarshal([]byte(body), &asked); status != http.StatusOK || err != nil || asked.Timeline.Months == nil {
+		t.Errorf("asked kind: %d %s", status, body)
+	}
+	for _, leaked := range []string{`"score"`, `"listening"`} {
+		if strings.Contains(body, leaked) {
+			t.Errorf("the timeline leaks %s: %s", leaked, body)
+		}
+	}
+	if status, body := call(t, srv, "GET", "/public/kinds/movie?with=timeline", "", ""); status != http.StatusOK || strings.Contains(body, `"timeline"`) {
+		t.Errorf("movie kind: %d %s", status, body)
+	}
+}
