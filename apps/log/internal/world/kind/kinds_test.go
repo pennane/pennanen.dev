@@ -32,3 +32,21 @@ func TestEveryTakeSourceCanBeRead(t *testing.T) {
 		}
 	}
 }
+
+func TestBucketFloorsRiseAndOnlyIntsHaveThem(t *testing.T) {
+	for _, k := range All() {
+		for _, f := range k.Fields {
+			if len(f.Buckets) == 0 {
+				continue
+			}
+			if f.Type != Int {
+				t.Errorf("%s.%s is %s with buckets", k.Name, f.Name, f.Type)
+			}
+			for i := 1; i < len(f.Buckets); i++ {
+				if f.Buckets[i] <= f.Buckets[i-1] {
+					t.Errorf("%s.%s buckets do not rise: %v", k.Name, f.Name, f.Buckets)
+				}
+			}
+		}
+	}
+}

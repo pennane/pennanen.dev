@@ -325,6 +325,9 @@ func TestSettingsDecideWhatShows(t *testing.T) {
 	if _, body := call(t, srv, "GET", "/public/presentation", "", ""); !strings.Contains(body, `"tagTitles":{"another-shot":"worth another shot"}`) || !strings.Contains(body, `"name":"nautinto"`) {
 		t.Errorf("presentation: %s", body)
 	}
+	if _, body := call(t, srv, "GET", "/public/presentation", "", ""); !strings.Contains(body, `"bandWindows":["last-90-days","in-total","last-90-days","in-total","in-total"]`) {
+		t.Errorf("presentation has no band windows: %s", body)
+	}
 }
 
 func TestEntriesListOnlyTriagedAndKeepsItSmall(t *testing.T) {
@@ -623,6 +626,133 @@ func TestUnrankedOrderByMeasure(t *testing.T) {
 	}
 }
 
+func TestEqualListeningIsOrderedByItemNotEditTime(t *testing.T) {
+	srv, d := newServerWithDB(t)
+	ids := map[string]string{}
+	for _, title := range []string{"Older", "Newer"} {
+		status, body := call(t, srv, "POST", "/admin/items", token, `{"kind":"artist","title":"`+title+`"}`)
+		if status != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", title, status, body)
+		}
+		var created struct{ ID int64 }
+		json.Unmarshal([]byte(body), &created)
+		ids[title] = itoa(created.ID)
+	}
+	for _, title := range []string{"Newer", "Older"} {
+		if status, body := call(t, srv, "PATCH", "/admin/items/"+ids[title]+"/entry", token, `{"status":"listened","visibility":"public"}`); status != http.StatusOK {
+			t.Fatalf("entry %s: %d %s", title, status, body)
+		}
+	}
+	if _, err := d.Exec(`INSERT INTO measure (item_id, source, field, value) VALUES (?, 'spotify', 'listening', 500), (?, 'spotify', 'listening', 500)`, ids["Older"], ids["Newer"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE entry SET updated_at = CASE item_id WHEN ? THEN '2026-12-02T00:00:00Z' ELSE '2026-12-01T00:00:00Z' END`, ids["Older"]); err != nil {
+		t.Fatal(err)
+	}
+	_, body := call(t, srv, "GET", "/public/items?kind=artist&limit=500", "", "")
+	var items []struct {
+		Slug  string
+		Order int
+	}
+	if err := json.Unmarshal([]byte(body), &items); err != nil {
+		t.Fatalf("list: %v %s", err, body)
+	}
+	orders := map[string]int{}
+	for _, item := range items {
+		orders[item.Slug] = item.Order
+	}
+	if orders["newer"] != 1 || orders["older"] != 2 {
+		t.Fatalf("orders = %v from %s", orders, body)
+	}
+}
+
+type numberedItem struct {
+	Slug  string
+	Order int
+	Place int
+}
+
+func numberedOf(t *testing.T, srv *httptest.Server, path string) map[string]numberedItem {
+	t.Helper()
+	_, body := call(t, srv, "GET", path, "", "")
+	var items []numberedItem
+	if err := json.Unmarshal([]byte(body), &items); err != nil {
+		t.Fatalf("list: %v %s", err, body)
+	}
+	bySlug := map[string]numberedItem{}
+	for _, item := range items {
+		bySlug[item.Slug] = item
+	}
+	return bySlug
+}
+
+func TestAMusicListNumbersThePlacesOfTheListBeingRead(t *testing.T) {
+	srv, d := newServerWithDB(t)
+	ids := map[string]string{}
+	for _, title := range []string{"Loud", "Middle", "Soft"} {
+		status, body := call(t, srv, "POST", "/admin/items", token, `{"kind":"artist","title":"`+title+`"}`)
+		if status != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", title, status, body)
+		}
+		var created struct{ ID int64 }
+		json.Unmarshal([]byte(body), &created)
+		ids[title] = itoa(created.ID)
+		if status, body := call(t, srv, "PATCH", "/admin/items/"+ids[title]+"/entry", token, `{"status":"listened","visibility":"auto"}`); status != http.StatusOK {
+			t.Fatalf("entry %s: %d %s", title, status, body)
+		}
+	}
+	if _, err := d.Exec(`INSERT INTO measure (item_id, source, field, value) VALUES
+		(?, 'spotify', 'listening', 300), (?, 'spotify', 'listening', 200), (?, 'spotify', 'listening', 100),
+		(?, 'spotify', 'listens', 5000), (?, 'spotify', 'listens', 5000)`,
+		ids["Loud"], ids["Middle"], ids["Soft"], ids["Loud"], ids["Soft"]); err != nil {
+		t.Fatal(err)
+	}
+	listed := numberedOf(t, srv, "/public/items?kind=artist&among=listed&limit=500")
+	if _, noise := listed["middle"]; noise || listed["loud"].Place != 1 || listed["soft"].Place != 2 {
+		t.Fatalf("listed places: %v", listed)
+	}
+	for slug, item := range listed {
+		if item.Order != item.Place {
+			t.Errorf("%s order %d, place %d", slug, item.Order, item.Place)
+		}
+	}
+	if _, page := call(t, srv, "GET", "/public/items?kind=artist&among=listed&limit=1&offset=1", "", ""); !strings.Contains(page, `"slug":"soft"`) || !strings.Contains(page, `"place":2`) {
+		t.Fatalf("a later page keeps its place in the whole list: %s", page)
+	}
+	every := numberedOf(t, srv, "/public/items?kind=artist&among=every&limit=500")
+	if every["loud"].Place != 1 || every["middle"].Place != 2 || every["soft"].Place != 3 {
+		t.Fatalf("every places: %v", every)
+	}
+}
+
+func TestAMovieKeepsItsRankInTheNumberCell(t *testing.T) {
+	srv := newServer(t)
+	createGame(t, srv, "Rated", `{"status":"finished","scores":{"prestige":"a"}}`)
+	createGame(t, srv, "Newer", `{"status":"finished"}`)
+	_, body := call(t, srv, "GET", "/public/items?kind=game&limit=500", "", "")
+	var items []struct {
+		Slug  string
+		Place int
+		Rank  *struct{ Place int }
+	}
+	if err := json.Unmarshal([]byte(body), &items); err != nil {
+		t.Fatalf("list: %v %s", err, body)
+	}
+	places := map[string]int{}
+	for _, item := range items {
+		places[item.Slug] = item.Place
+		if item.Slug == "rated" && (item.Rank == nil || item.Rank.Place != 1) {
+			t.Errorf("rated rank: %s", body)
+		}
+	}
+	if places["rated"] != 1 || places["newer"] != 0 {
+		t.Fatalf("places = %v from %s", places, body)
+	}
+	if strings.Count(body, `"place":`) != 2 {
+		t.Fatalf("only the ranked game shows a place: %s", body)
+	}
+}
+
 func knowItem(ctx context.Context, st *store.Store, id record.Identity, data any) (int64, error) {
 	if err := st.PutClaim(ctx, id, data); err != nil {
 		return 0, err
@@ -701,5 +831,36 @@ func TestPublicItemsAreAScoredFirstSlice(t *testing.T) {
 	}
 	if _, body := call(t, srv, "GET", "/public/kinds/game", "", ""); !strings.Contains(body, `"shown":2`) {
 		t.Errorf("kind: %s", body)
+	}
+}
+
+func TestPublicFieldsCarryTheirBuckets(t *testing.T) {
+	srv := newServer(t)
+	code, body := call(t, srv, "GET", "/admin/settings", token, "")
+	if code != http.StatusOK {
+		t.Fatalf("settings: %d %s", code, body)
+	}
+	var settings struct {
+		Fields map[string][]json.RawMessage
+	}
+	if err := json.Unmarshal([]byte(body), &settings); err != nil {
+		t.Fatal(err)
+	}
+	fieldOf := func(kind, key string) string {
+		for _, raw := range settings.Fields[kind] {
+			var f struct{ Key string }
+			json.Unmarshal(raw, &f)
+			if f.Key == key {
+				return string(raw)
+			}
+		}
+		t.Fatalf("%s has no field %s", kind, key)
+		return ""
+	}
+	if tracks := fieldOf("album", "tracks"); !strings.Contains(tracks, `"buckets":[1,2,4,7,11,15]`) {
+		t.Errorf("album tracks: %s", tracks)
+	}
+	if runtime := fieldOf("movie", "runtime_minutes"); strings.Contains(runtime, `"buckets"`) {
+		t.Errorf("movie runtime: %s", runtime)
 	}
 }

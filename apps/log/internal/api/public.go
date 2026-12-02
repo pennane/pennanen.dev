@@ -23,6 +23,7 @@ type PublicItem struct {
 	Scores      map[string]string `json:"scores"`
 	Rank        *PublicRank       `json:"rank,omitempty"`
 	Order       int               `json:"order,omitempty"`
+	Place       int               `json:"place,omitempty"`
 	Tags        []string          `json:"tags"`
 	Blurb       string            `json:"blurb"`
 	TimeSpent   store.TimeSpent   `json:"timeSpent,omitempty"`
@@ -142,13 +143,14 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 }
 
 type Presentation struct {
-	Axes      store.Axes                     `json:"axes"`
-	Kinds     map[string]store.KindSettings  `json:"kinds"`
-	Fields    map[string][]kind.PublicField  `json:"fields"`
-	Pictures  map[string][]kind.PictureField `json:"pictures"`
-	TagTitles store.TagTitles                `json:"tagTitles"`
-	Readables []kind.Readable                `json:"readables"`
-	KindOrder store.KindOrder                `json:"kindOrder"`
+	Axes        store.Axes                        `json:"axes"`
+	Kinds       map[string]store.KindSettings     `json:"kinds"`
+	Fields      map[string][]kind.PublicField     `json:"fields"`
+	Pictures    map[string][]kind.PictureField    `json:"pictures"`
+	TagTitles   store.TagTitles                   `json:"tagTitles"`
+	Readables   []kind.Readable                   `json:"readables"`
+	KindOrder   store.KindOrder                   `json:"kindOrder"`
+	BandWindows [kind.BandsWithFloors]kind.Window `json:"bandWindows"`
 }
 
 func picturesByKind() map[string][]kind.PictureField {
@@ -181,7 +183,7 @@ func (s *Server) presentation(r *http.Request) (Presentation, error) {
 		return Presentation{}, err
 	}
 	order, err := s.Store.KindOrder(r.Context())
-	return Presentation{Axes: axes, Kinds: kinds, Fields: publicFieldsByKind(), Pictures: picturesByKind(), TagTitles: titles, Readables: kind.Readables(), KindOrder: order}, err
+	return Presentation{Axes: axes, Kinds: kinds, Fields: publicFieldsByKind(), Pictures: picturesByKind(), TagTitles: titles, Readables: kind.Readables(), KindOrder: order, BandWindows: kind.BandWindows}, err
 }
 
 func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
@@ -266,7 +268,7 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
-	items, err := s.listedPublicItems(r, kindName, shown)
+	items, err := s.listedPublicItems(r, kindName, among, shown)
 	if err != nil {
 		respond(w, 0, nil, err)
 		return
@@ -274,12 +276,12 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
-func (s *Server) listedPublicItems(r *http.Request, kindName string, shown []store.ItemView) ([]PublicItem, error) {
+func (s *Server) listedPublicItems(r *http.Request, kindName string, among store.Among, shown []store.ItemView) ([]PublicItem, error) {
 	ranks, err := s.publicRanks(r, kindName)
 	if err != nil {
 		return nil, err
 	}
-	orders, err := s.publicPlaces(r, kindName, ranks)
+	places, err := s.publicPlaces(r, kindName, among, ranks)
 	if err != nil {
 		return nil, err
 	}
@@ -287,10 +289,21 @@ func (s *Server) listedPublicItems(r *http.Request, kindName string, shown []sto
 	for _, v := range shown {
 		rank, ranked := ranks[v.ID]
 		item := withRank(publicItem(v), rank, ranked)
-		item.Order = orders[v.ID]
+		item.Order = places[v.ID]
+		item.Place = numberCellOf(kindName, places[v.ID], item.Rank)
 		items = append(items, item)
 	}
 	return items, nil
+}
+
+func numberCellOf(kindName string, place int, rank *PublicRank) int {
+	if k, known := kind.Get(kindName); known && k.Leading == kind.MostMeasuredLeads {
+		return place
+	}
+	if rank == nil {
+		return 0
+	}
+	return rank.Place
 }
 
 func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
@@ -444,13 +457,17 @@ func publicTakes(takes []store.TakeView) []verdict.Take {
 	return public
 }
 
-func (s *Server) publicPlaces(r *http.Request, kindName string, ranks map[int64]PublicRank) (map[int64]int, error) {
-	order, err := s.Store.PublicOrder(r.Context(), kindName)
+func (s *Server) publicPlaces(r *http.Request, kindName string, among store.Among, ranks map[int64]PublicRank) (map[int64]int, error) {
+	k, known := kind.Get(kindName)
+	if !known || k.Leading != kind.MostMeasuredLeads {
+		among = store.Everything
+	}
+	order, err := s.Store.PublicOrder(r.Context(), kindName, among)
 	if err != nil {
 		return nil, err
 	}
 	ordered := slices.Clone(order)
-	if k, known := kind.Get(kindName); known && k.Leading == kind.ScoredLead {
+	if known && k.Leading == kind.ScoredLead {
 		slices.SortStableFunc(ordered, func(a, b int64) int { return cmp.Compare(rankPlaceOf(ranks, a), rankPlaceOf(ranks, b)) })
 	}
 	places := make(map[int64]int, len(ordered))
@@ -466,7 +483,6 @@ func rankPlaceOf(ranks map[int64]PublicRank, id int64) int {
 	}
 	return math.MaxInt
 }
-
 
 const dayLength = len("2006-01-02")
 
@@ -552,7 +568,7 @@ func (s *Server) publicWorksOf(r *http.Request, creatorID int64) ([]PublicWorks,
 		if err != nil {
 			return nil, err
 		}
-		items, err := s.listedPublicItems(r, kindName, views)
+		items, err := s.listedPublicItems(r, kindName, made, views)
 		if err != nil {
 			return nil, err
 		}

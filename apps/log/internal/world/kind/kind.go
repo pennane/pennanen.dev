@@ -38,6 +38,7 @@ type Field struct {
 	InheritedThrough        string    `json:"inheritedThrough,omitempty"`
 	About                   About     `json:"about,omitempty"`
 	Shape                   Shape     `json:"shape,omitempty"`
+	Buckets                 []int64   `json:"buckets,omitempty"`
 	MeasuredBy              string    `json:"-"`
 }
 
@@ -60,20 +61,30 @@ const (
 )
 
 type Kind struct {
-	Name            string   `json:"name"`
-	DefaultTitle    string   `json:"-"`
-	Statuses        []string `json:"statuses"`
-	StatusesToScore []string `json:"statusesToScore"`
-	StatusesShown   []string `json:"statusesShown"`
-	DefaultAxes     []string `json:"-"`
-	RankedAxis      string   `json:"rankedAxis"`
-	Fields          []Field  `json:"fields"`
-	IdentitySource  string   `json:"identitySource,omitempty"`
-	UnrankedOrder   string   `json:"unrankedOrder,omitempty"`
-	Takes           []Take   `json:"takes"`
-	UnlistedWhile   string   `json:"unlistedWhile,omitempty"`
-	Leading         Leading  `json:"-"`
+	Name             string             `json:"name"`
+	DefaultTitle     string             `json:"-"`
+	Statuses         []string           `json:"statuses"`
+	StatusesToScore  []string           `json:"statusesToScore"`
+	StatusesShown    []string           `json:"statusesShown"`
+	DefaultAxes      []string           `json:"-"`
+	RankedAxis       string             `json:"rankedAxis"`
+	Fields           []Field            `json:"fields"`
+	IdentitySource   string             `json:"identitySource,omitempty"`
+	UnrankedOrder    string             `json:"unrankedOrder,omitempty"`
+	Takes            []Take             `json:"takes"`
+	Listing          Listing            `json:"-"`
+	Leading          Leading            `json:"-"`
+	DefaultListening *ListeningSettings `json:"-"`
 }
+
+type Listing int
+
+const (
+	ListedAlways Listing = iota
+	ListedFromPlays
+	ListedWhenHeardThrough
+	ListedOffNoise
+)
 
 type Leading int
 

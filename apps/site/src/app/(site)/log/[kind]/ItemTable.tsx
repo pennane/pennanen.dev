@@ -142,7 +142,7 @@ export const ItemTable = ({
       <ol className={styles.body}>
         {items.map((item) => (
           <li key={item.slug} className={styles.row}>
-            <span className={styles.rank}>{item.rank?.place}</span>
+            <span className={styles.rank}>{item.place ?? item.rank?.place}</span>
             <Link
               href={itemPath(item) + search}
               className={styles.thumb}

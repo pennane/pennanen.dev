@@ -50,7 +50,15 @@ func (s *Store) readPublicOrder(ctx context.Context, kindName string, reach Reac
 		JOIN entry_status st ON st.item_id = i.id
 		LEFT JOIN item_verdict v ON v.item_id = i.id
 		WHERE `+where+`
-		ORDER BY `+leadingOf(kindName)+unrankedOrderOf(kindName)+` DESC, coalesce(e.updated_at, i.created_at) DESC, i.id DESC`, args...)
+		ORDER BY `+leadingOf(kindName)+unrankedOrderOf(kindName)+` DESC, `+tieBreakOf(kindName), args...)
+}
+
+func tieBreakOf(kindName string) string {
+	k, known := kind.Get(kindName)
+	if known && k.Leading == kind.MostMeasuredLeads {
+		return `i.id DESC`
+	}
+	return `coalesce(e.updated_at, i.created_at) DESC, i.id DESC`
 }
 
 func leadingOf(kindName string) string {
@@ -61,8 +69,8 @@ func leadingOf(kindName string) string {
 	return scoredFirst + ", "
 }
 
-func (s *Store) PublicOrder(ctx context.Context, kindName string) ([]int64, error) {
-	return s.publicOrder(ctx, kindName, EveryShown)
+func (s *Store) PublicOrder(ctx context.Context, kindName string, among Among) ([]int64, error) {
+	return s.publicOrder(ctx, kindName, among.reach)
 }
 
 func (s *Store) publicIDs(ctx context.Context, kindName string, among Among) ([]int64, error) {

@@ -9,7 +9,9 @@ import {
   FIELD_USES,
   OVERVIEW_PLACES,
   PLAYS_COUNTED,
-  SHAPES
+  READ_SORTS,
+  SHAPES,
+  WINDOWS
 } from './types'
 
 export const LOG_CACHE_TAG = 'log'
@@ -75,6 +77,10 @@ const publicItemSchema = z.object({
     .number()
     .nullish()
     .transform((order) => order ?? undefined),
+  place: z
+    .number()
+    .nullish()
+    .transform((place) => place ?? undefined),
   tags: z
     .array(z.string())
     .nullish()
@@ -173,7 +179,7 @@ const presentationSchema = z.object({
       divisions: z.array(divisionSchema),
       reading: z
         .object({
-          sort: z.enum(['outside', 'crowd', 'activity']),
+          sort: z.enum(READ_SORTS),
           source: z.string(),
           field: z.string(),
           floors: z.array(z.number())
@@ -208,7 +214,11 @@ const presentationSchema = z.object({
         })
         .catch({ sort: '', count: DEFAULT_OVERVIEW_COUNT, place: 'log-page' }),
       listedFromPlays: z.number().catch(0),
-      listedPlaysCounted: z.enum(PLAYS_COUNTED).catch('plays')
+      listedPlaysCounted: z.enum(PLAYS_COUNTED).catch('plays'),
+      listening: z
+        .object({ halfLifeDays: z.number(), bandFloors: z.array(z.number()) })
+        .optional()
+        .catch(undefined)
     })
   ),
   fields: z
@@ -219,7 +229,8 @@ const presentationSchema = z.object({
           name: z.string(),
           type: z.enum(FIELD_TYPES).catch('url'),
           take: z.string().optional(),
-          defaultUses: z.array(z.enum(FIELD_USES))
+          defaultUses: z.array(z.enum(FIELD_USES)),
+          buckets: z.array(z.number()).optional()
         })
       )
     )
@@ -231,7 +242,8 @@ const presentationSchema = z.object({
       z.object({ source: z.string(), field: z.string(), from: z.enum(['take', 'description']) })
     )
     .catch([]),
-  kindOrder: z.array(z.string()).catch([])
+  kindOrder: z.array(z.string()).catch([]),
+  bandWindows: z.array(z.enum(WINDOWS)).catch([])
 })
 
 const itemsAmong = async (kind: string, among: string, limit: number, offset: number) => {

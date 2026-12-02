@@ -67,8 +67,7 @@ Written only when the entries differ from the newest stored list of that
 range. A list is current from its day until the next one.
 
 **Top lists checked** — one observation per day the sync looked at the top
-lists. It says which days a list was still current: a list's weight is the
-number of checked days it was current.
+lists. It says which days a list was still current.
 
 **Depth** — how far down a top list was fetched: `top-100`, or `all` for
 lists recorded before 2026-11-25.
@@ -142,22 +141,21 @@ single. Compilations never are. Main releases of played tracks are logged.
 main artist, release type and title. Editions are one album; ap's word on
 one keeps it when they fold.
 
-**Listed from** — the fewest plays, or back to back plays, something needs
-to show in its kind's list. What has fewer keeps its page. What ap scored or made public is
-always listed.
+**Listed from** — tracks only: the fewest plays a track needs to show in
+the track list. What has fewer keeps its page. What ap scored or made public
+is always listed.
 
 **Tracks that count** — an album's tracks of a minute or more, leaving out
 extra versions named as remixes, edits, demos, live or bonus tracks unless
 the whole album is such.
 
-**Back to back plays** — how many times ap heard an album through: the
-fewest plays of any of its tracks that count.
+**Heard through** — an album of which ap heard 80% or more of the tracks
+that count, on its best edition. A track is heard when a play has its
+Spotify id, when a play on the same album has the same title (case
+insensitive), or when ap marked it listened.
 
-**Partly heard** — an album whose unheard tracks, the tracks that count
-neither played nor marked listened by ap, counted on the edition with the
-fewest, are above zero.
-Spotify measures them. Partly heard albums are left out of the album list
-unless ap scored them or made them public.
+**Back to back plays** — on an edition heard through, the fewest plays of
+any heard track that counts, leaving out tracks ap marked listened.
 
 ## Takes
 
@@ -255,22 +253,39 @@ one axis with ranks.
 **Quality** — the axis for how well made something is, whatever ap thought.
 
 **Rank** — an entry's place in its kind's prestige order, across all
-divisions. Strict: no ties. Never across kinds. Public pages order by it and
-never show the number.
+divisions. Strict: no ties. Never across kinds. Public pages order by it. The rank
+shows only in the `#` cell of kinds whose list leads with scored entries (movies,
+series, games); music lists show their place instead.
 
 **Unranked order** — the number field a kind orders its unranked entries by,
 highest first, after every ranked one: playtime for games, listening for
-artists and albums. Public pages get the place, never the value.
+artists and albums; equal values go by item, never edit time. Public pages
+get the place, never the value.
 
 **Derived axis** — an axis read from a number field through a **floor** per
 division, best first: the lowest value that lands there. Never set by hand,
 never ranked. One read from an outside take suggests a division while ap
-rates. _Replaces outside, crowd and activity axes._
+rates. A band axis reads each kind's bands instead of floors. _Replaces
+outside, crowd and activity axes._
 
-**Listening** — how much ap listens to an artist or album, from 0 to 100,
-a measure Spotify's rules work out from observations. Sums read places 1
-to 100 of every top list. Public. _Replaces the
-`spotify-listening` claim._
+**Listening** — how much ap listened to an album or artist lately: decayed
+plays, where each play counts half as much for every half-life it is older,
+measured from now. Albums count full listens (album plays / largest track
+count), artists the plays of every credited track. Stored in thousandths,
+only ap sees it. _Replaces the `spotify-listening` claim._
+
+**Half-life** — set per kind in admin; albums 1 year, artists 91 days.
+
+**Listens** — plays for artists, full listens for albums, counted in total
+and in the last 90 days, without decay. Stored in thousandths.
+
+**Band** — when and how much ap listened to an album or artist, one of six,
+best first: akuutti (`Acute`, in the last 90 days), vanha kunnon
+(`OldFaithful`, in total), vierailijana (`Visiting`, in the last 90 days),
+joskus (`Sometimes`, in total), harvoin (`Seldom`, in total) and melua
+datassa (`Noise`). Each band but the last has a floor of listens in its
+window; the first floor that holds wins, and the rest are noise. Floors are
+set per kind in admin. The names are the band axis's division names.
 
 ## Presentation
 
@@ -283,6 +298,10 @@ in admin.
 **Tier list** — a kind's shown entries laid out by division on one axis,
 best first; entries with no score on that axis are left off.
 
+**Place** — the number in a list's `#` column. For music kinds, the item's
+place in the list being read, listed, tiered or every; a filter or search does not
+renumber it. For other kinds, the rank.
+
 **Overview** — the log's front page: a few shown entries per kind, picked
 by the kind's overview sort.
 
@@ -290,6 +309,9 @@ by the kind's overview sort.
 or box art), `wide` (a Steam cover, a film's backdrop) or `square` (an
 album cover, an artist). A **tile** is the picture a tier list shows, tall
 first; a **banner** the one a row or an item page shows, wide first.
+
+**Bucket** — a fixed slice of a number field for filtering, set per field
+in code; a link names it by its bounds (`tracks=7-10`, `tracks=15-`).
 
 **Tag title** — what public pages show for a tag; the tag itself is its id.
 
@@ -315,11 +337,13 @@ TMDB numbers apart from films. Statuses `untriaged`, `want`, `watching`,
 
 **artist** — identity Spotify artist. Statuses `listening`, `listened`.
 Picture: square. Unranked order: listening. Measures `plays`: the plays of
-every track it is credited on.
+every track it is credited on. Listed when its band is not noise, or when ap
+scored it or made it public.
 
 **album** — identity Spotify album. Statuses `untriaged`, `want`,
 `listened`. Cover: square. Inherits genres through `by`. Unranked order:
-listening.
+listening. Listed when its release type is album, it is heard through and
+its band is not noise, or when ap scored it or made it public.
 
 **track** — a recording, the same item on every release it appears on,
 identity its ISRC, or its Spotify id when it has none. Remasters and live
@@ -364,13 +388,9 @@ top lists checked row per day, plays, saves and unsaves are observations.
   on the newest checked day, `listened` otherwise.
 - Every saved album is logged, `want` until any of its tracks has been in a
   top-track list or played, then `listened`. Unsaving withdraws nothing.
-- Top lists are fetched 100 deep and stored when they change. Listening
-  scores a place r as (N − r + 1) / N, where N is the list's length capped
-  at 100 and only places 1 to 100 count, times 3 for all-time, 2 for six
-  months, 1 for four weeks, for each checked day the list was current. An
-  album sums its tracks' places, adds 0.1 per play, and an artist sums its
-  own plus every album it is `by`. The percentile among the kind's logged
-  entries is taken after the plays are added and is the stored value.
+- Top lists are fetched 100 deep and stored when they change. Top lists
+  decide artist status and tracks' all-time rank; they do not weigh
+  listening.
 - The `listening` and `listened` checks read every place of a list, not
   only the first 100.
 - Every played track is fetched and logged `listened` from its first play.

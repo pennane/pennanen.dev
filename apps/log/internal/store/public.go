@@ -10,9 +10,13 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
+func verdictOfItem(field string) string {
+	return `(SELECT json_extract(pv.verdicts, '$.values.` + field + `') FROM item_verdict pv WHERE pv.item_id = i.id)`
+}
+
 func measuredOfItem(field string) string {
 	return `coalesce(
-		(SELECT json_extract(pv.verdicts, '$.values.` + field + `') FROM item_verdict pv WHERE pv.item_id = i.id),
+		` + verdictOfItem(field) + `,
 		(SELECT max(pm.value) FROM measure pm WHERE pm.item_id = i.id AND pm.field = '` + field + `'), 0)`
 }
 
@@ -140,15 +144,13 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 	shownWhenAuto, autoArgs := shownWhenAutoOf(settings, kindName)
 	where = append(where, "(e.visibility = ? OR (e.visibility = ? AND "+shownWhenAuto+"))")
 	args = append(append(args, Public, Auto), autoArgs...)
+	k, _ := kind.Get(kindName)
 	switch reach {
 	case OnlyListed:
-		listed, listedArgs, err := listedWhere(kindName, settings[kindName])
-		if err != nil {
-			return "", nil, err
-		}
+		listed, listedArgs := listedWhere(k, settings[kindName])
 		where, args = append(where, listed), append(args, listedArgs...)
 	case OnlyTiered, TieredOfEveryShown:
-		tiered, tieredArgs, err := s.tieredWhere(ctx, kindName, settings[kindName], reach)
+		tiered, tieredArgs, err := s.tieredWhere(ctx, k, settings[kindName], reach)
 		if err != nil {
 			return "", nil, err
 		}
@@ -157,21 +159,42 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 	return strings.Join(where, " AND "), args, nil
 }
 
-func listedWhere(kindName string, settings KindSettings) (string, []any, error) {
-	rules, args := []string{}, []any{}
-	if settings.ListedFromPlays > 0 {
-		rules, args = append(rules, measuredOfItem(settings.ListedPlaysCounted)+" >= ?"), append(args, settings.ListedFromPlays)
+func listedWhere(k kind.Kind, settings KindSettings) (string, []any) {
+	switch k.Listing {
+	case kind.ListedFromPlays:
+		if settings.ListedFromPlays < 1 {
+			return "1", nil
+		}
+		return listedOrKeptByAp(measuredOfItem(settings.ListedPlaysCounted)+" >= ?", []any{settings.ListedFromPlays})
+	case kind.ListedWhenHeardThrough:
+		banded, bandedArgs := bandedWhere(settings.Listening.BandFloors)
+		rule := verdictOfItem(kind.FieldAlbumType) + " = ? AND " + measuredOfItem(kind.FieldHeardShare) + " >= ? AND " + banded
+		return listedOrKeptByAp(rule, append([]any{kind.AlbumTypeAlbum, kind.HeardThroughShare}, bandedArgs...))
+	case kind.ListedOffNoise:
+		return listedOrKeptByAp(bandedWhere(settings.Listening.BandFloors))
 	}
-	if k, found := kind.Get(kindName); found && k.UnlistedWhile != "" {
-		rules = append(rules, measuredOfItem(k.UnlistedWhile)+" = 0")
-	}
-	if len(rules) == 0 {
-		return "1", nil, nil
-	}
-	return "(e.visibility = ? OR " + scoredByAp + " OR (" + strings.Join(rules, " AND ") + "))", append([]any{Public}, args...), nil
+	return "1", nil
 }
 
-func (s *Store) tieredWhere(ctx context.Context, kindName string, settings KindSettings, reach Reach) (string, []any, error) {
+func listedOrKeptByAp(rule string, args []any) (string, []any) {
+	return "(e.visibility = ? OR " + scoredByAp + " OR (" + rule + "))", append([]any{Public}, args...)
+}
+
+var listensIn = map[kind.Window]string{
+	kind.LastNinetyDays: kind.FieldRecentListens,
+	kind.InTotal:        kind.FieldListens,
+}
+
+func bandedWhere(floors kind.BandFloors) (string, []any) {
+	each, args := []string{}, []any{}
+	for band, floor := range floors {
+		each = append(each, measuredOfItem(listensIn[kind.BandWindows[band]])+" / ? >= ?")
+		args = append(args, float64(kind.Thousandths), floor)
+	}
+	return "(" + strings.Join(each, " OR ") + ")", args
+}
+
+func (s *Store) tieredWhere(ctx context.Context, k kind.Kind, settings KindSettings, reach Reach) (string, []any, error) {
 	axes, err := s.Axes(ctx)
 	if err != nil {
 		return "", nil, err
@@ -186,7 +209,8 @@ func (s *Store) tieredWhere(ctx context.Context, kindName string, settings KindS
 	case reach == TieredOfEveryShown:
 		return "1", nil, nil
 	}
-	return listedWhere(kindName, settings)
+	listed, args := listedWhere(k, settings)
+	return listed, args, nil
 }
 
 func shownWhenAutoOf(settings map[string]KindSettings, kindName string) (string, []any) {

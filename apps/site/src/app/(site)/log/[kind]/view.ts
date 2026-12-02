@@ -71,9 +71,12 @@ export type Facet = {
   valuesOf: (item: ListedItem) => string[]
   labelOf: (value: string) => string
   order: (a: Counted, b: Counted) => number
+  accepts: (value: string) => boolean
 }
 
 export type Counted = { value: string; count: number }
+
+const anyValue = () => true
 
 const alphabetical = (a: string, b: string) => a.localeCompare(b)
 
@@ -109,7 +112,8 @@ const dateFacet = (field: PublicField, name: string, items: ListedItem[]): Facet
       return [byYear ? String(year) : decadeOf(year)]
     },
     labelOf: (value) => value,
-    order: byValue(alphabetical)
+    order: byValue(alphabetical),
+    accepts: anyValue
   }
 }
 
@@ -135,7 +139,8 @@ const numberFacet = (field: PublicField, name: string, items: ListedItem[]): Fac
         return n === undefined ? [] : [String(n)]
       },
       labelOf: (value) => value,
-      order: byValue(numerically)
+      order: byValue(numerically),
+      accepts: anyValue
     }
   }
   const bounds = [
@@ -158,7 +163,47 @@ const numberFacet = (field: PublicField, name: string, items: ListedItem[]): Fac
       return n === undefined ? [] : [String(bandOf(n))]
     },
     labelOf: (value) => labelOf(Number(value)),
-    order: byValue(numerically)
+    order: byValue(numerically),
+    accepts: anyValue
+  }
+}
+
+type Bucket = { key: string; label: string; holds: (n: number) => boolean }
+
+const lastBucket = (least: number): Bucket => ({
+  key: `${least}-`,
+  label: `${least} +`,
+  holds: (n) => n >= least
+})
+
+const boundedBucket = (least: number, next: number): Bucket => {
+  const most = next - 1
+  return {
+    key: `${least}-${most}`,
+    label: least === most ? String(least) : `${least}–${most}`,
+    holds: (n) => n >= least && n < next
+  }
+}
+
+const bucketsOf = (floors: number[]): Bucket[] =>
+  floors.map((least, at) =>
+    at === floors.length - 1 ? lastBucket(least) : boundedBucket(least, floors[at + 1])
+  )
+
+const bucketFacet = (field: PublicField, name: string, floors: number[]): Facet => {
+  const buckets = bucketsOf(floors)
+  const keys = buckets.map((bucket) => bucket.key)
+  return {
+    key: field.key,
+    name,
+    valuesOf: (item) => {
+      const n = numberIn(item.values[field.key])
+      const bucket = n === undefined ? undefined : buckets.find((b) => b.holds(n))
+      return bucket ? [bucket.key] : []
+    },
+    labelOf: (value) => buckets.find((bucket) => bucket.key === value)?.label ?? value,
+    order: byValue((a, b) => keys.indexOf(a) - keys.indexOf(b)),
+    accepts: (value) => keys.includes(value)
   }
 }
 
@@ -167,7 +212,8 @@ const valuesFacet = (field: PublicField, name: string): Facet => ({
   name,
   valuesOf: (item) => listIn(item.values[field.key]),
   labelOf: (value) => value,
-  order: mostUsed
+  order: mostUsed,
+  accepts: anyValue
 })
 
 const fieldFacet = (
@@ -181,7 +227,11 @@ const fieldFacet = (
       return [dateFacet(field, name, items)]
     case 'int':
     case 'number':
-      return [numberFacet(field, name, items)]
+      return [
+        field.buckets?.length
+          ? bucketFacet(field, name, field.buckets)
+          : numberFacet(field, name, items)
+      ]
     case 'text':
     case 'string-list':
       return [valuesFacet(field, name)]
@@ -216,7 +266,8 @@ export const facetsFor = ({
     name: 'status',
     valuesOf: (item) => [item.status],
     labelOf: statusLabel,
-    order: byValue((a, b) => statuses.indexOf(a) - statuses.indexOf(b) || alphabetical(a, b))
+    order: byValue((a, b) => statuses.indexOf(a) - statuses.indexOf(b) || alphabetical(a, b)),
+    accepts: anyValue
   },
   ...axes.map((axis) => ({
     key: axisKey(axis),
@@ -226,7 +277,8 @@ export const facetsFor = ({
     order: byValue(
       (a, b) =>
         axis.divisions.findIndex((d) => d.key === a) - axis.divisions.findIndex((d) => d.key === b)
-    )
+    ),
+    accepts: anyValue
   })),
   ...fields.flatMap((field) => fieldFacet(field, settings, items)),
   {
@@ -239,7 +291,8 @@ export const facetsFor = ({
     labelOf: (value) =>
       value === HAS_VISIONS ? 'has visions' : (tagTitle(value) ?? tagLabel(value)),
     order: (a, b) =>
-      Number(b.value === HAS_VISIONS) - Number(a.value === HAS_VISIONS) || mostUsed(a, b)
+      Number(b.value === HAS_VISIONS) - Number(a.value === HAS_VISIONS) || mostUsed(a, b),
+    accepts: anyValue
   }
 ]
 
@@ -275,7 +328,8 @@ export const parseView = (params: ReadableParams, defaults: ViewDefaults): View 
     query: params.get(PARAMS.query) ?? '',
     chosen: Object.fromEntries(
       defaults.facets.flatMap((facet) => {
-        const values = params.get(facet.key)?.split(VALUE_SEPARATOR).filter(Boolean) ?? []
+        const values =
+          params.get(facet.key)?.split(VALUE_SEPARATOR).filter(Boolean).filter(facet.accepts) ?? []
         return values.length > 0 ? [[facet.key, values]] : []
       })
     )

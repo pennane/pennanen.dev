@@ -22,30 +22,31 @@ heard once.
   logged as before, compilations included.
 - A track's page links its best public release: album, then single, then
   compilation.
-- A kind with plays can set **listed from** N plays. What has fewer stays
-  public and keeps its page, but is left out of the kind's list and its
-  count.
+- Tracks can set **listed from** N plays. What has fewer stays public and
+  keeps its page, but is left out of the track list and its count. Albums
+  and artists have no such floor.
 - An album's **tracks that count** are those of a minute or more whose
   title does not mark an extra version (a remix, mix, edit, demo, live,
   bonus or similar after " - " or in brackets), unless every one does.
-- Spotify measures an album's **unheard tracks**: tracks that count neither
-  played nor marked `listened` by ap, counted on the edition with the
-  fewest. Only ap sees the count.
+- Spotify measures an album's **heard share**: the part of the tracks that
+  count that ap heard, in thousandths, on its best edition. Only ap sees it.
 - Spotify measures an album's **back to back plays**: the fewest plays of
-  any track that counts, on a fully heard edition, the best one. Tracks ap
+  any track that counts, on an edition heard through, the best one. Tracks ap
   marked listened are left out of it. Album plays stay the sum of track plays.
-- **Listed from** counts plays or back to back plays, as the kind chooses. A kind can name
-  a measure that leaves its items out of the list while it is above zero;
-  albums name unheard tracks, so a **partly heard** album is not listed.
-- What ap scored or made public is always listed, whatever the floor or the
-  unheard tracks.
+- An album is listed when its release type is album, it is **heard
+  through** (a heard share of 80% or more) and its band is not noise.
+  Singles and compilations stay on the every list.
+- An artist is listed when its band is not noise.
+- What ap scored or made public is always listed, whatever the floor, the
+  release type, the heard share or the band.
 - A kind's list has an **every** twin (`/log/<kind>/every`) holding all it
   shows, listed or not, with its own pages and tiers.
 - An artist page keeps works off the list folded away behind a toggle by the heading; a
   track's albums show them all. Visibility `public` is how ap lists an album the rules leave out.
-- Lists show 200 items a page; sorting works within a page. Tiers are not
-  paged: they hold everything scored, or everything listed when a tier axis
-  is read from a source.
+- Lists show 200 items a page; search, filters and sorts reach every page,
+  and a music list's `#` is its place in the whole list being read. Tiers
+  are not paged: they hold everything scored, or everything listed when a
+  tier axis is read from a source.
 - An artist page carries every public work with its play days; the site
   shows every listed one played in the chosen stretch of time, most played first.
 - **Editions** of one release are one album: Spotify albums sharing a main

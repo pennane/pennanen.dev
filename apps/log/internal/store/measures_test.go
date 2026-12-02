@@ -18,7 +18,7 @@ func TestOverrideBeatsMeasure(t *testing.T) {
 	weigher := rule.Proposer{
 		Source:  measuringSource,
 		Propose: func(context.Context, record.Queryer) ([]rule.Proposal, error) { return nil, nil },
-		Measure: func(context.Context, record.Queryer) ([]rule.Measure, error) {
+		Measure: func(context.Context, record.Queryer, rule.Weighing) ([]rule.Measure, error) {
 			return []rule.Measure{{ItemID: measured, Field: kind.FieldListening, Value: 42}}, nil
 		},
 	}

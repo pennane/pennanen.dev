@@ -24,6 +24,9 @@ and some numbers say what ap did: playtime, listening.
 - An entry with no rank joins the bottom of its division in its kind's
   **unranked order**: a number field, highest first. Public pages get the
   place, never the value.
+- Listening, the music kinds' unranked order, is decayed plays with a
+  half-life per kind, stored in thousandths; ties go by item id, never edit
+  time.
 - A **derived axis** reads a number field, from a take, a describing source
   or a field about ap, through a floor per division, best first. Nobody
   sets it by hand and it never ranks. One that reads an outside take
@@ -34,4 +37,5 @@ and some numbers say what ap did: playtime, listening.
 - Reordering is a drag or a comparison, never a typed number.
 - Renaming an axis or a division changes only what pages say.
 - Changing a derived axis's floors rescores every entry at once.
+- Changing a kind's band floors rebands its entries at once.
 - Removing an axis from a kind is refused while entries hold scores on it.

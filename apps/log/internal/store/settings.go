@@ -32,12 +32,14 @@ const (
 	OutsideAxis  AxisSort = "outside"
 	CrowdAxis    AxisSort = "crowd"
 	ActivityAxis AxisSort = "activity"
+	BandAxis     AxisSort = "band"
 )
 
 var readFromBySort = map[AxisSort]kind.ReadFrom{
 	OutsideAxis:  kind.FromTake,
 	CrowdAxis:    kind.FromDescription,
 	ActivityAxis: kind.FromActivity,
+	BandAxis:     kind.FromActivity,
 }
 
 type Reading struct {
@@ -82,9 +84,10 @@ type KindSettings struct {
 	Overview           Overview                   `json:"overview"`
 	ListedFromPlays    int                        `json:"listedFromPlays"`
 	ListedPlaysCounted string                     `json:"listedPlaysCounted"`
+	Listening          *kind.ListeningSettings    `json:"listening,omitempty"`
 }
 
-var PlaysCountedForListing = []string{kind.FieldPlays, kind.FieldBackToBackPlays}
+var PlaysCountedForListing = []string{kind.FieldPlays}
 
 type View string
 
@@ -228,7 +231,10 @@ func validReading(axis Axis) error {
 	r.Source = strings.TrimSpace(r.Source)
 	r.Field = strings.TrimSpace(r.Field)
 	if _, readSort := readFromBySort[r.Sort]; !readSort {
-		return fmt.Errorf("%w: %s is read from a source, so it is %s, %s or %s", ErrInvalid, axis.Key, OutsideAxis, CrowdAxis, ActivityAxis)
+		return fmt.Errorf("%w: %s is read from a source, so it is %s, %s, %s or %s", ErrInvalid, axis.Key, OutsideAxis, CrowdAxis, ActivityAxis, BandAxis)
+	}
+	if r.Sort == BandAxis {
+		return validBandReading(axis)
 	}
 	if r.Source == "" || r.Source == record.SourceAP || r.Field == "" {
 		return fmt.Errorf("%w: %s needs a source other than ap and a field to read", ErrInvalid, axis.Key)
@@ -244,6 +250,14 @@ func validReading(axis Axis) error {
 			return fmt.Errorf("%w: %s floors must fall from the best division down", ErrInvalid, axis.Key)
 		}
 	}
+	return nil
+}
+
+func validBandReading(axis Axis) error {
+	if len(axis.Divisions) != kind.BandCount {
+		return fmt.Errorf("%w: %s reads bands, so it has %d divisions, one for each band", ErrInvalid, axis.Key, kind.BandCount)
+	}
+	*axis.Reading = Reading{Sort: BandAxis, Source: record.SourceSpotify, Field: kind.FieldListens, Floors: []float64{}}
 	return nil
 }
 
@@ -317,7 +331,16 @@ func DefaultKindSettings(k kind.Kind) KindSettings {
 		FieldNames:         map[string]string{},
 		Overview:           Overview{Sort: AutoSort, Count: DefaultOverviewCount, Place: OnLogPage},
 		ListedPlaysCounted: kind.FieldPlays,
+		Listening:          defaultListening(k),
 	}
+}
+
+func defaultListening(k kind.Kind) *kind.ListeningSettings {
+	if k.DefaultListening == nil {
+		return nil
+	}
+	l := *k.DefaultListening
+	return &l
 }
 
 func (ks KindSettings) filledFrom(defaults KindSettings) KindSettings {
@@ -345,6 +368,9 @@ func (ks KindSettings) filledFrom(defaults KindSettings) KindSettings {
 	if ks.Overview.Place == "" {
 		ks.Overview.Place = defaults.Overview.Place
 	}
+	if ks.Listening == nil {
+		ks.Listening = defaults.Listening
+	}
 	uses := defaults.FieldUses
 	maps.Copy(uses, ks.FieldUses)
 	ks.FieldUses = uses
@@ -367,6 +393,15 @@ func (ks KindSettings) withoutStale(k kind.Kind, axes Axes) KindSettings {
 	maps.DeleteFunc(ks.FieldNames, func(key string, _ string) bool { _, known := k.PublicField(key); return !known })
 	if validOverviewSort(k, ks, ks.Overview.Sort) != nil {
 		ks.Overview.Sort = AutoSort
+	}
+	if ks.Listening == nil || k.DefaultListening == nil {
+		ks.Listening = defaultListening(k)
+	}
+	if !slices.Contains(PlaysCountedForListing, ks.ListedPlaysCounted) {
+		ks.ListedPlaysCounted = kind.FieldPlays
+	}
+	if k.Listing != kind.ListedFromPlays {
+		ks.ListedFromPlays = 0
 	}
 	return ks
 }
@@ -418,7 +453,27 @@ func (s *Store) SetKindSettings(ctx context.Context, k kind.Kind, settings KindS
 	if err := s.refuseDroppingKindAxes(ctx, k, settings); err != nil {
 		return settings, err
 	}
-	return settings, s.writeSetting(ctx, kindSettingsKey(k), settings)
+	before, err := s.kindSettings(ctx, k, axes)
+	if err != nil {
+		return settings, err
+	}
+	if err := s.writeSetting(ctx, kindSettingsKey(k), settings); err != nil {
+		return settings, err
+	}
+	if halfLifeDaysOf(before) == halfLifeDaysOf(settings) {
+		return settings, nil
+	}
+	if err := s.ProposeAll(ctx); err != nil {
+		return settings, fmt.Errorf("saved, but weighing again failed: %w", err)
+	}
+	return settings, nil
+}
+
+func halfLifeDaysOf(settings KindSettings) int {
+	if settings.Listening == nil {
+		return 0
+	}
+	return settings.Listening.HalfLifeDays
 }
 
 func validKindSettings(k kind.Kind, axes Axes, settings KindSettings) error {
@@ -428,7 +483,9 @@ func validKindSettings(k kind.Kind, axes Axes, settings KindSettings) error {
 	if !slices.Contains(PlaysCountedForListing, settings.ListedPlaysCounted) {
 		return fmt.Errorf("%w: %q is not plays a list can count", ErrInvalid, settings.ListedPlaysCounted)
 	}
-	if _, counted := k.Field(settings.ListedPlaysCounted); settings.ListedFromPlays < 0 || (settings.ListedFromPlays > 0 && !counted) {
+	_, counted := k.Field(settings.ListedPlaysCounted)
+	takesPlaysFloor := counted && k.Listing == kind.ListedFromPlays
+	if settings.ListedFromPlays < 0 || (settings.ListedFromPlays > 0 && !takesPlaysFloor) {
 		return fmt.Errorf("%w: %s cannot be listed from %d %s", ErrInvalid, k.Name, settings.ListedFromPlays, settings.ListedPlaysCounted)
 	}
 	for _, status := range settings.StatusesShown {
@@ -447,7 +504,26 @@ func validKindSettings(k kind.Kind, axes Axes, settings KindSettings) error {
 	if k.RankedAxis != "" && !settings.Uses(k.RankedAxis) {
 		return fmt.Errorf("%w: %s ranks by %s, so it keeps that axis", ErrInvalid, k.Name, k.RankedAxis)
 	}
+	if err := validListening(k, settings.Listening); err != nil {
+		return err
+	}
 	return validPublicSettings(k, settings)
+}
+
+func validListening(k kind.Kind, listening *kind.ListeningSettings) error {
+	if listening == nil {
+		return nil
+	}
+	if k.DefaultListening == nil {
+		return fmt.Errorf("%w: %s is not weighed by listening, so it has no half-life", ErrInvalid, k.Name)
+	}
+	if listening.HalfLifeDays < 1 {
+		return fmt.Errorf("%w: a half-life is at least 1 day", ErrInvalid)
+	}
+	if slices.ContainsFunc(listening.BandFloors[:], func(floor float64) bool { return floor < 0 }) {
+		return fmt.Errorf("%w: a band floor is 0 or more", ErrInvalid)
+	}
+	return nil
 }
 
 func validPublicSettings(k kind.Kind, settings KindSettings) error {

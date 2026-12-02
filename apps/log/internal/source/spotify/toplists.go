@@ -32,6 +32,7 @@ type save struct {
 type play struct {
 	track string
 	album string
+	title string
 	at    string
 }
 
@@ -51,49 +52,10 @@ type records struct {
 	items       identities
 }
 
-type weightedList[E any] struct {
-	list        topList[E]
-	checkedDays int
-}
-
 func inListOrder[E any](lists []topList[E]) []topList[E] {
 	return slices.SortedFunc(slices.Values(lists), func(a, b topList[E]) int {
 		return cmp.Or(cmp.Compare(a.timeRange, b.timeRange), cmp.Compare(a.day, b.day), cmp.Compare(a.at, b.at))
 	})
-}
-
-func distinctCheckedDays(checked []checkedDay) []string {
-	days := make([]string, 0, len(checked))
-	for _, c := range checked {
-		days = append(days, c.day)
-	}
-	return slices.Compact(slices.Sorted(slices.Values(days)))
-}
-
-func weightedLists[E any](lists []topList[E], checked []checkedDay) []weightedList[E] {
-	days := distinctCheckedDays(checked)
-	ordered := inListOrder(lists)
-	weighted := make([]weightedList[E], 0, len(ordered))
-	for i, list := range ordered {
-		from, _ := slices.BinarySearch(days, list.day)
-		until := len(days)
-		if i+1 < len(ordered) && ordered[i+1].timeRange == list.timeRange {
-			until, _ = slices.BinarySearch(days, ordered[i+1].day)
-		}
-		weighted = append(weighted, weightedList[E]{list: list, checkedDays: max(until-from, 0)})
-	}
-	return weighted
-}
-
-func summedPlaces[E any](list topList[E], score func(entry E, points float64)) {
-	length := min(len(list.entries), SummedPlaces)
-	for i, entry := range list.entries[:length] {
-		if entry == nil {
-			continue
-		}
-		place := i + 1
-		score(*entry, float64(length-place+1)/float64(length))
-	}
 }
 
 func newestList[E any](lists []topList[E], timeRange TimeRange) []topList[E] {
@@ -156,7 +118,7 @@ func savesOfAlbums(ctx context.Context, q record.Queryer) ([]save, error) {
 
 func playsOfTracks(ctx context.Context, q record.Queryer) ([]play, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT about_external_id, coalesce(json_extract(data, '$.albumId'), ''), observed_at FROM record_observation
+		SELECT about_external_id, coalesce(json_extract(data, '$.albumId'), ''), coalesce(json_extract(data, '$.trackName'), ''), observed_at FROM record_observation
 		WHERE source = ? AND signal = ? AND about_source = ?
 		ORDER BY observed_at, id`,
 		ObservationSource, record.SignalPlay, record.SourceSpotifyTrackID)
@@ -167,7 +129,7 @@ func playsOfTracks(ctx context.Context, q record.Queryer) ([]play, error) {
 	plays := []play{}
 	for rows.Next() {
 		var p play
-		if err := rows.Scan(&p.track, &p.album, &p.at); err != nil {
+		if err := rows.Scan(&p.track, &p.album, &p.title, &p.at); err != nil {
 			return nil, err
 		}
 		plays = append(plays, p)

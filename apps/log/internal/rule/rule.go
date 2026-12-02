@@ -46,7 +46,12 @@ type Measure struct {
 type Proposer struct {
 	Source  string
 	Propose func(ctx context.Context, q record.Queryer) ([]Proposal, error)
-	Measure func(ctx context.Context, q record.Queryer) ([]Measure, error)
+	Measure func(ctx context.Context, q record.Queryer, w Weighing) ([]Measure, error)
+}
+
+type Weighing struct {
+	Now       time.Time
+	HalfLives map[string]time.Duration
 }
 
 type Report struct {
@@ -64,10 +69,10 @@ func Normalized(at string) string {
 	return day.UTC().Format(time.RFC3339)
 }
 
-func RunAll(ctx context.Context, d *sql.DB, proposers []Proposer, visibility string) (Report, error) {
+func RunAll(ctx context.Context, d *sql.DB, proposers []Proposer, visibility string, w Weighing) (Report, error) {
 	var total Report
 	for _, p := range proposers {
-		report, err := Run(ctx, d, p, visibility)
+		report, err := Run(ctx, d, p, visibility, w)
 		if err != nil {
 			return total, fmt.Errorf("rule source %s: %w", p.Source, err)
 		}
@@ -77,7 +82,7 @@ func RunAll(ctx context.Context, d *sql.DB, proposers []Proposer, visibility str
 	return total, nil
 }
 
-func Run(ctx context.Context, d *sql.DB, p Proposer, visibility string) (Report, error) {
+func Run(ctx context.Context, d *sql.DB, p Proposer, visibility string, w Weighing) (Report, error) {
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return Report{}, err
@@ -109,17 +114,17 @@ func Run(ctx context.Context, d *sql.DB, p Proposer, visibility string) (Report,
 		}
 	}
 	report.Proposals = len(stored)
-	if err := replaceMeasures(ctx, tx, p); err != nil {
+	if err := replaceMeasures(ctx, tx, p, w); err != nil {
 		return Report{}, err
 	}
 	return report, tx.Commit()
 }
 
-func replaceMeasures(ctx context.Context, q record.Queryer, p Proposer) error {
+func replaceMeasures(ctx context.Context, q record.Queryer, p Proposer, w Weighing) error {
 	if p.Measure == nil {
 		return nil
 	}
-	measures, err := p.Measure(ctx, q)
+	measures, err := p.Measure(ctx, q, w)
 	if err != nil {
 		return err
 	}

@@ -172,6 +172,7 @@ export type ListedItem = {
   scores: Record<string, string>
   rank: Rank | undefined
   order: number | undefined
+  place: number | undefined
   tags: string[]
   proseWords: number
   values: Record<string, FieldValue>
@@ -207,6 +208,7 @@ export const toListed = (item: PublicItem, presentation: Presentation): ListedIt
   scores: item.scores,
   rank: item.rank,
   order: item.order,
+  place: item.place,
   tags: item.tags,
   proseWords: item.proseWords,
   values: Object.fromEntries(

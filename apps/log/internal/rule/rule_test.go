@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
@@ -75,11 +76,11 @@ func TestRunReplacesOnlyItsSourcesProposals(t *testing.T) {
 	addItem(t, d, 2)
 	a := proposer("a", statusProposal(1, "ra", "watched", "2026-01-01"), statusProposal(2, "ra", "watched", "2026-01-01"))
 	b := proposer("b", statusProposal(1, "rb", "want", "2026-01-02"))
-	if _, err := rule.RunAll(ctx, d, []rule.Proposer{a, b}, "public"); err != nil {
+	if _, err := rule.RunAll(ctx, d, []rule.Proposer{a, b}, "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	fewer := proposer("a", statusProposal(1, "ra", "watched", "2026-01-01"))
-	if _, err := rule.Run(ctx, d, fewer, "public"); err != nil {
+	if _, err := rule.Run(ctx, d, fewer, "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := countProposals(t, d, "a"); got != 1 {
@@ -97,13 +98,13 @@ func TestAWithdrawnProposalHandsTheStatusBack(t *testing.T) {
 	if _, err := take.Log(ctx, d, 1, "ap", "public"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rule.Run(ctx, d, proposer("a", statusProposal(1, "ra", "watched", "2026-01-01")), "public"); err != nil {
+	if _, err := rule.Run(ctx, d, proposer("a", statusProposal(1, "ra", "watched", "2026-01-01")), "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := status(t, d, 1); got != "watched" {
 		t.Fatalf("status = %s", got)
 	}
-	if _, err := rule.Run(ctx, d, proposer("a"), "public"); err != nil {
+	if _, err := rule.Run(ctx, d, proposer("a"), "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := status(t, d, 1); got != "untriaged" {
@@ -115,7 +116,7 @@ func TestEntryProposalsLogAndAreNotStored(t *testing.T) {
 	ctx, d := openLog(t)
 	addItem(t, d, 1)
 	entry := rule.Proposal{ItemID: 1, Rule: "steam-owned", Subject: rule.SubjectEntry}
-	report, err := rule.Run(ctx, d, proposer("steam", entry), "private")
+	report, err := rule.Run(ctx, d, proposer("steam", entry), "private", rule.Weighing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +133,7 @@ func TestEntryProposalsLogAndAreNotStored(t *testing.T) {
 	if got := countProposals(t, d, "steam"); got != 0 {
 		t.Fatalf("stored = %d", got)
 	}
-	again, err := rule.Run(ctx, d, proposer("steam", entry), "private")
+	again, err := rule.Run(ctx, d, proposer("steam", entry), "private", rule.Weighing{})
 	if err != nil || len(again.Logged) != 0 {
 		t.Fatalf("again = %+v, %v", again, err)
 	}
@@ -145,7 +146,7 @@ func TestADismissedItemIsNeverLoggedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := rule.Proposal{ItemID: 1, Rule: "steam-owned", Subject: rule.SubjectEntry}
-	report, err := rule.Run(ctx, d, proposer("steam", entry), "public")
+	report, err := rule.Run(ctx, d, proposer("steam", entry), "public", rule.Weighing{})
 	if err != nil || len(report.Logged) != 0 {
 		t.Fatalf("report = %+v, %v", report, err)
 	}
@@ -163,7 +164,7 @@ func TestDatesAreStoredAsMidnight(t *testing.T) {
 		statusProposal(1, "stamp", "want", "2026-03-05T10:11:12Z"),
 		statusProposal(1, "none", "listened", ""),
 	}
-	if _, err := rule.Run(ctx, d, proposer("a", proposals...), "public"); err != nil {
+	if _, err := rule.Run(ctx, d, proposer("a", proposals...), "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	stored := map[string]sql.NullString{}
@@ -197,11 +198,11 @@ func TestDatesAreStoredAsMidnight(t *testing.T) {
 func TestADuplicateProposalFailsTheRunAndKeepsThePreviousOnes(t *testing.T) {
 	ctx, d := openLog(t)
 	addItem(t, d, 1)
-	if _, err := rule.Run(ctx, d, proposer("a", statusProposal(1, "ra", "watched", "2026-01-01")), "public"); err != nil {
+	if _, err := rule.Run(ctx, d, proposer("a", statusProposal(1, "ra", "watched", "2026-01-01")), "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	twice := statusProposal(1, "rb", "want", "2026-01-02")
-	if _, err := rule.Run(ctx, d, proposer("a", twice, twice), "public"); err == nil {
+	if _, err := rule.Run(ctx, d, proposer("a", twice, twice), "public", rule.Weighing{}); err == nil {
 		t.Fatal("duplicate proposals did not fail the run")
 	}
 	var kept string
@@ -224,7 +225,7 @@ func TestARuleSeesTheEntriesItsOwnRunLogged(t *testing.T) {
 		}
 		return proposals, nil
 	}}
-	report, err := rule.Run(ctx, d, hintsLoggedItems, "public")
+	report, err := rule.Run(ctx, d, hintsLoggedItems, "public", rule.Weighing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +236,7 @@ func TestARuleSeesTheEntriesItsOwnRunLogged(t *testing.T) {
 
 func measuring(source string, measures ...rule.Measure) rule.Proposer {
 	p := proposer(source)
-	p.Measure = func(context.Context, record.Queryer) ([]rule.Measure, error) {
+	p.Measure = func(context.Context, record.Queryer, rule.Weighing) ([]rule.Measure, error) {
 		return measures, nil
 	}
 	return p
@@ -266,14 +267,14 @@ func TestRunReplacesMeasures(t *testing.T) {
 	addItem(t, d, 2)
 	a := measuring("a", rule.Measure{ItemID: 1, Field: "listening", Value: 10}, rule.Measure{ItemID: 2, Field: "listening", Value: 20})
 	b := measuring("b", rule.Measure{ItemID: 1, Field: "playtime", Value: 5})
-	if _, err := rule.RunAll(ctx, d, []rule.Proposer{a, b, proposer("c")}, "public"); err != nil {
+	if _, err := rule.RunAll(ctx, d, []rule.Proposer{a, b, proposer("c")}, "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	fewer := measuring("a", rule.Measure{ItemID: 1, Field: "listening", Value: 11})
-	if _, err := rule.Run(ctx, d, fewer, "public"); err != nil {
+	if _, err := rule.Run(ctx, d, fewer, "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rule.Run(ctx, d, proposer("b"), "public"); err != nil {
+	if _, err := rule.Run(ctx, d, proposer("b"), "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"1 a listening 11", "1 b playtime 5"}
@@ -287,14 +288,14 @@ func TestAFailedMeasureKeepsThePreviousProposalsAndMeasures(t *testing.T) {
 	addItem(t, d, 1)
 	first := measuring("a", rule.Measure{ItemID: 1, Field: "listening", Value: 10})
 	first.Propose = proposer("a", statusProposal(1, "ra", "watched", "2026-01-01")).Propose
-	if _, err := rule.Run(ctx, d, first, "public"); err != nil {
+	if _, err := rule.Run(ctx, d, first, "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	broken := proposer("a")
-	broken.Measure = func(context.Context, record.Queryer) ([]rule.Measure, error) {
+	broken.Measure = func(context.Context, record.Queryer, rule.Weighing) ([]rule.Measure, error) {
 		return nil, errors.New("weighing broke")
 	}
-	if _, err := rule.Run(ctx, d, broken, "public"); err == nil {
+	if _, err := rule.Run(ctx, d, broken, "public", rule.Weighing{}); err == nil {
 		t.Fatal("a broken measure did not fail the run")
 	}
 	if got := countProposals(t, d, "a"); got != 1 {
@@ -313,7 +314,7 @@ func TestAMeasureSeesTheEntriesItsOwnRunLogged(t *testing.T) {
 		Propose: func(context.Context, record.Queryer) ([]rule.Proposal, error) {
 			return []rule.Proposal{{ItemID: 1, Rule: "ra", Subject: rule.SubjectEntry, Value: rule.EntryLogged, Strength: rule.Applying}}, nil
 		},
-		Measure: func(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
+		Measure: func(ctx context.Context, q record.Queryer, _ rule.Weighing) ([]rule.Measure, error) {
 			var logged int64
 			if err := q.QueryRowContext(ctx, `SELECT count(*) FROM entry WHERE item_id = 1`).Scan(&logged); err != nil {
 				return nil, err
@@ -321,10 +322,30 @@ func TestAMeasureSeesTheEntriesItsOwnRunLogged(t *testing.T) {
 			return []rule.Measure{{ItemID: 1, Field: "logged", Value: logged}}, nil
 		},
 	}
-	if _, err := rule.Run(ctx, d, logsThenMeasures, "public"); err != nil {
+	if _, err := rule.Run(ctx, d, logsThenMeasures, "public", rule.Weighing{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := storedMeasures(t, d); !slices.Equal(got, []string{"1 a logged 1"}) {
 		t.Fatalf("measures = %v", got)
+	}
+}
+
+func TestRunHandsItsWeighingToTheMeasure(t *testing.T) {
+	ctx, d := openLog(t)
+	addItem(t, d, 1)
+	weighing := rule.Weighing{Now: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), HalfLives: map[string]time.Duration{"album": 48 * time.Hour}}
+	weighs := proposer("a")
+	weighs.Measure = func(_ context.Context, _ record.Queryer, w rule.Weighing) ([]rule.Measure, error) {
+		return []rule.Measure{
+			{ItemID: 1, Field: "now", Value: w.Now.Unix()},
+			{ItemID: 1, Field: "hours", Value: int64(w.HalfLives["album"].Hours())},
+		}, nil
+	}
+	if _, err := rule.Run(ctx, d, weighs, "public", weighing); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"1 a hours 48", fmt.Sprintf("1 a now %d", weighing.Now.Unix())}
+	if got := storedMeasures(t, d); !slices.Equal(got, want) {
+		t.Fatalf("measures = %v, want %v", got, want)
 	}
 }

@@ -4,7 +4,9 @@ export type Visibility = 'auto' | 'public' | 'private'
 
 export type Division = { key: string; name: string }
 
-export type AxisSort = 'own' | 'outside' | 'crowd' | 'activity'
+export const READ_SORTS = ['outside', 'crowd', 'activity', 'band'] as const
+
+export type AxisSort = 'own' | (typeof READ_SORTS)[number]
 
 export type Reading = {
   sort: Exclude<AxisSort, 'own'>
@@ -31,7 +33,8 @@ export type Readable = { source: string; field: string; from: ReadFrom }
 export const READ_FROM_BY_SORT: Record<Reading['sort'], ReadFrom> = {
   outside: 'take',
   crowd: 'description',
-  activity: 'activity'
+  activity: 'activity',
+  band: 'activity'
 }
 
 export type Axis = { key: string; name: string; divisions: Division[]; reading?: Reading }
@@ -66,6 +69,7 @@ export type PublicField = {
   type: FieldType
   take?: string
   defaultUses: FieldUse[]
+  buckets?: number[]
 }
 
 export const SHAPES = ['tall', 'wide', 'square'] as const
@@ -80,11 +84,17 @@ export const OVERVIEW_PLACES = ['log-page', 'own-page'] as const
 
 export type OverviewPlace = (typeof OVERVIEW_PLACES)[number]
 
-export const PLAYS_COUNTED = ['plays', 'back_to_back_plays'] as const
+export const PLAYS_COUNTED = ['plays'] as const
 
 export type PlaysCounted = (typeof PLAYS_COUNTED)[number]
 
 export type Overview = { sort: string; count: number; place: OverviewPlace }
+
+export const WINDOWS = ['last-90-days', 'in-total'] as const
+
+export type Window = (typeof WINDOWS)[number]
+
+export type ListeningSettings = { halfLifeDays: number; bandFloors: number[] }
 
 export type KindSettings = {
   title: string
@@ -101,6 +111,7 @@ export type KindSettings = {
   overview: Overview
   listedFromPlays: number
   listedPlaysCounted: PlaysCounted
+  listening?: ListeningSettings
 }
 
 export type Presentation = {
@@ -111,6 +122,7 @@ export type Presentation = {
   tagTitles: Record<string, string>
   readables: Readable[]
   kindOrder: string[]
+  bandWindows: Window[]
 }
 
 export type Kind = {

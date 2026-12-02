@@ -377,6 +377,12 @@ func (s *Store) attachReadScores(ctx context.Context, readings map[int64][]readi
 			if !settings[k.Name].Uses(axis.Key) {
 				continue
 			}
+			if axis.Sort() == BandAxis {
+				if band, banded := bandOf(settings[k.Name], measures, id); banded && int(band) < len(axis.Divisions) {
+					v.Entry.ReadScores[axis.Key] = axis.Divisions[band].Key
+				}
+				continue
+			}
 			value, present := verdict.Number(k, readings[id], axis.Reading.Source, axis.Reading.Field)
 			if measured, isMeasured := measures[measureKey{id, axis.Reading.Source, axis.Reading.Field}]; isMeasured && !present {
 				value, present = float64(measured), true
@@ -390,6 +396,17 @@ func (s *Store) attachReadScores(ctx context.Context, readings map[int64][]readi
 		}
 	}
 	return nil
+}
+
+func bandOf(settings KindSettings, measures map[measureKey]int64, itemID int64) (kind.Band, bool) {
+	if settings.Listening == nil {
+		return kind.Noise, false
+	}
+	inListens := func(field string) float64 {
+		return float64(measures[measureKey{itemID, record.SourceSpotify, field}]) / float64(kind.Thousandths)
+	}
+	listens := kind.Listens{Recent: inListens(kind.FieldRecentListens), Total: inListens(kind.FieldListens)}
+	return settings.Listening.BandFloors.BandOf(listens), true
 }
 
 type itemClaim struct {

@@ -10,7 +10,8 @@ const PresentationContext = createContext<Presentation>({
   pictures: {},
   tagTitles: {},
   readables: [],
-  kindOrder: []
+  kindOrder: [],
+  bandWindows: []
 })
 
 export const PresentationProvider = ({

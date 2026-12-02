@@ -10,9 +10,11 @@ import type {
   Division,
   FieldUse,
   KindSettings,
+  ListeningSettings,
   PublicField,
   Readable,
-  Reading
+  Reading,
+  Window
 } from '../../../lib/log/types'
 import {
   DEFAULT_VIEWS,
@@ -209,8 +211,7 @@ const VIEW_LABELS: Record<DefaultView, string> = {
 const PLAYS_FIELD = 'plays'
 
 const PLAYS_COUNTED_LABELS: Record<PlaysCounted, string> = {
-  plays: 'plays',
-  back_to_back_plays: 'back to back plays'
+  plays: 'plays'
 }
 
 const PLACE_LABELS: Record<OverviewPlace, string> = {
@@ -225,12 +226,24 @@ const SORTED_TYPES = new Set(['partial-date', 'number', 'int', 'text'])
 const toggledIn = <T,>(list: T[], value: T) =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
 
+const WINDOW_LABELS: Record<Window, string> = {
+  'last-90-days': 'in the last 90 days',
+  'in-total': 'in total'
+}
+
+const bandNamesFrom = (axes: Axis[], used: string[]) => {
+  const bandAxes = axes.filter((axis) => sortOf(axis) === 'band')
+  const bandAxis = bandAxes.find((axis) => used.includes(axis.key)) ?? bandAxes[0]
+  return (band: number) => bandAxis?.divisions[band]?.name ?? `band ${band + 1}`
+}
+
 export const KindSettingsForm = ({
   kind,
   statuses,
   axes,
   rankedAxis,
   fields,
+  bandWindows,
   initial
 }: {
   kind: string
@@ -238,6 +251,7 @@ export const KindSettingsForm = ({
   axes: Axis[]
   rankedAxis: string
   fields: PublicField[]
+  bandWindows: Window[]
   initial: KindSettings
 }) => {
   const [settings, setSettings] = useState(initial)
@@ -256,6 +270,13 @@ export const KindSettingsForm = ({
     })
 
   const nameOf = (key: string) => axes.find((axis) => axis.key === key)?.name ?? key
+  const listening = settings.listening
+  const bandName = bandNamesFrom(axes, settings.axes)
+  const setBandFloor = (current: ListeningSettings, band: number, text: string) => {
+    const bandFloors = bandWindows.map((_, i) => current.bandFloors[i] ?? 0)
+    bandFloors[band] = Number(text)
+    change({ listening: { ...current, bandFloors } })
+  }
   const unused = axes.filter((axis) => !settings.axes.includes(axis.key))
   const toggleUse = (field: PublicField, use: FieldUse) =>
     change({
@@ -494,10 +515,10 @@ export const KindSettingsForm = ({
         </div>
       </Section>
 
-      {fields.some((field) => field.key === PLAYS_FIELD) && (
+      {!listening && fields.some((field) => field.key === PLAYS_FIELD) && (
         <Section
           label="listed from"
-          hint="the list and its count leave out what has fewer plays; back to back counts the least played track; their pages stay up"
+          hint="the list and its count leave out what has fewer plays; their pages stay up"
         >
           <div className={styles.row}>
             <input
@@ -523,6 +544,45 @@ export const KindSettingsForm = ({
               )}
             </select>
           </div>
+        </Section>
+      )}
+
+      {listening && (
+        <Section
+          label="listening"
+          hint="a play counts half as much for every half-life it is older"
+        >
+          <div className={styles.row}>
+            <input
+              className={styles.from}
+              type="number"
+              min={1}
+              aria-label="half-life in days"
+              value={listening.halfLifeDays}
+              onChange={(event) =>
+                change({ listening: { ...listening, halfLifeDays: Number(event.target.value) } })
+              }
+            />
+          </div>
+          <p className={styles.hint}>
+            lowest listens for each band, best first; the first that holds wins
+          </p>
+          {bandWindows.map((window, band) => (
+            <div key={band} className={styles.row}>
+              <span className={styles.rowKey}>
+                {bandName(band)}, {WINDOW_LABELS[window]}
+              </span>
+              <input
+                className={styles.input}
+                type="number"
+                step="any"
+                min={0}
+                aria-label={`${bandName(band)} floor`}
+                value={listening.bandFloors[band] ?? ''}
+                onChange={(event) => setBandFloor(listening, band, event.target.value)}
+              />
+            </div>
+          ))}
         </Section>
       )}
 
@@ -565,7 +625,8 @@ const SORTS: { sort: AxisSort; label: string }[] = [
   { sort: 'own', label: 'own, set by hand' },
   { sort: 'outside', label: 'outside, my rating on a site' },
   { sort: 'crowd', label: "crowd, a site's average" },
-  { sort: 'activity', label: 'activity, what I did' }
+  { sort: 'activity', label: 'activity, what I did' },
+  { sort: 'band', label: 'band, when and how much I listened' }
 ]
 
 const readableKey = ({ source, field }: { source: string; field: string }) => `${source} ${field}`
@@ -584,6 +645,7 @@ const ReadingForm = ({
     readables.filter((readable) => readable.from === READ_FROM_BY_SORT[sort])
   const choose = (sort: AxisSort) => {
     if (sort === 'own') return onChange(undefined)
+    if (sort === 'band') return onChange({ sort, source: '', field: '', floors: [] })
     const offered = readableFor(sort)
     const kept = reading && offered.find((r) => readableKey(r) === readableKey(reading))
     const picked = kept ?? offered[0]
@@ -623,7 +685,12 @@ const ReadingForm = ({
           ))}
         </select>
       </div>
-      {reading && (
+      {reading && reading.sort === 'band' && (
+        <p className={styles.hint}>
+          one division for each band, best first; each kind sets its floors
+        </p>
+      )}
+      {reading && reading.sort !== 'band' && (
         <>
           <p className={styles.hint}>reads</p>
           <div className={styles.row}>

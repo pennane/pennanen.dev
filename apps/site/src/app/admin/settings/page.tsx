@@ -53,6 +53,7 @@ export default async function SettingsPage({
           axes={presentation.axes}
           rankedAxis={kind.rankedAxis}
           fields={presentation.fields[kind.name] ?? []}
+          bandWindows={presentation.bandWindows}
           initial={presentation.kinds[kind.name]}
         />
       )}

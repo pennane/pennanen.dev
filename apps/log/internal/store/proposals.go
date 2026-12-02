@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 )
@@ -15,11 +16,33 @@ func (s *Store) Propose(ctx context.Context, source string) error {
 	if i < 0 {
 		return fmt.Errorf("%w: no rules for source %q", ErrNotFound, source)
 	}
-	return s.reported(rule.Run(ctx, s.db, s.proposers[i], string(NewEntryVisibility)))
+	w, err := s.weighing(ctx)
+	if err != nil {
+		return err
+	}
+	return s.reported(rule.Run(ctx, s.db, s.proposers[i], string(NewEntryVisibility), w))
 }
 
 func (s *Store) ProposeAll(ctx context.Context) error {
-	return s.reported(rule.RunAll(ctx, s.db, s.proposers, string(NewEntryVisibility)))
+	w, err := s.weighing(ctx)
+	if err != nil {
+		return err
+	}
+	return s.reported(rule.RunAll(ctx, s.db, s.proposers, string(NewEntryVisibility), w))
+}
+
+func (s *Store) weighing(ctx context.Context) (rule.Weighing, error) {
+	all, err := s.AllKindSettings(ctx)
+	if err != nil {
+		return rule.Weighing{}, err
+	}
+	halfLives := map[string]time.Duration{}
+	for name, settings := range all {
+		if settings.Listening != nil {
+			halfLives[name] = settings.Listening.HalfLife()
+		}
+	}
+	return rule.Weighing{Now: time.Now().UTC(), HalfLives: halfLives}, nil
 }
 
 func (s *Store) reported(report rule.Report, err error) error {

@@ -21,6 +21,7 @@ type PublicField struct {
 	Type        FieldType  `json:"type"`
 	Take        string     `json:"take,omitempty"`
 	DefaultUses []FieldUse `json:"defaultUses"`
+	Buckets     []int64    `json:"buckets,omitempty"`
 }
 
 const takeFieldSeparator = "."
@@ -77,7 +78,7 @@ func (k Kind) PublicField(key string) (PublicField, bool) {
 }
 
 func publicField(key string, f Field) PublicField {
-	return PublicField{Key: key, Name: f.Name, Type: f.Type, DefaultUses: f.Type.defaultUses()}
+	return PublicField{Key: key, Name: f.Name, Type: f.Type, DefaultUses: f.Type.defaultUses(), Buckets: f.Buckets}
 }
 
 func (t FieldType) defaultUses() []FieldUse {

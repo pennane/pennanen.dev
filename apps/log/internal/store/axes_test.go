@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -179,5 +180,121 @@ func TestPlaytimeIsActivityNotCrowd(t *testing.T) {
 	axes = append(axes, store.Axis{Key: playtimeAxis, Name: playtimeAxis, Divisions: tiers(), Reading: playtimeReading(store.CrowdAxis)})
 	if _, err := s.SetAxes(context.Background(), axes); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("crowd playtime axis: got %v, want invalid", err)
+	}
+}
+
+func bandDivisions() []store.Division {
+	return []store.Division{
+		{Key: "akuutti", Name: "akuutti"}, {Key: "vanha-kunnon", Name: "vanha kunnon"}, {Key: "vierailijana", Name: "vierailijana"},
+		{Key: "joskus", Name: "joskus"}, {Key: "harvoin", Name: "harvoin"}, {Key: "melua-datassa", Name: "melua datassa"},
+	}
+}
+
+func bandAxis(divisions []store.Division) store.Axis {
+	return store.Axis{Key: "listening-share", Name: "Listening share", Divisions: divisions, Reading: &store.Reading{Sort: store.BandAxis}}
+}
+
+func TestABandAxisReadsTheKindsBandFloors(t *testing.T) {
+	ctx := context.Background()
+	s, d := openStoreProposing(t)
+	artist := record.Identity{Source: record.SourceSpotifyArtist, ExternalID: "X"}
+	if err := s.PutClaim(ctx, artist, map[string]any{"id": "X", "name": "Xena"}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.FindByIdentity(ctx, artist.Source, artist.ExternalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO measure (item_id, source, field, value) VALUES (?, ?, ?, 300000), (?, ?, ?, 19000)`,
+		id, record.SourceSpotify, kind.FieldListens, id, record.SourceSpotify, kind.FieldRecentListens); err != nil {
+		t.Fatal(err)
+	}
+	axis := bandAxis(bandDivisions())
+	axes, err := s.Axes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetAxes(ctx, append(axes, axis)); err != nil {
+		t.Fatal(err)
+	}
+	artistKind, _ := kind.Get(kind.Artist)
+	settings, err := s.KindSettings(ctx, artistKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Axes = append(settings.Axes, axis.Key)
+	if _, err := s.SetKindSettings(ctx, artistKind, settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ChangeEntry(ctx, id, store.EntryChange{Status: ptr(kind.Listening)}); err != nil {
+		t.Fatal(err)
+	}
+	bandRead := func() string {
+		t.Helper()
+		v, err := s.GetItem(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Entry.ReadScores[axis.Key]
+	}
+	if got := bandRead(); got != "vanha-kunnon" {
+		t.Errorf("300 plays in total, 19 lately read as %q", got)
+	}
+	settings.Listening.BandFloors[kind.OldFaithful] = 400
+	if _, err := s.SetKindSettings(ctx, artistKind, settings); err != nil {
+		t.Fatal(err)
+	}
+	if got := bandRead(); got != "vierailijana" {
+		t.Errorf("with an old faithful floor of 400, read as %q", got)
+	}
+}
+
+func TestABandAxisHasADivisionForEachBand(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	axes, err := s.Axes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetAxes(ctx, append(axes, bandAxis(bandDivisions()[:5]))); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("five divisions for six bands: %v", err)
+	}
+	axis := bandAxis(bandDivisions())
+	axis.Reading.Floors = []float64{6, 5, 4, 3, 2, 1}
+	saved, err := s.SetAxes(ctx, append(axes, axis))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, _ := saved.Find(axis.Key)
+	want := store.Reading{Sort: store.BandAxis, Source: record.SourceSpotify, Field: kind.FieldListens, Floors: []float64{}}
+	if !reflect.DeepEqual(*read.Reading, want) {
+		t.Errorf("saved reading = %+v, want %+v", *read.Reading, want)
+	}
+}
+
+func TestAStoredBandAxisWithTooFewDivisionsReadsNoScore(t *testing.T) {
+	ctx := context.Background()
+	s, d := openStoreProposing(t)
+	artist := record.Identity{Source: record.SourceSpotifyArtist, ExternalID: "X"}
+	if err := s.PutClaim(ctx, artist, map[string]any{"id": "X", "name": "Xena"}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.FindByIdentity(ctx, artist.Source, artist.ExternalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT OR REPLACE INTO setting (key, value) VALUES ('axes', ?), ('kind:artist', '{"title":"artists","axes":["prestige","listening-share"]}')`,
+		`[{"key":"prestige","name":"prestige","divisions":[{"key":"s","name":"S"}]},{"key":"listening-share","name":"listening share","divisions":[{"key":"a","name":"A"}],"reading":{"sort":"band","source":"spotify","field":"listens","floors":[]}}]`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ChangeEntry(ctx, id, store.EntryChange{Status: ptr(kind.Listening)}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.GetItem(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, read := v.Entry.ReadScores["listening-share"]; read {
+		t.Errorf("a band axis with one division read %q", got)
 	}
 }
