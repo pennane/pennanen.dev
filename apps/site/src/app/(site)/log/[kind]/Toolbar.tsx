@@ -90,13 +90,15 @@ export const Toolbar = ({
   facets,
   searched,
   view,
-  onChange
+  onChange,
+  onInterest
 }: {
   items: ListedItem[]
   facets: Facet[]
   searched: PublicField[]
   view: View
   onChange: (view: View) => void
+  onInterest: () => void
 }) => {
   const bar = useClosesOnOutsideClick()
   const choose = (facet: Facet, values: string[]) =>
@@ -105,7 +107,7 @@ export const Toolbar = ({
     (view.chosen[facet.key] ?? []).map((value) => ({ facet, value }))
   )
   return (
-    <div className={styles.toolbar} ref={bar}>
+    <div className={styles.toolbar} ref={bar} onPointerEnter={onInterest} onFocus={onInterest}>
       <div className={styles.controls}>
         <input
           className={styles.search}

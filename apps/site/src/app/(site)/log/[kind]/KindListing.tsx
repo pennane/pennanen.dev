@@ -2,15 +2,14 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Gap, Stack } from '../../../../components/Stack'
-import { LISTED_AT_MOST, logPublic, type Reach } from '../../../../lib/log/public-api'
+import { pagesOf } from '../../../../lib/log/paging'
+import { logPublic, type Reach } from '../../../../lib/log/public-api'
 import { isPublicKind, kindTitle, toListed } from '../../../../lib/log/present'
 import { Prose } from '../components/Prose'
 import logStyles from '../components/log.module.css'
 import { DefaultBoard, KindBrowser } from './KindBrowser'
 import styles from './kind.module.css'
 import { pageHref } from './Pager'
-
-export const pagesOf = (shown: number) => Math.max(1, Math.ceil(shown / LISTED_AT_MOST))
 
 export const reachBase = (kind: string, reach: Reach) =>
   reach === 'listed' ? `/log/${kind}` : `/log/${kind}/every`
@@ -59,7 +58,7 @@ export const KindListing = async ({
   const items = listed.map((item) => toListed(item, presentation))
   const tiered = tieredItems.map((item) => toListed(item, presentation))
   const base = reachBase(kind, reach)
-  const paging = { kind, base, page, pages }
+  const paging = { kind, reach, base, page, pages }
   const heading = reach === 'listed' ? title : `all ${title}`
 
   return (

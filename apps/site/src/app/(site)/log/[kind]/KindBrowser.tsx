@@ -1,14 +1,17 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
+import { useState } from 'react'
+import { LISTED_AT_MOST, pagesOf } from '../../../../lib/log/paging'
 import type { ListedItem } from '../../../../lib/log/present'
+import { useEveryItem, type Scope } from './everyItem'
 import { ItemTable } from './ItemTable'
 import styles from './kind.module.css'
 import { Pager, type Paging } from './Pager'
 import { TierBoard } from './TierBoard'
 import { Toolbar } from './Toolbar'
 import { useSetup, type Setup } from './setup'
-import { filterItems, MODES, parseView, searchFor, sortItems, type View } from './view'
+import { filterItems, MODES, parseView, scopeOf, searchFor, sortItems, type View } from './view'
 
 const MODE_LABELS = { tiers: 'tiers', list: 'list' }
 
@@ -44,7 +47,7 @@ type Listing = {
   paging: Paging
 }
 
-const everyItemOf = ({ items, tiered }: Listing) => {
+const withTiered = (items: ListedItem[], tiered: ListedItem[]) => {
   const listed = new Set(items.map((item) => item.slug))
   return [...items, ...tiered.filter((item) => !listed.has(item.slug))]
 }
@@ -52,24 +55,45 @@ const everyItemOf = ({ items, tiered }: Listing) => {
 const countOf = (filtered: number, of: number) =>
   filtered === of ? `${of}` : `${filtered} of ${of}`
 
+const pageIn = (items: ListedItem[], page: number) =>
+  items.slice((page - 1) * LISTED_AT_MOST, page * LISTED_AT_MOST)
+
+const pagingWithin = (paging: Paging, count: number): Paging => {
+  const pages = pagesOf(count)
+  return { ...paging, pages, page: Math.min(paging.page, pages) }
+}
+
 const Browser = ({
   listing,
+  every,
+  scope,
   setup,
   view,
-  onChange
+  onChange,
+  onInterest
 }: {
   listing: Listing
+  every: ListedItem[] | undefined
+  scope: Scope
   setup: Setup
   view: View
   onChange: (view: View) => void
+  onInterest: () => void
 }) => {
   const { tiers, listedAxes, facets, searched, sorts, columns, defaults } = setup
   const search = searchFor(view, defaults)
   const axis = tiers.find((a) => a.key === view.axis) ?? tiers[0]
   const mode = tiers.length > 0 ? view.mode : 'list'
-  const items = mode === 'tiers' ? listing.tiered : listing.items
+  const listedEvery = mode === 'list' && scope === 'every' ? every : undefined
+  const items = mode === 'tiers' ? listing.tiered : (listedEvery ?? listing.items)
+  const offered = mode === 'list' ? (every ?? listing.items) : listing.tiered
   const filtered = filterItems(items, view, facets, searched)
+  const sorted = sortItems(filtered, view.sort, sorts)
+  const paging = listedEvery ? pagingWithin(listing.paging, filtered.length) : listing.paging
+  const rows = listedEvery ? pageIn(sorted, paging.page) : sorted
   const unfiltered = mode === 'list' && filtered.length === items.length
+  const count = unfiltered ? `${listing.shown}` : countOf(filtered.length, items.length)
+  const loading = mode === 'list' && scope === 'every' && !every
   return (
     <div className={styles.browser}>
       <div className={styles.bar}>
@@ -90,15 +114,22 @@ const Browser = ({
           />
         )}
       </div>
-      <Toolbar items={items} facets={facets} searched={searched} view={view} onChange={onChange} />
+      <Toolbar
+        items={offered}
+        facets={facets}
+        searched={searched}
+        view={view}
+        onChange={onChange}
+        onInterest={mode === 'list' ? onInterest : () => undefined}
+      />
       <p className={styles.count}>
-        {unfiltered ? `${listing.shown}` : countOf(filtered.length, items.length)}
+        {loading ? `${count} on this page, looking through all ${listing.shown}…` : count}
       </p>
       {mode === 'tiers' && axis && <TierBoard items={filtered} axis={axis} search={search} />}
-      {mode === 'list' && <Pager {...listing.paging} search={search} />}
+      {mode === 'list' && <Pager {...paging} search={search} />}
       {mode === 'list' && (
         <ItemTable
-          items={sortItems(filtered, view.sort, sorts)}
+          items={rows}
           axes={listedAxes}
           columns={columns}
           sort={view.sort}
@@ -106,33 +137,56 @@ const Browser = ({
           onSort={(sort) => onChange({ ...view, sort })}
         />
       )}
-      {mode === 'list' && <Pager {...listing.paging} search={search} />}
+      {mode === 'list' && <Pager {...paging} search={search} />}
     </div>
   )
 }
 
 export const KindBrowser = (listing: Listing) => {
-  const setup = useSetup(everyItemOf(listing), listing.paging.kind)
-  const view = parseView(useSearchParams(), setup.defaults)
+  const { kind, reach } = listing.paging
+  const params = useSearchParams()
+  const pageSetup = useSetup(withTiered(listing.items, listing.tiered), kind)
+  const scope = scopeOf(params, parseView(params, pageSetup.defaults).mode)
+  const [interest, setInterest] = useState<Scope>('page')
+  const every = useEveryItem(kind, reach, listing.shown, scope === 'every' ? scope : interest)
+  const everySetup = useSetup(withTiered(every ?? listing.items, listing.tiered), kind)
+  const setup = {
+    ...everySetup,
+    defaults: { ...pageSetup.defaults, facets: everySetup.facets }
+  }
+  const view = parseView(params, setup.defaults)
   const change = (next: View) =>
     window.history.replaceState(
       null,
       '',
       `${window.location.pathname}${searchFor(next, setup.defaults)}`
     )
-  return <Browser listing={listing} setup={setup} view={view} onChange={change} />
+  return (
+    <Browser
+      listing={listing}
+      every={every}
+      scope={scope}
+      setup={setup}
+      view={view}
+      onChange={change}
+      onInterest={() => setInterest('every')}
+    />
+  )
 }
 
 const NO_PARAMS = new URLSearchParams()
 
 export const DefaultBoard = (listing: Listing) => {
-  const setup = useSetup(everyItemOf(listing), listing.paging.kind)
+  const setup = useSetup(withTiered(listing.items, listing.tiered), listing.paging.kind)
   return (
     <Browser
       listing={listing}
+      every={undefined}
+      scope="page"
       setup={setup}
       view={parseView(NO_PARAMS, setup.defaults)}
       onChange={() => undefined}
+      onInterest={() => undefined}
     />
   )
 }

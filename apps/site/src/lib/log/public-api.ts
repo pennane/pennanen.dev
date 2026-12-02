@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { requiredEnv } from './env'
+import { ITEMS_PER_CHUNK, LISTED_AT_MOST } from './paging'
 import { isTimeSpent } from './present'
 import {
   DEFAULT_OVERVIEW_COUNT,
@@ -150,8 +151,6 @@ export type PlayHistory = NonNullable<PublicItem['playHistory']>
 
 const NOT_FOUND = 404
 
-export const LISTED_AT_MOST = 200
-
 const TIERED_AT_MOST = 500
 
 const UNTIL_THE_LOG_SAYS_IT_CHANGED = false
@@ -235,6 +234,19 @@ const presentationSchema = z.object({
   kindOrder: z.array(z.string()).catch([])
 })
 
+const itemsAmong = async (kind: string, among: string, limit: number, offset: number) => {
+  const response = await fetchPublic(
+    `/public/items?${new URLSearchParams({
+      kind,
+      among,
+      limit: String(limit),
+      offset: String(offset)
+    })}`
+  )
+  if (!response.ok) throw failure(response)
+  return z.array(publicItemSchema).parse(await response.json())
+}
+
 export const logPublic = {
   presentation: async () => {
     const response = await fetchPublic('/public/presentation')
@@ -246,31 +258,14 @@ export const logPublic = {
     if (!response.ok) throw failure(response)
     return publicKindSchema.parse(await response.json())
   },
-  items: async (kind: string, page = 1, reach: Reach = 'listed') => {
-    const response = await fetchPublic(
-      `/public/items?${new URLSearchParams({
-        kind,
-        among: LISTED_AMONG[reach],
-        limit: String(LISTED_AT_MOST),
-        offset: String((page - 1) * LISTED_AT_MOST)
-      })}`
-    )
-    if (!response.ok) throw failure(response)
-    return z.array(publicItemSchema).parse(await response.json())
-  },
+  items: (kind: string, page = 1, reach: Reach = 'listed') =>
+    itemsAmong(kind, LISTED_AMONG[reach], LISTED_AT_MOST, (page - 1) * LISTED_AT_MOST),
+  chunk: (kind: string, reach: Reach, chunk: number) =>
+    itemsAmong(kind, LISTED_AMONG[reach], ITEMS_PER_CHUNK, chunk * ITEMS_PER_CHUNK),
   tiered: async (kind: string, reach: Reach = 'listed') => {
     const tiered: PublicItem[] = []
     for (let offset = 0; ; offset += TIERED_AT_MOST) {
-      const response = await fetchPublic(
-        `/public/items?${new URLSearchParams({
-          kind,
-          among: TIERED_AMONG[reach],
-          limit: String(TIERED_AT_MOST),
-          offset: String(offset)
-        })}`
-      )
-      if (!response.ok) throw failure(response)
-      const page = z.array(publicItemSchema).parse(await response.json())
+      const page = await itemsAmong(kind, TIERED_AMONG[reach], TIERED_AT_MOST, offset)
       tiered.push(...page)
       if (page.length < TIERED_AT_MOST) return tiered
     }

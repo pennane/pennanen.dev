@@ -10,6 +10,7 @@ import {
   type ListedItem
 } from '../../../../lib/log/present'
 import type { Axis, DefaultView, KindSettings, PublicField } from '../../../../lib/log/types'
+import type { Scope } from './everyItem'
 
 export const MODES = ['tiers', 'list'] as const
 
@@ -280,6 +281,13 @@ export const parseView = (params: ReadableParams, defaults: ViewDefaults): View 
     )
   }
 }
+
+const PARAMS_WITHIN_PAGE = new Set([PARAMS.mode, PARAMS.axis])
+
+export const scopeOf = (params: { keys: () => Iterable<string> }, mode: Mode): Scope =>
+  mode === 'list' && [...params.keys()].some((key) => !PARAMS_WITHIN_PAGE.has(key))
+    ? 'every'
+    : 'page'
 
 export const searchFor = (view: View, defaults: ViewDefaults) => {
   const query = new URLSearchParams()
