@@ -257,9 +257,35 @@ export const fieldsUsedAs = (
     usesOf(presentation.kinds[kind], field).includes(use)
   )
 
+type Measure = 'seconds' | 'count'
+
+const MEASURES: Record<string, Measure> = { duration: 'seconds' }
+
+const SECONDS_PER_MINUTE = 60
+
+const MINUTES_PER_HOUR = 60
+
+const twoDigits = (n: number) => String(n).padStart(2, '0')
+
+export const clockOf = (seconds: number) => {
+  const whole = Math.round(seconds)
+  const minutes = Math.floor(whole / SECONDS_PER_MINUTE)
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR)
+  const second = twoDigits(whole % SECONDS_PER_MINUTE)
+  return hours > 0
+    ? `${hours}:${twoDigits(minutes % MINUTES_PER_HOUR)}:${second}`
+    : `${minutes}:${second}`
+}
+
+const measureOf = (field: PublicField): Measure => MEASURES[field.name] ?? 'count'
+
+export const formatNumber = (field: PublicField, n: number) =>
+  measureOf(field) === 'seconds' ? clockOf(n) : String(n)
+
 export const formatFieldValue = (field: PublicField, value: FieldValue) => {
   if (Array.isArray(value)) return value.join(', ')
   if (field.type === 'partial-date' && typeof value === 'string') return formatPartialDate(value)
+  if (typeof value === 'number') return formatNumber(field, value)
   return String(value)
 }
 

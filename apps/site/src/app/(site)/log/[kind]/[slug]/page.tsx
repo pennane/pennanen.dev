@@ -7,6 +7,7 @@ import { Lede, MetaItem, MetaLine, MetaLink } from '../../../../../components/Me
 import { Gap, Stack } from '../../../../../components/Stack'
 import { WrapInBox } from '../../../../../components/WrapInBox'
 import {
+  clockOf,
   isPublicKind,
   itemPath,
   kindTitle,
@@ -115,13 +116,9 @@ const OutsideTakes = ({ item }: { item: PublicItem }) => {
   )
 }
 
-const SECONDS_PER_MINUTE = 60
-
 const lengthOf = (fields: Record<string, unknown>) => {
   const seconds = fields.duration
-  if (typeof seconds !== 'number') return undefined
-  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE)
-  return `${minutes}:${String(seconds % SECONDS_PER_MINUTE).padStart(2, '0')}`
+  return typeof seconds === 'number' ? clockOf(seconds) : undefined
 }
 
 type Part = PublicParts['items'][number]

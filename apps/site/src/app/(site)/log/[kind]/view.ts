@@ -2,6 +2,7 @@ import {
   byRank,
   byTitle,
   fieldName,
+  formatNumber,
   PRESTIGE,
   statusLabel,
   tagLabel,
@@ -160,7 +161,7 @@ const numberFacet = (field: PublicField, name: string, items: ListedItem[]): Fac
         const n = numberIn(item.values[field.key])
         return n === undefined ? [] : [String(n)]
       },
-      labelOf: (value) => value,
+      labelOf: (value) => formatNumber(field, Number(value)),
       order: byValue(numerically),
       accepts: anyValue
     }
@@ -172,10 +173,11 @@ const numberFacet = (field: PublicField, name: string, items: ListedItem[]): Fac
     const at = bounds.findIndex((bound) => n < bound)
     return at === -1 ? bounds.length : at
   }
+  const shown = (n: number) => formatNumber(field, n)
   const labelOf = (band: number) => {
-    if (band === 0) return `under ${bounds[0]}`
-    if (band === bounds.length) return `${bounds[band - 1]} +`
-    return `${bounds[band - 1]}–${bounds[band]}`
+    if (band === 0) return `under ${shown(bounds[0])}`
+    if (band === bounds.length) return `${shown(bounds[band - 1])} +`
+    return `${shown(bounds[band - 1])}–${shown(bounds[band])}`
   }
   return {
     key: field.key,
