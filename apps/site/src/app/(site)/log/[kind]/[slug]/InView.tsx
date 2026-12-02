@@ -15,7 +15,7 @@ type Place = { kind: string; slug: string; items: ListedItem[] }
 const NO_PARAMS = new URLSearchParams()
 
 const usePlaceInView = ({ kind, slug, items }: Place, params: ReadableParams) => {
-  const setup = useSetup(items, kind)
+  const setup = useSetup(items, kind, undefined)
   const view = parseView(params, setup.defaults)
   const search = searchFor(view, setup.defaults)
   const ordered = orderIn(items, view, setup)

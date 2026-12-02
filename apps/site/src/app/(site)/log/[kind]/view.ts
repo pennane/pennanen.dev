@@ -9,10 +9,17 @@ import {
   type FieldValue,
   type ListedItem
 } from '../../../../lib/log/present'
-import type { Axis, DefaultView, KindSettings, PublicField, Reading } from '../../../../lib/log/types'
+import type {
+  Axis,
+  DefaultView,
+  KindSettings,
+  PublicField,
+  Reading,
+  Timeline
+} from '../../../../lib/log/types'
 import type { Scope } from './everyItem'
 
-export const MODES = ['tiers', 'list'] as const
+export const MODES = ['tiers', 'list', 'timeline'] as const
 
 export type Mode = (typeof MODES)[number]
 
@@ -38,9 +45,16 @@ const VALUE_SEPARATOR = ','
 
 export const RANK_SORT = 'rank'
 
-export type ViewDefaults = { tiers: Axis[]; facets: Facet[]; mode: Mode; sort: Sort }
+export type ViewDefaults = {
+  tiers: Axis[]
+  facets: Facet[]
+  modes: Mode[]
+  mode: Mode
+  sort: Sort
+}
 
-const isMode = (text: string | null): text is Mode => MODES.some((mode) => mode === text)
+const isOffered = (modes: Mode[], text: string | null): text is Mode =>
+  modes.some((mode) => mode === text)
 
 export const rankedFirst = (axis: string) => (axis === PRESTIGE ? byRank : byTitle)
 
@@ -55,11 +69,19 @@ export const tierAxes = (axes: Axis[], settings: KindSettings | undefined) =>
 export const columnAxes = (axes: Axis[], settings: KindSettings | undefined) =>
   axes.filter((axis) => !settings?.axesWithoutColumns.includes(axis.key))
 
+export const modesOffered = (tiers: Axis[], timeline: Timeline | undefined): Mode[] =>
+  MODES.filter(
+    (mode) =>
+      mode === 'list' || (mode === 'tiers' && tiers.length > 0) || (mode === 'timeline' && timeline)
+  )
+
 export const defaultModeFor = (
   items: ListedItem[],
   axes: Axis[],
-  chosen: DefaultView | undefined
+  chosen: DefaultView | undefined,
+  modes: Mode[]
 ): Mode => {
+  if (chosen === 'timeline' && modes.includes('timeline')) return 'timeline'
   if (axes.length === 0) return 'list'
   if (chosen === 'tiers' || chosen === 'list') return chosen
   return items.some((item) => axes.some((axis) => item.scores[axis.key])) ? 'tiers' : 'list'
@@ -314,7 +336,7 @@ export const parseView = (params: ReadableParams, defaults: ViewDefaults): View 
   const axis = params.get(PARAMS.axis)
   const sort = params.get(PARAMS.sort)
   return {
-    mode: isMode(mode) && defaults.tiers.length > 0 ? mode : defaults.mode,
+    mode: isOffered(defaults.modes, mode) ? mode : defaults.mode,
     axis:
       defaults.tiers.some((a) => a.key === axis) && axis
         ? axis
@@ -424,7 +446,12 @@ export const sortsFor = (
   fields: PublicField[],
   settings: KindSettings | undefined
 ): Column[] => [
-  { key: RANK_SORT, name: '#', valueOf: (item) => item.order ?? item.rank?.place, order: 'ascending' },
+  {
+    key: RANK_SORT,
+    name: '#',
+    valueOf: (item) => item.order ?? item.rank?.place,
+    order: 'ascending'
+  },
   { key: 'title', name: 'title', valueOf: (item) => item.title, order: 'ascending' },
   ...axes.map((axis): Column => ({
     key: axisKey(axis),

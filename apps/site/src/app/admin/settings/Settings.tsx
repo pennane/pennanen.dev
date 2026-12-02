@@ -205,7 +205,8 @@ export const AxesForm = ({ initial, readables }: { initial: Axis[]; readables: R
 const VIEW_LABELS: Record<DefaultView, string> = {
   auto: 'tiers once something is scored',
   tiers: 'tiers',
-  list: 'list'
+  list: 'list',
+  timeline: 'timeline of the top 10'
 }
 
 const PLAYS_FIELD = 'plays'
@@ -409,7 +410,7 @@ export const KindSettingsForm = ({
           value={settings.defaultView}
           onChange={(event) => change({ defaultView: event.target.value as DefaultView })}
         >
-          {DEFAULT_VIEWS.map((view) => (
+          {DEFAULT_VIEWS.filter((view) => view !== 'timeline' || listening).map((view) => (
             <option key={view} value={view}>
               {VIEW_LABELS[view]}
             </option>

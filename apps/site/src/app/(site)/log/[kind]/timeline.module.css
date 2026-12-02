@@ -1,0 +1,255 @@
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.steps {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--line-color);
+  border-radius: 0.25rem;
+  overflow: hidden;
+  font-size: 0.875rem;
+}
+
+.steps button {
+  padding: 0.25rem 0.75rem;
+  border: none;
+  background: transparent;
+  color: var(--foreground-secondary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.steps button + button {
+  border-left: 1px solid var(--line-color);
+}
+
+.steps button[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@container (min-width: 44rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+  }
+}
+
+.scroll {
+  overflow-x: auto;
+  min-width: 0;
+  border: 1px solid var(--line-color);
+  border-radius: 0.5rem;
+}
+
+.chart {
+  display: block;
+  font-size: 11px;
+}
+
+.grid {
+  stroke: var(--line-color);
+}
+
+.tick {
+  fill: var(--foreground-secondary);
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.year {
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.year:hover,
+.year.on {
+  fill: var(--foreground);
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.column {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.column:hover {
+  fill: var(--line-color);
+}
+
+.column.on {
+  fill: color-mix(in srgb, var(--foreground-secondary) 14%, transparent);
+}
+
+.line {
+  fill: none;
+  stroke: var(--foreground-secondary);
+  stroke-width: 1;
+  stroke-linecap: round;
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+.dot {
+  fill: var(--foreground-secondary);
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+.line.lit {
+  stroke-width: 3;
+  opacity: 1;
+}
+
+.dot.lit {
+  opacity: 1;
+}
+
+.line.chosen {
+  stroke-width: 4;
+}
+
+.name {
+  font-size: 11px;
+  fill: var(--foreground);
+  cursor: pointer;
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.faded .line.lit,
+.faded .dot.lit {
+  opacity: 0.2;
+}
+
+.faded .name {
+  opacity: 0.35;
+}
+
+.faded .line.chosen,
+.faded .dot.chosen,
+.faded .name.chosen {
+  opacity: 1;
+}
+
+.panel {
+  position: relative;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--line-color);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.heading {
+  margin: 0;
+  padding-right: 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.clear {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.625rem;
+  border: none;
+  background: transparent;
+  color: var(--foreground-secondary);
+  font-size: 1.125rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.125rem 0.625rem;
+  margin: 0 0 0.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line-color);
+}
+
+.facts dt {
+  color: var(--foreground-secondary);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.standings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.standings li {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.standings a {
+  overflow-wrap: anywhere;
+}
+
+.chosenRow {
+  font-weight: 600;
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--foreground-secondary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+}
+
+.plays {
+  color: var(--foreground-secondary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 0.25rem 0 0;
+  color: var(--foreground-secondary);
+  font-size: 0.75rem;
+}

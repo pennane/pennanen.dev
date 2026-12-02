@@ -4,16 +4,18 @@ import { useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import { LISTED_AT_MOST, pagesOf } from '../../../../lib/log/paging'
 import type { ListedItem } from '../../../../lib/log/present'
+import type { Timeline } from '../../../../lib/log/types'
 import { useEveryItem, type Scope } from './everyItem'
 import { ItemTable } from './ItemTable'
 import styles from './kind.module.css'
 import { Pager, type Paging } from './Pager'
 import { TierBoard } from './TierBoard'
+import { TimelineChart } from './TimelineChart'
 import { Toolbar } from './Toolbar'
 import { useSetup, type Setup } from './setup'
-import { filterItems, MODES, parseView, scopeOf, searchFor, sortItems, type View } from './view'
+import { filterItems, parseView, scopeOf, searchFor, sortItems, type Mode, type View } from './view'
 
-const MODE_LABELS = { tiers: 'tiers', list: 'list' }
+const MODE_LABELS: Record<Mode, string> = { tiers: 'tiers', list: 'list', timeline: 'timeline' }
 
 const Switch = <T extends string>({
   options,
@@ -45,6 +47,7 @@ type Listing = {
   tiered: ListedItem[]
   shown: number
   paging: Paging
+  timeline?: Timeline
 }
 
 const withTiered = (items: ListedItem[], tiered: ListedItem[]) => {
@@ -69,6 +72,7 @@ const Browser = ({
   scope,
   setup,
   view,
+  params,
   onChange,
   onInterest
 }: {
@@ -77,13 +81,14 @@ const Browser = ({
   scope: Scope
   setup: Setup
   view: View
+  params: URLSearchParams
   onChange: (view: View) => void
   onInterest: () => void
 }) => {
   const { tiers, listedAxes, facets, searched, sorts, columns, defaults } = setup
   const search = searchFor(view, defaults)
   const axis = tiers.find((a) => a.key === view.axis) ?? tiers[0]
-  const mode = tiers.length > 0 ? view.mode : 'list'
+  const mode = view.mode
   const listedEvery = mode === 'list' && scope === 'every' ? every : undefined
   const items = mode === 'tiers' ? listing.tiered : (listedEvery ?? listing.items)
   const offered = mode === 'list' ? (every ?? listing.items) : listing.tiered
@@ -97,10 +102,10 @@ const Browser = ({
   return (
     <div className={styles.browser}>
       <div className={styles.bar}>
-        {tiers.length > 0 && (
+        {defaults.modes.length > 1 && (
           <Switch
             label="view"
-            options={MODES.map((m) => ({ value: m, label: MODE_LABELS[m] }))}
+            options={defaults.modes.map((m) => ({ value: m, label: MODE_LABELS[m] }))}
             chosen={mode}
             onChoose={(next) => onChange({ ...view, mode: next })}
           />
@@ -114,17 +119,24 @@ const Browser = ({
           />
         )}
       </div>
-      <Toolbar
-        items={offered}
-        facets={facets}
-        searched={searched}
-        view={view}
-        onChange={onChange}
-        onInterest={mode === 'list' ? onInterest : () => undefined}
-      />
-      <p className={styles.count}>
-        {loading ? `${count} on this page, looking through all ${listing.shown}…` : count}
-      </p>
+      {mode !== 'timeline' && (
+        <>
+          <Toolbar
+            items={offered}
+            facets={facets}
+            searched={searched}
+            view={view}
+            onChange={onChange}
+            onInterest={mode === 'list' ? onInterest : () => undefined}
+          />
+          <p className={styles.count}>
+            {loading ? `${count} on this page, looking through all ${listing.shown}…` : count}
+          </p>
+        </>
+      )}
+      {mode === 'timeline' && listing.timeline && (
+        <TimelineChart kind={listing.paging.kind} timeline={listing.timeline} params={params} />
+      )}
       {mode === 'tiers' && axis && <TierBoard items={filtered} axis={axis} search={search} />}
       {mode === 'list' && <Pager {...paging} search={search} />}
       {mode === 'list' && (
@@ -145,11 +157,15 @@ const Browser = ({
 export const KindBrowser = (listing: Listing) => {
   const { kind, reach } = listing.paging
   const params = useSearchParams()
-  const pageSetup = useSetup(withTiered(listing.items, listing.tiered), kind)
+  const pageSetup = useSetup(withTiered(listing.items, listing.tiered), kind, listing.timeline)
   const scope = scopeOf(params, parseView(params, pageSetup.defaults).mode)
   const [interest, setInterest] = useState<Scope>('page')
   const every = useEveryItem(kind, reach, listing.shown, scope === 'every' ? scope : interest)
-  const everySetup = useSetup(withTiered(every ?? listing.items, listing.tiered), kind)
+  const everySetup = useSetup(
+    withTiered(every ?? listing.items, listing.tiered),
+    kind,
+    listing.timeline
+  )
   const setup = {
     ...everySetup,
     defaults: { ...pageSetup.defaults, facets: everySetup.facets }
@@ -168,6 +184,7 @@ export const KindBrowser = (listing: Listing) => {
       scope={scope}
       setup={setup}
       view={view}
+      params={params}
       onChange={change}
       onInterest={() => setInterest('every')}
     />
@@ -177,7 +194,11 @@ export const KindBrowser = (listing: Listing) => {
 const NO_PARAMS = new URLSearchParams()
 
 export const DefaultBoard = (listing: Listing) => {
-  const setup = useSetup(withTiered(listing.items, listing.tiered), listing.paging.kind)
+  const setup = useSetup(
+    withTiered(listing.items, listing.tiered),
+    listing.paging.kind,
+    listing.timeline
+  )
   return (
     <Browser
       listing={listing}
@@ -185,6 +206,7 @@ export const DefaultBoard = (listing: Listing) => {
       scope="page"
       setup={setup}
       view={parseView(NO_PARAMS, setup.defaults)}
+      params={NO_PARAMS}
       onChange={() => undefined}
       onInterest={() => undefined}
     />

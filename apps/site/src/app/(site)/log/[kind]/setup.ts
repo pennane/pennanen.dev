@@ -1,11 +1,12 @@
 import { fieldsUsedAs, statusUsedAs, type ListedItem } from '../../../../lib/log/present'
-import type { Axis, KindSettings, PublicField } from '../../../../lib/log/types'
+import type { Axis, KindSettings, PublicField, Timeline } from '../../../../lib/log/types'
 import { usePresentation, useTagTitle } from '../components/PresentationContext'
 import {
   axisKey,
   columnAxes,
   defaultModeFor,
   facetsFor,
+  modesOffered,
   overviewSort,
   searchedFields,
   sortsFor,
@@ -34,13 +35,18 @@ export const useKindAxes = (kind: string): Axis[] => {
   return (kinds[kind]?.axes ?? []).flatMap((key) => axes.filter((axis) => axis.key === key))
 }
 
-export const useSetup = (items: ListedItem[], kind: string): Setup => {
+export const useSetup = (
+  items: ListedItem[],
+  kind: string,
+  timeline: Timeline | undefined
+): Setup => {
   const presentation = usePresentation()
   const tagTitle = useTagTitle()
   const settings: KindSettings | undefined = presentation.kinds[kind]
   const axes = useKindAxes(kind)
   const tiers = tierAxes(axes, settings)
   const listedAxes = columnAxes(axes, settings)
+  const modes = modesOffered(tiers, timeline)
   const unlistedAxisKeys = new Set(axes.filter((axis) => !listedAxes.includes(axis)).map(axisKey))
   const fields = presentation.fields[kind] ?? []
   const facets = facetsFor({
@@ -73,7 +79,8 @@ export const useSetup = (items: ListedItem[], kind: string): Setup => {
     defaults: {
       tiers,
       facets,
-      mode: defaultModeFor(items, tiers, settings?.defaultView),
+      modes,
+      mode: defaultModeFor(items, tiers, settings?.defaultView, modes),
       sort: { by: overviewSort(items, axes, sorts, settings).key, direction: 'forward' }
     }
   }

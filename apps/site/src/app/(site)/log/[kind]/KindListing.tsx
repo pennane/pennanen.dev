@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Gap, Stack } from '../../../../components/Stack'
 import { pagesOf } from '../../../../lib/log/paging'
-import { logPublic, type Reach } from '../../../../lib/log/public-api'
+import { logPublic, type Reach, type TimelineWant } from '../../../../lib/log/public-api'
+import type { Presentation } from '../../../../lib/log/types'
 import { isPublicKind, kindTitle, toListed } from '../../../../lib/log/present'
 import { Prose } from '../components/Prose'
 import logStyles from '../components/log.module.css'
@@ -33,6 +34,9 @@ const ReachSwitch = ({
   </nav>
 )
 
+const timelineWanted = (presentation: Presentation, kind: string, reach: Reach): TimelineWant =>
+  reach === 'listed' && presentation.kinds[kind]?.listening ? 'timeline' : 'none'
+
 export const KindListing = async ({
   kind,
   page,
@@ -47,7 +51,7 @@ export const KindListing = async ({
   const [listed, tieredItems, counted] = await Promise.all([
     logPublic.items(kind, page, reach),
     logPublic.tiered(kind, reach),
-    logPublic.kind(kind)
+    logPublic.kind(kind, timelineWanted(presentation, kind, reach))
   ])
   const counts: Record<Reach, number> = { listed: counted.shown, every: counted.every }
   const shown = counts[reach]
@@ -80,9 +84,23 @@ export const KindListing = async ({
         <p className={logStyles.empty}>Nothing here yet.</p>
       ) : (
         <Suspense
-          fallback={<DefaultBoard items={items} tiered={tiered} shown={shown} paging={paging} />}
+          fallback={
+            <DefaultBoard
+              items={items}
+              tiered={tiered}
+              shown={shown}
+              paging={paging}
+              timeline={counted.timeline}
+            />
+          }
         >
-          <KindBrowser items={items} tiered={tiered} shown={shown} paging={paging} />
+          <KindBrowser
+            items={items}
+            tiered={tiered}
+            shown={shown}
+            paging={paging}
+            timeline={counted.timeline}
+          />
         </Suspense>
       )}
       {counted.untriaged > 0 && (

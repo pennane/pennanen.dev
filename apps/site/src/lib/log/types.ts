@@ -41,7 +41,7 @@ export type Axis = { key: string; name: string; divisions: Division[]; reading?:
 
 export const sortOf = (axis: Axis): AxisSort => axis.reading?.sort ?? 'own'
 
-export const DEFAULT_VIEWS = ['auto', 'tiers', 'list'] as const
+export const DEFAULT_VIEWS = ['auto', 'tiers', 'list', 'timeline'] as const
 
 export type DefaultView = (typeof DEFAULT_VIEWS)[number]
 
@@ -95,6 +95,24 @@ export const WINDOWS = ['last-90-days', 'in-total'] as const
 export type Window = (typeof WINDOWS)[number]
 
 export type ListeningSettings = { halfLifeDays: number; bandFloors: number[] }
+
+export const QUIETNESSES = ['heard', 'quiet'] as const
+
+export type Quietness = (typeof QUIETNESSES)[number]
+
+export type TimelineStanding = { item: string; plays: number }
+
+export type TimelineMonth = { at: string; quietness: Quietness; top: TimelineStanding[] }
+
+export type TimelineYear = { year: string; top: TimelineStanding[] }
+
+export type TimelineItem = { slug: string; title: string; peak: string }
+
+export type Timeline = {
+  months: TimelineMonth[]
+  years: TimelineYear[]
+  items: Record<string, TimelineItem>
+}
 
 export type KindSettings = {
   title: string
