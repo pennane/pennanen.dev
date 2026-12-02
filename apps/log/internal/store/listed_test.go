@@ -228,3 +228,20 @@ func TestAListCanCountBackToBackPlaysForItsFloor(t *testing.T) {
 		t.Fatal("a list counted titles as plays")
 	}
 }
+
+func TestAListingFollowsWhatChangedSinceItWasLastRead(t *testing.T) {
+	l := newListing(t)
+	l.album("first", 5)
+	if got := l.titles(store.Everything); !slices.Equal(got, []string{"first"}) {
+		t.Fatalf("before = %v", got)
+	}
+
+	l.album("second", 5)
+
+	if got := l.titles(store.Everything); !slices.Equal(got, []string{"first", "second"}) {
+		t.Fatalf("after = %v", got)
+	}
+	if count, err := l.s.CountPublic(l.ctx, kind.Album, store.Everything); err != nil || count != 2 {
+		t.Fatalf("count after %d %v", count, err)
+	}
+}

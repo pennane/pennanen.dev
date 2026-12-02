@@ -20,6 +20,7 @@ type Store struct {
 	records   *record.Store
 	world     *world.World
 	proposers []rule.Proposer
+	orders    publicOrders
 }
 
 func New(db *sql.DB, records *record.Store, world *world.World, proposers []rule.Proposer) *Store {
