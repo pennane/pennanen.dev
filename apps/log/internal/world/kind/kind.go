@@ -72,7 +72,15 @@ type Kind struct {
 	UnrankedOrder   string   `json:"unrankedOrder,omitempty"`
 	Takes           []Take   `json:"takes"`
 	UnlistedWhile   string   `json:"unlistedWhile,omitempty"`
+	Leading         Leading  `json:"-"`
 }
+
+type Leading int
+
+const (
+	ScoredLead Leading = iota
+	MostMeasuredLeads
+)
 
 type Take struct {
 	Source        string   `json:"source"`

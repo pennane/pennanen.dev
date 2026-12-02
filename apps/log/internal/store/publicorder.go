@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
 type orderKey struct {
@@ -49,7 +50,19 @@ func (s *Store) readPublicOrder(ctx context.Context, kindName string, reach Reac
 		JOIN entry_status st ON st.item_id = i.id
 		LEFT JOIN item_verdict v ON v.item_id = i.id
 		WHERE `+where+`
-		ORDER BY `+scoredFirst+`, `+unrankedOrderOf(kindName)+` DESC, coalesce(e.updated_at, i.created_at) DESC, i.id DESC`, args...)
+		ORDER BY `+leadingOf(kindName)+unrankedOrderOf(kindName)+` DESC, coalesce(e.updated_at, i.created_at) DESC, i.id DESC`, args...)
+}
+
+func leadingOf(kindName string) string {
+	k, known := kind.Get(kindName)
+	if known && k.Leading == kind.MostMeasuredLeads {
+		return ""
+	}
+	return scoredFirst + ", "
+}
+
+func (s *Store) PublicOrder(ctx context.Context, kindName string) ([]int64, error) {
+	return s.publicOrder(ctx, kindName, EveryShown)
 }
 
 func (s *Store) publicIDs(ctx context.Context, kindName string, among Among) ([]int64, error) {

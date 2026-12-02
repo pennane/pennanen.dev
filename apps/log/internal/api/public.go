@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -278,7 +279,10 @@ func (s *Server) listedPublicItems(r *http.Request, kindName string, shown []sto
 	if err != nil {
 		return nil, err
 	}
-	orders := unrankedOrders(shown)
+	orders, err := s.publicPlaces(r, kindName, ranks)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]PublicItem, 0, len(shown))
 	for _, v := range shown {
 		rank, ranked := ranks[v.ID]
@@ -440,39 +444,29 @@ func publicTakes(takes []store.TakeView) []verdict.Take {
 	return public
 }
 
-func unrankedOrders(views []store.ItemView) map[int64]int {
-	orders := map[int64]int{}
-	values := map[int64]float64{}
-	for _, v := range views {
-		k, known := kind.Get(v.Kind)
-		if !known || k.UnrankedOrder == "" {
-			continue
-		}
-		if value, present := asOrderValue(v.Verdicts.Values[k.UnrankedOrder]); present {
-			values[v.ID] = value
-		}
+func (s *Server) publicPlaces(r *http.Request, kindName string, ranks map[int64]PublicRank) (map[int64]int, error) {
+	order, err := s.Store.PublicOrder(r.Context(), kindName)
+	if err != nil {
+		return nil, err
 	}
-	for id, value := range values {
-		ahead := 0
-		for _, other := range values {
-			if other > value {
-				ahead++
-			}
-		}
-		orders[id] = ahead + 1
+	ordered := slices.Clone(order)
+	if k, known := kind.Get(kindName); known && k.Leading == kind.ScoredLead {
+		slices.SortStableFunc(ordered, func(a, b int64) int { return cmp.Compare(rankPlaceOf(ranks, a), rankPlaceOf(ranks, b)) })
 	}
-	return orders
+	places := make(map[int64]int, len(ordered))
+	for i, id := range ordered {
+		places[id] = i + 1
+	}
+	return places, nil
 }
 
-func asOrderValue(value any) (float64, bool) {
-	switch n := value.(type) {
-	case int64:
-		return float64(n), true
-	case float64:
-		return n, true
+func rankPlaceOf(ranks map[int64]PublicRank, id int64) int {
+	if rank, ranked := ranks[id]; ranked {
+		return rank.Place
 	}
-	return 0, false
+	return math.MaxInt
 }
+
 
 const dayLength = len("2006-01-02")
 

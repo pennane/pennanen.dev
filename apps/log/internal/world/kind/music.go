@@ -48,6 +48,7 @@ func init() {
 		DefaultAxes:     []string{Prestige, Quality},
 		RankedAxis:      Prestige,
 		IdentitySource:  record.SourceSpotifyArtist,
+		Leading:         MostMeasuredLeads,
 		UnrankedOrder:   FieldListening,
 		Fields: []Field{
 			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
@@ -70,6 +71,7 @@ func init() {
 		DefaultAxes:     []string{Prestige, Quality},
 		RankedAxis:      Prestige,
 		IdentitySource:  record.SourceSpotifyAlbum,
+		Leading:         MostMeasuredLeads,
 		UnrankedOrder:   FieldListening,
 		UnlistedWhile:   FieldUnheardTracks,
 		Fields: []Field{
@@ -99,6 +101,7 @@ func init() {
 		DefaultAxes:     []string{Prestige, Quality},
 		RankedAxis:      Prestige,
 		IdentitySource:  record.SourceSpotifyTrack,
+		Leading:         MostMeasuredLeads,
 		UnrankedOrder:   FieldPlays,
 		Fields: []Field{
 			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyTrack}},

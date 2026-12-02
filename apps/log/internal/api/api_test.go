@@ -614,8 +614,12 @@ func TestUnrankedOrderByMeasure(t *testing.T) {
 	for _, item := range items {
 		orders[item.Slug] = item.Order
 	}
-	if orders["loud"] != 1 || orders["quiet"] != 2 || orders["unweighed"] != 0 {
+	if orders["loud"] != 1 || orders["quiet"] != 2 || orders["unweighed"] != 3 {
 		t.Fatalf("orders = %v from %s", orders, body)
+	}
+	_, page := call(t, srv, "GET", "/public/items?kind=artist&limit=1&offset=1", "", "")
+	if !strings.Contains(page, `"slug":"quiet"`) || !strings.Contains(page, `"order":2`) {
+		t.Fatalf("a later page numbers its items within the whole list: %s", page)
 	}
 }
 
