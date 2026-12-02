@@ -644,7 +644,7 @@ func TestAnAlbumCountsItsUnplayedTracksOfAMinuteOrMore(t *testing.T) {
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: externalID(veridisT), seconds: 200}}},
 		{albumID: homework, tracks: []editionTrack{{spotifyID: externalID(oneMoreT), seconds: 200}, interlude}},
 	}
-	got := unheardMeasures(editions, records{plays: played, items: knownItems()})
+	got := unheardMeasures(editions, records{plays: played, items: knownItems()}, nil)
 	want := []rule.Measure{{ItemID: discovery, Field: kind.FieldUnheardTracks, Value: 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
@@ -656,7 +656,17 @@ func TestTheEditionWithFewestUnheardTracksCounts(t *testing.T) {
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: "bonus", seconds: 200}}},
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}}},
 	}
-	got := unheardMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()})
+	got := unheardMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil)
+	if len(got) != 0 {
+		t.Fatalf("measures = %+v", got)
+	}
+}
+
+func TestATrackApMarkedListenedCountsAsHeard(t *testing.T) {
+	editions := []edition{
+		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: externalID(veridisT), seconds: 200}}},
+	}
+	got := unheardMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []int64{veridisT})
 	if len(got) != 0 {
 		t.Fatalf("measures = %+v", got)
 	}

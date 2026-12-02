@@ -28,6 +28,7 @@ const (
 	EveryShown Reach = iota
 	OnlyListed
 	OnlyTiered
+	TieredOfEveryShown
 )
 
 type Among struct {
@@ -42,6 +43,13 @@ var Listed = Among{reach: OnlyListed}
 
 var Tiered = Among{reach: OnlyTiered}
 
+var EveryTiered = Among{reach: TieredOfEveryShown}
+
+func (a Among) OnlyListed() Among {
+	a.reach = OnlyListed
+	return a
+}
+
 func MadeBy(creatorID int64) Among {
 	return Among{
 		where: " AND i.id IN (SELECT r.from_id FROM relation r WHERE r.type = ? AND r.to_id = ?)",
@@ -53,11 +61,31 @@ func (s *Store) PublicItems(ctx context.Context, kindName string, among Among, l
 	if limit < 1 {
 		return nil, fmt.Errorf("%w: public items take a positive limit", ErrInvalid)
 	}
+	ids, err := s.publicIDs(ctx, kindName, among, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	return s.itemsInOrder(ctx, ids)
+}
+
+func (s *Store) PublicIDs(ctx context.Context, kindName string, among Among, limit int) (map[int64]struct{}, error) {
+	ids, err := s.publicIDs(ctx, kindName, among, limit, 0)
+	if err != nil {
+		return nil, err
+	}
+	set := map[int64]struct{}{}
+	for _, id := range ids {
+		set[id] = struct{}{}
+	}
+	return set, nil
+}
+
+func (s *Store) publicIDs(ctx context.Context, kindName string, among Among, limit, offset int) ([]int64, error) {
 	where, args, err := s.publicWhere(ctx, kindName, among)
 	if err != nil {
 		return nil, err
 	}
-	ids, err := s.itemIDs(ctx, `
+	return s.itemIDs(ctx, `
 		SELECT i.id FROM item i
 		JOIN entry e ON e.item_id = i.id
 		JOIN entry_status st ON st.item_id = i.id
@@ -65,10 +93,6 @@ func (s *Store) PublicItems(ctx context.Context, kindName string, among Among, l
 		WHERE `+where+`
 		ORDER BY `+scoredFirst+`, `+unrankedOrderOf(kindName)+` DESC, coalesce(e.updated_at, i.created_at) DESC, i.id DESC
 		LIMIT ? OFFSET ?`, append(args, limit, max(0, offset))...)
-	if err != nil {
-		return nil, err
-	}
-	return s.itemsInOrder(ctx, ids)
 }
 
 func (s *Store) CountPublic(ctx context.Context, kindName string, among Among) (int, error) {
@@ -157,8 +181,8 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, among Among) (
 			return "", nil, err
 		}
 		where, args = append(where, listed), append(args, listedArgs...)
-	case OnlyTiered:
-		tiered, tieredArgs, err := s.tieredWhere(ctx, kindName, settings[kindName])
+	case OnlyTiered, TieredOfEveryShown:
+		tiered, tieredArgs, err := s.tieredWhere(ctx, kindName, settings[kindName], among.reach)
 		if err != nil {
 			return "", nil, err
 		}
@@ -181,7 +205,7 @@ func listedWhere(kindName string, settings KindSettings) (string, []any, error) 
 	return "(e.visibility = ? OR " + scoredByAp + " OR (" + strings.Join(rules, " AND ") + "))", append([]any{Public}, args...), nil
 }
 
-func (s *Store) tieredWhere(ctx context.Context, kindName string, settings KindSettings) (string, []any, error) {
+func (s *Store) tieredWhere(ctx context.Context, kindName string, settings KindSettings, reach Reach) (string, []any, error) {
 	axes, err := s.Axes(ctx)
 	if err != nil {
 		return "", nil, err
@@ -190,10 +214,13 @@ func (s *Store) tieredWhere(ctx context.Context, kindName string, settings KindS
 		axis, _ := axes.Find(key)
 		return axis.Reading != nil && !slices.Contains(settings.AxesWithoutTiers, key)
 	})
-	if readTiers {
-		return listedWhere(kindName, settings)
+	switch {
+	case !readTiers:
+		return scoredByAp, nil, nil
+	case reach == TieredOfEveryShown:
+		return "1", nil, nil
 	}
-	return scoredByAp, nil, nil
+	return listedWhere(kindName, settings)
 }
 
 func shownWhenAutoOf(settings map[string]KindSettings, kindName string) (string, []any) {

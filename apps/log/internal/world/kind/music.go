@@ -32,6 +32,11 @@ func measuredBySpotify(name string) Field {
 	}
 }
 
+func onlyForAP(f Field) Field {
+	f.Reach = OnlyAP
+	return f
+}
+
 func init() {
 	register(Kind{
 		Name:            Artist,
@@ -76,7 +81,7 @@ func init() {
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			listeningField,
 			measuredBySpotify(FieldPlays),
-			measuredBySpotify(FieldUnheardTracks),
+			onlyForAP(measuredBySpotify(FieldUnheardTracks)),
 			{Name: "cover", Type: Picture, Shape: Square, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			{Name: "spotify_id", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},

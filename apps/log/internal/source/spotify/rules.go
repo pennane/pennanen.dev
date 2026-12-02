@@ -191,8 +191,11 @@ func mainReleasesOf(releases []release, firstPlayed map[int64]string) map[int64]
 	return main
 }
 
-func unheardTracksOf(editions []edition, r records) map[int64]int64 {
+func unheardTracksOf(editions []edition, r records, markedListened []int64) map[int64]int64 {
 	played := map[int64]struct{}{}
+	for _, itemID := range markedListened {
+		played[itemID] = struct{}{}
+	}
 	for _, p := range r.plays {
 		if itemID, known := r.items.tracks[p.track]; known {
 			played[itemID] = struct{}{}
@@ -222,9 +225,9 @@ func unheardTracksOf(editions []edition, r records) map[int64]int64 {
 	return fewest
 }
 
-func unheardMeasures(editions []edition, r records) []rule.Measure {
+func unheardMeasures(editions []edition, r records, markedListened []int64) []rule.Measure {
 	var measures []rule.Measure
-	for albumID, count := range unheardTracksOf(editions, r) {
+	for albumID, count := range unheardTracksOf(editions, r, markedListened) {
 		if count > 0 {
 			measures = append(measures, rule.Measure{ItemID: albumID, Field: kind.FieldUnheardTracks, Value: count})
 		}
@@ -407,8 +410,12 @@ func measure(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
 	if err != nil {
 		return nil, err
 	}
+	markedListened, err := tracksApMarkedListened(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	albums, artists := weights(r, mainArtists)
-	measures := append(append(trackMeasures(r), albumMeasures(r)...), unheardMeasures(editions, r)...)
+	measures := append(append(trackMeasures(r), albumMeasures(r)...), unheardMeasures(editions, r, markedListened)...)
 	for _, weighing := range []struct {
 		kind    string
 		weights map[int64]float64
@@ -539,10 +546,20 @@ func mainArtistsOfEveryAlbum(ctx context.Context, q record.Queryer) ([]mainArtis
 	return links, rows.Err()
 }
 
+func tracksApMarkedListened(ctx context.Context, q record.Queryer) ([]int64, error) {
+	return itemIDsOf(ctx, q, `
+		SELECT c.item_id FROM status_choice c JOIN item i ON i.id = c.item_id
+		WHERE i.kind = ? AND c.status = ? ORDER BY c.item_id`, kind.Track, kind.Listened)
+}
+
 func loggedNotDismissed(ctx context.Context, q record.Queryer, kindName string) ([]int64, error) {
-	rows, err := q.QueryContext(ctx, `
+	return itemIDsOf(ctx, q, `
 		SELECT e.item_id FROM shown_entry e JOIN item i ON i.id = e.item_id
 		WHERE i.kind = ? ORDER BY e.item_id`, kindName)
+}
+
+func itemIDsOf(ctx context.Context, q record.Queryer, query string, args ...any) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

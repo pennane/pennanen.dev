@@ -254,7 +254,7 @@ func TestPlayedGamesArePublicByDefault(t *testing.T) {
 	if status, _ := call(t, srv, "GET", "/public/items/game/backlog", "", ""); status != http.StatusNotFound {
 		t.Errorf("never-played page: %d", status)
 	}
-	if status, body := call(t, srv, "GET", "/public/kinds/game", "", ""); status != http.StatusOK || body != `{"name":"game","shown":2,"untriaged":1}`+"\n" {
+	if status, body := call(t, srv, "GET", "/public/kinds/game", "", ""); status != http.StatusOK || body != `{"name":"game","shown":2,"every":2,"untriaged":1}`+"\n" {
 		t.Errorf("kind: %d %q", status, body)
 	}
 	if status, _ := call(t, srv, "GET", "/public/kinds/nope", "", ""); status != http.StatusNotFound {

@@ -147,7 +147,8 @@ list. What has fewer keeps its page. What ap scored or made public is
 always listed.
 
 **Partly heard** — an album whose unheard tracks, the tracks of a minute or
-more never played, counted on the edition with the fewest, are above zero.
+more neither played nor marked listened by ap, counted on the edition with
+the fewest, are above zero.
 Spotify measures them. Partly heard albums are left out of the album list
 unless ap scored them or made them public.
 

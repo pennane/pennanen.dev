@@ -32,6 +32,7 @@ type PublicItem struct {
 	Parts       *PublicParts      `json:"parts,omitempty"`
 	PlayHistory *PlayHistory      `json:"playHistory,omitempty"`
 	PartOf      *PublicWhole      `json:"partOf,omitempty"`
+	Listing     Listing           `json:"listing,omitempty"`
 	By          []PublicWhole     `json:"by,omitempty"`
 	Works       []PublicWorks     `json:"works,omitempty"`
 }
@@ -44,6 +45,13 @@ type PublicWorks struct {
 }
 
 const worksListed = 1000
+
+type Listing string
+
+const (
+	OnTheList  Listing = ""
+	OffTheList Listing = "unlisted"
+)
 
 const (
 	fieldDuration  = "duration"
@@ -108,6 +116,7 @@ func withRank(item PublicItem, rank PublicRank, ranked bool) PublicItem {
 type PublicKind struct {
 	Name      string `json:"name"`
 	Shown     int    `json:"shown"`
+	Every     int    `json:"every"`
 	Untriaged int    `json:"untriaged"`
 }
 
@@ -122,8 +131,13 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
+	every, err := s.Store.CountPublic(r.Context(), k.Name, store.Everything)
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
 	untriaged, err := s.Store.CountUntriaged(r.Context(), k.Name)
-	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Untriaged: untriaged}, err)
+	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Every: every, Untriaged: untriaged}, err)
 }
 
 type Presentation struct {
@@ -227,7 +241,7 @@ func (s *Server) publicRule(r *http.Request) (publicRule, error) {
 
 const mostPublicItems = 500
 
-var publicAmong = map[string]store.Among{"": store.Listed, "listed": store.Listed, "tiered": store.Tiered}
+var publicAmong = map[string]store.Among{"": store.Listed, "listed": store.Listed, "tiered": store.Tiered, "every": store.Everything, "every-tiered": store.EveryTiered}
 
 func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
@@ -242,7 +256,7 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 	}
 	among, found := publicAmong[r.URL.Query().Get("among")]
 	if !found {
-		writeError(w, http.StatusBadRequest, "among takes listed or tiered")
+		writeError(w, http.StatusBadRequest, "among takes listed, tiered, every or every-tiered")
 		return
 	}
 	kindName := r.URL.Query().Get("kind")
@@ -552,8 +566,15 @@ func (s *Server) publicWorksOf(r *http.Request, creatorID int64) ([]PublicWorks,
 		if err != nil {
 			return nil, err
 		}
+		listed, err := s.Store.PublicIDs(r.Context(), kindName, made.OnlyListed(), worksListed)
+		if err != nil {
+			return nil, err
+		}
 		for i := range items {
 			items[i].PlayHistory = histories[i]
+			if _, on := listed[views[i].ID]; !on {
+				items[i].Listing = OffTheList
+			}
 		}
 		settings, err := s.Store.KindSettings(r.Context(), k)
 		if err != nil {

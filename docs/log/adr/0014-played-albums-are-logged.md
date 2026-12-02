@@ -26,11 +26,16 @@ heard once.
   public and keeps its page, but is left out of the kind's list and its
   count.
 - Spotify measures an album's **unheard tracks**: its tracks of a minute or
-  more never played, counted on the edition with the fewest. A kind can name
+  more neither played nor marked `listened` by ap, counted on the edition
+  with the fewest. Only ap sees the count. A kind can name
   a measure that leaves its items out of the list while it is above zero;
   albums name unheard tracks, so a **partly heard** album is not listed.
 - What ap scored or made public is always listed, whatever the floor or the
-  unheard tracks. Visibility `public` is how ap lists an album the rules leave out.
+  unheard tracks.
+- A kind's list has an **every** twin (`/log/<kind>/every`) holding all it
+  shows, listed or not, with its own pages and tiers.
+- An artist page keeps works off the list folded away behind a button; a
+  track's albums show them all. Visibility `public` is how ap lists an album the rules leave out.
 - Lists show 200 items a page; sorting works within a page. Tiers are not
   paged: they hold everything scored, or everything listed when a tier axis
   is read from a source.

@@ -184,3 +184,20 @@ func TestTiersHoldWhatApScoredWhenNoAxisIsRead(t *testing.T) {
 		t.Fatalf("tiered = %v", got)
 	}
 }
+
+func TestEveryListingHoldsWhatTheListLeavesOut(t *testing.T) {
+	l := newListing(t)
+	l.album("through", 5)
+	halfway := l.partly("halfway", 5)
+
+	if got := l.titles(store.Everything); !slices.Equal(got, []string{"halfway", "through"}) {
+		t.Fatalf("every = %v", got)
+	}
+	listed, err := l.s.PublicIDs(l.ctx, kind.Album, store.Everything.OnlyListed(), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, on := listed[halfway]; on || len(listed) != 1 {
+		t.Fatalf("listed ids = %v", listed)
+	}
+}
