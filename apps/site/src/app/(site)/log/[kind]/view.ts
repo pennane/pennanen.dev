@@ -9,7 +9,7 @@ import {
   type FieldValue,
   type ListedItem
 } from '../../../../lib/log/present'
-import type { Axis, DefaultView, KindSettings, PublicField } from '../../../../lib/log/types'
+import type { Axis, DefaultView, KindSettings, PublicField, Reading } from '../../../../lib/log/types'
 import type { Scope } from './everyItem'
 
 export const MODES = ['tiers', 'list'] as const
@@ -344,6 +344,7 @@ export type Column = {
   key: string
   name: string
   valueOf: (item: ListedItem) => Comparable | undefined
+  within?: (a: ListedItem, b: ListedItem) => number
   order: 'ascending' | 'descending'
   field?: PublicField
 }
@@ -369,19 +370,31 @@ export const sortsFor = (
   fields: PublicField[],
   settings: KindSettings | undefined
 ): Column[] => [
-  { key: RANK_SORT, name: '#', valueOf: (item) => item.rank?.place, order: 'ascending' },
+  { key: RANK_SORT, name: '#', valueOf: (item) => item.order ?? item.rank?.place, order: 'ascending' },
   { key: 'title', name: 'title', valueOf: (item) => item.title, order: 'ascending' },
   ...axes.map((axis): Column => ({
     key: axisKey(axis),
     name: axis.name,
     valueOf: (item) => divisionIndex(axis, item),
-    order: 'ascending'
+    order: 'ascending',
+    within: axis.reading ? byReading(axis.reading) : undefined
   })),
   { key: 'status', name: 'status', valueOf: (item) => item.status, order: 'ascending' },
   ...fields
     .filter((field) => SORTED_TYPES.has(field.type))
     .map((field) => fieldColumn(field, settings))
 ]
+
+const readingOf = (reading: Reading, item: ListedItem) => {
+  const value = item.values[reading.field]
+  return typeof value === 'number' ? value : Number.NEGATIVE_INFINITY
+}
+
+const byReading = (reading: Reading) => (a: ListedItem, b: ListedItem) =>
+  readingOf(reading, b) - readingOf(reading, a)
+
+const byListOrder = (a: ListedItem, b: ListedItem) =>
+  (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || byRank(a, b)
 
 const SIGNS = { ascending: 1, descending: -1 }
 
@@ -394,9 +407,9 @@ export const sortItems = (items: ListedItem[], sort: Sort, columns: Column[]) =>
     const va = column.valueOf(a)
     const vb = column.valueOf(b)
     if (va === undefined || vb === undefined) {
-      return Number(va === undefined) - Number(vb === undefined) || byRank(a, b)
+      return Number(va === undefined) - Number(vb === undefined) || byListOrder(a, b)
     }
-    return sign * compareValues(va, vb) || byRank(a, b)
+    return sign * compareValues(va, vb) || column.within?.(a, b) || byListOrder(a, b)
   })
 }
 
