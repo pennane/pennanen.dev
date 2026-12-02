@@ -38,10 +38,13 @@ lists only show today, and Letterboxd blocks paginated pages.
 
 - Data is stored redundantly on purpose. Changing a source ranking, a reader
   or the whole model needs no migration of records, only a rebuild.
-- Records are never trimmed, with one exception: Spotify's
-  `available_markets`, the list of countries a release streams in, is
-  dropped from every Spotify response before it is stored. It was most of
-  an album claim's size and nothing reads it (ADR 14). Records and takes
-  are what the backup is for.
+- Records are never trimmed, with one exception: Spotify responses lose
+  what nothing reads before they are stored. That is `available_markets`,
+  the list of countries a release streams in, which was most of an album
+  claim's size (ADR 14); `href`, `uri` and `external_urls`, which only
+  restate the id, so the reader builds the link from it; and
+  `preview_url`. They went at every depth, from stored claims too, and
+  took the database from 438 to 300 MB. Records and takes are what the
+  backup is for.
 - Observations grow forever; one row per signal per day is small enough.
 - A claim no reader can read is read again on every start.

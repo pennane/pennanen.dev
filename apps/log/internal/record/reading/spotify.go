@@ -12,10 +12,6 @@ type SpotifyImage struct {
 	Width  int64  `json:"width"`
 }
 
-type SpotifyExternalURLs struct {
-	Spotify string `json:"spotify"`
-}
-
 type SpotifyArtist struct {
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
@@ -24,8 +20,7 @@ type SpotifyArtist struct {
 	Followers  struct {
 		Total *int64 `json:"total"`
 	} `json:"followers"`
-	Images       []SpotifyImage      `json:"images"`
-	ExternalURLs SpotifyExternalURLs `json:"external_urls"`
+	Images []SpotifyImage `json:"images"`
 }
 
 type SpotifyAlbum struct {
@@ -44,8 +39,7 @@ type SpotifyAlbum struct {
 	Tracks struct {
 		Items []TracklistEntry `json:"items"`
 	} `json:"tracks"`
-	Images       []SpotifyImage      `json:"images"`
-	ExternalURLs SpotifyExternalURLs `json:"external_urls"`
+	Images []SpotifyImage `json:"images"`
 }
 
 type TracklistEntry struct {
@@ -98,7 +92,7 @@ func readSpotifyArtist(raw json.RawMessage) (map[string]any, error) {
 		"genres":     a.Genres,
 		"image":      largestImage(a.Images),
 		"spotify_id": a.ID,
-		"link":       a.ExternalURLs.Spotify,
+		"link":       spotifyLink("artist", a.ID),
 	})
 	putWhenGiven(values, "popularity", a.Popularity)
 	putWhenGiven(values, "followers", a.Followers.Total)
@@ -130,11 +124,20 @@ func readSpotifyAlbum(raw json.RawMessage) (map[string]any, error) {
 		"genres":     a.Genres,
 		"cover":      largestImage(a.Images),
 		"spotify_id": a.ID,
-		"link":       a.ExternalURLs.Spotify,
+		"link":       spotifyLink("album", a.ID),
 	})
 	putWhenGiven(values, "popularity", a.Popularity)
 	putWhenGiven(values, "tracks", a.TotalTracks)
 	return values, nil
+}
+
+const spotifyLinkHead = "https://open.spotify.com/"
+
+func spotifyLink(spotifyType, id string) string {
+	if id == "" {
+		return ""
+	}
+	return spotifyLinkHead + spotifyType + "/" + id
 }
 
 func putWhenGiven(values map[string]any, name string, given *int64) {
@@ -169,7 +172,6 @@ type SpotifyTrack struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"artists"`
-	ExternalURLs SpotifyExternalURLs `json:"external_urls"`
 }
 
 const millisecondsPerSecond = 1000
@@ -195,7 +197,7 @@ func readSpotifyTrack(raw json.RawMessage) (map[string]any, error) {
 		"cover":      largestImage(t.Album.Images),
 		"isrc":       t.ExternalIDs.ISRC,
 		"spotify_id": t.ID,
-		"link":       t.ExternalURLs.Spotify,
+		"link":       spotifyLink("track", t.ID),
 	})
 	if t.DurationMS != nil {
 		values["duration"] = secondsOf(*t.DurationMS)

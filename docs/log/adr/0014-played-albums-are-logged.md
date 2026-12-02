@@ -56,7 +56,8 @@ heard once.
   wrote on more than one, they stay apart as an overlap. The album page
   lists the longest tracklist.
 - Spotify's `available_markets` is dropped from every response before it is
-  stored, and was stripped from stored claims (ADR 4).
+  stored, and was stripped from stored claims, with the other fields
+  nothing reads (ADR 4).
 
 ## Consequences
 

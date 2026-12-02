@@ -255,7 +255,7 @@ func (c *Client) get(ctx context.Context, address string) ([]byte, error) {
 		case res.StatusCode != http.StatusOK:
 			return nil, fmt.Errorf("spotify: %s: %s", res.Status, strings.TrimSpace(string(body)))
 		default:
-			return withoutMarkets(body), nil
+			return trimmed(body), nil
 		}
 	}
 }

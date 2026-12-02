@@ -3,11 +3,12 @@ package spotify
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 )
 
-const marketsKey = "available_markets"
+var unreadKeys = []string{"available_markets", "href", "uri", "external_urls", "preview_url"}
 
-func withoutMarkets(body []byte) []byte {
+func trimmed(body []byte) []byte {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	var value any
@@ -17,22 +18,25 @@ func withoutMarkets(body []byte) []byte {
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
-	if encoder.Encode(dropMarkets(value)) != nil {
+	if encoder.Encode(dropUnread(value)) != nil {
 		return body
 	}
 	return bytes.TrimSuffix(out.Bytes(), []byte("\n"))
 }
 
-func dropMarkets(value any) any {
+func dropUnread(value any) any {
 	switch v := value.(type) {
 	case map[string]any:
-		delete(v, marketsKey)
 		for key, inner := range v {
-			v[key] = dropMarkets(inner)
+			if slices.Contains(unreadKeys, key) {
+				delete(v, key)
+				continue
+			}
+			v[key] = dropUnread(inner)
 		}
 	case []any:
 		for i, inner := range v {
-			v[i] = dropMarkets(inner)
+			v[i] = dropUnread(inner)
 		}
 	}
 	return value
