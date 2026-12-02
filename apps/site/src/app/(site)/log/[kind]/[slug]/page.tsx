@@ -156,6 +156,7 @@ const listenedWorks = (works: PublicWorks, presentation: Presentation) => ({
   title: works.title,
   items: works.items.map((work) => ({
     listed: toListed(work, presentation),
+    listing: work.listing,
     days: work.playHistory?.days ?? [],
     allTimePlays: work.playHistory?.plays ?? 0
   }))
@@ -186,25 +187,29 @@ const Parts = ({ parts }: { parts: PublicParts }) => (
   </section>
 )
 
-const Works = ({ works, presentation }: { works: PublicWorks; presentation: Presentation }) => (
-  <section>
-    <Stack gap={Gap.large} alignItems="stretch">
-      <header>
-        <WrapInBox>
-          <h3>{works.title}</h3>
-        </WrapInBox>
-      </header>
-      <ItemList items={works.items.map((work) => toListed(work, presentation))} />
-      {works.shown > works.items.length && (
-        <MetaLine>
-          <span>
-            and {works.shown - works.items.length} more {works.title}
-          </span>
-        </MetaLine>
-      )}
-    </Stack>
-  </section>
-)
+const Works = ({ works, presentation }: { works: PublicWorks; presentation: Presentation }) => {
+  const listed = works.items.filter((work) => work.listing === 'listed')
+  const more = works.shown - listed.length
+  return (
+    <section>
+      <Stack gap={Gap.large} alignItems="stretch">
+        <header>
+          <WrapInBox>
+            <h3>{works.title}</h3>
+          </WrapInBox>
+        </header>
+        <ItemList items={listed.map((work) => toListed(work, presentation))} />
+        {more > 0 && (
+          <MetaLine>
+            <span>
+              and {more} more {works.title}
+            </span>
+          </MetaLine>
+        )}
+      </Stack>
+    </section>
+  )
+}
 
 const Visions = ({ prose }: { prose: string }) => (
   <section>

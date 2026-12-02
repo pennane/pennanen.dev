@@ -97,7 +97,11 @@ const publicItemSchema = z.object({
     .transform((takes) => takes ?? []),
   parts: partsSchema,
   playHistory: playHistorySchema,
-  partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined)
+  partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined),
+  listing: z
+    .enum(['unlisted'])
+    .nullish()
+    .transform((listing) => listing ?? 'listed')
 })
 
 const publicPageSchema = publicItemSchema.extend({
@@ -118,7 +122,20 @@ const publicPageSchema = publicItemSchema.extend({
     .transform((works) => works ?? [])
 })
 
-const publicKindSchema = z.object({ name: z.string(), shown: z.number(), untriaged: z.number() })
+const publicKindSchema = z.object({
+  name: z.string(),
+  shown: z.number(),
+  every: z.number(),
+  untriaged: z.number()
+})
+
+export const REACHES = ['listed', 'every'] as const
+
+export type Reach = (typeof REACHES)[number]
+
+const LISTED_AMONG: Record<Reach, string> = { listed: 'listed', every: 'every' }
+
+const TIERED_AMONG: Record<Reach, string> = { listed: 'tiered', every: 'every-tiered' }
 
 export type PublicItem = z.infer<typeof publicItemSchema>
 
@@ -226,10 +243,11 @@ export const logPublic = {
     if (!response.ok) throw failure(response)
     return publicKindSchema.parse(await response.json())
   },
-  items: async (kind: string, page = 1) => {
+  items: async (kind: string, page = 1, reach: Reach = 'listed') => {
     const response = await fetchPublic(
       `/public/items?${new URLSearchParams({
         kind,
+        among: LISTED_AMONG[reach],
         limit: String(LISTED_AT_MOST),
         offset: String((page - 1) * LISTED_AT_MOST)
       })}`
@@ -237,13 +255,13 @@ export const logPublic = {
     if (!response.ok) throw failure(response)
     return z.array(publicItemSchema).parse(await response.json())
   },
-  tiered: async (kind: string) => {
+  tiered: async (kind: string, reach: Reach = 'listed') => {
     const tiered: PublicItem[] = []
     for (let offset = 0; ; offset += TIERED_AT_MOST) {
       const response = await fetchPublic(
         `/public/items?${new URLSearchParams({
           kind,
-          among: 'tiered',
+          among: TIERED_AMONG[reach],
           limit: String(TIERED_AT_MOST),
           offset: String(offset)
         })}`

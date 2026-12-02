@@ -1,14 +1,22 @@
 import Link from 'next/link'
 import logStyles from '../components/log.module.css'
 
-export const pageHref = (kind: string, page: number) =>
-  page === 1 ? `/log/${kind}` : `/log/${kind}/page/${page}`
+const FIRST_NUMBERED_PAGE = 2
 
-export type Paging = { kind: string; page: number; pages: number }
+export const pageOf = (page: string) => {
+  const number = Number(page)
+  return Number.isInteger(number) && number >= FIRST_NUMBERED_PAGE && String(number) === page
+    ? number
+    : undefined
+}
 
-export const Pager = ({ kind, page, pages, search }: Paging & { search: string }) => {
+export const pageHref = (base: string, page: number) => (page === 1 ? base : `${base}/page/${page}`)
+
+export type Paging = { kind: string; base: string; page: number; pages: number }
+
+export const Pager = ({ base, page, pages, search }: Paging & { search: string }) => {
   if (pages <= 1) return null
-  const hrefOf = (to: number) => pageHref(kind, to) + search
+  const hrefOf = (to: number) => pageHref(base, to) + search
   return (
     <nav className={logStyles.pager} aria-label="pages">
       {page > 1 ? <Link href={hrefOf(page - 1)}>← previous</Link> : <span />}

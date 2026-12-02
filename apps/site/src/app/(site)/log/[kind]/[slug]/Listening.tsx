@@ -24,7 +24,7 @@ import {
   type Grain
 } from '../../../../../lib/log/plays'
 import type { ListedItem } from '../../../../../lib/log/present'
-import type { PlayHistory } from '../../../../../lib/log/public-api'
+import type { PlayHistory, PublicItem } from '../../../../../lib/log/public-api'
 import { ItemList } from '../../components/ItemRow'
 import styles from './item.module.css'
 
@@ -40,7 +40,12 @@ export type ListenedPart = {
 export type ListenedWorks = {
   kind: string
   title: string
-  items: { listed: ListedItem; days: number[]; allTimePlays: number }[]
+  items: {
+    listed: ListedItem
+    listing: PublicItem['listing']
+    days: number[]
+    allTimePlays: number
+  }[]
 }
 
 const PRESETS = ['all-time', 'last-12-months', 'last-30-days'] as const
@@ -310,33 +315,56 @@ const Parts = ({
   </section>
 )
 
+const offTheListPhrase = (count: number, title: string) => `${count} more ${title} off the list`
+
 const Works = ({
   works,
   listed,
-  more
+  more,
+  unlisted
 }: {
   works: ListenedWorks
   listed: ListedItem[]
   more: number
-}) => (
-  <section>
-    <Stack gap={Gap.large} alignItems="stretch">
-      <header>
-        <WrapInBox>
-          <h3>{works.title}</h3>
-        </WrapInBox>
-      </header>
-      <ItemList items={listed} />
-      {more > 0 && (
-        <MetaLine>
-          <span>
-            and {more} more {works.title}
-          </span>
-        </MetaLine>
-      )}
-    </Stack>
-  </section>
-)
+  unlisted: ListedItem[]
+}) => {
+  const [offTheList, setOffTheList] = useState<'hidden' | 'shown'>('hidden')
+  return (
+    <section>
+      <Stack gap={Gap.large} alignItems="stretch">
+        <header>
+          <WrapInBox>
+            <h3>{works.title}</h3>
+          </WrapInBox>
+        </header>
+        <ItemList items={listed} />
+        {more > 0 && (
+          <MetaLine>
+            <span>
+              and {more} more {works.title}
+            </span>
+          </MetaLine>
+        )}
+        {unlisted.length > 0 && (
+          <button
+            type="button"
+            className={styles.reveal}
+            aria-expanded={offTheList === 'shown'}
+            onClick={() => setOffTheList(offTheList === 'shown' ? 'hidden' : 'shown')}
+          >
+            {offTheList === 'shown' ? 'hide' : 'show'}{' '}
+            {offTheListPhrase(unlisted.length, works.title)}
+          </button>
+        )}
+        {offTheList === 'shown' && (
+          <div className={styles.offTheList}>
+            <ItemList items={unlisted} />
+          </div>
+        )}
+      </Stack>
+    </section>
+  )
+}
 
 export const Listening = ({
   history,
@@ -380,19 +408,26 @@ export const Listening = ({
   const worksShown = unpackedWorks
     .map(({ works: each, items }) => {
       const played = items
-        .map(({ listed, byDay: workDays, allTimePlays }) => ({
+        .map(({ listed, listing, byDay: workDays, allTimePlays }) => ({
           listed,
+          listing,
           plays: isAllTime ? allTimePlays : playedIn(workDays)
         }))
         .filter(({ plays }) => plays > 0)
         .sort((a, b) => b.plays - a.plays)
+      const onTheList = played.filter(({ listing }) => listing === 'listed')
       return {
         works: each,
-        listed: played.slice(0, WORKS_SHOWN).map(({ listed, plays }) => withPlays(listed, plays)),
-        more: Math.max(0, played.length - WORKS_SHOWN)
+        listed: onTheList
+          .slice(0, WORKS_SHOWN)
+          .map(({ listed, plays }) => withPlays(listed, plays)),
+        more: Math.max(0, onTheList.length - WORKS_SHOWN),
+        unlisted: played
+          .filter(({ listing }) => listing === 'unlisted')
+          .map(({ listed, plays }) => withPlays(listed, plays))
       }
     })
-    .filter(({ listed }) => listed.length > 0)
+    .filter(({ listed, unlisted }) => listed.length + unlisted.length > 0)
   return (
     <>
       <section>
@@ -410,8 +445,8 @@ export const Listening = ({
         </Stack>
       </section>
       {parts && partsShown.length > 0 && <Parts title={parts.title} items={partsShown} />}
-      {worksShown.map(({ works: each, listed, more }) => (
-        <Works key={each.kind} works={each} listed={listed} more={more} />
+      {worksShown.map(({ works: each, listed, more, unlisted }) => (
+        <Works key={each.kind} works={each} listed={listed} more={more} unlisted={unlisted} />
       ))}
     </>
   )

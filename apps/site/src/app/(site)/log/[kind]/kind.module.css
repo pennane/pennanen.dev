@@ -13,27 +13,32 @@
 
 .switch {
   display: inline-flex;
+  align-self: flex-start;
   border: 1px solid var(--line-color);
   border-radius: 0.25rem;
   overflow: hidden;
   font-size: 0.875rem;
 }
 
-.switch button {
+.switch button,
+.switch a {
   padding: 0.25rem 0.75rem;
   border: none;
   background: transparent;
   color: var(--foreground-secondary);
   font: inherit;
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.switch button + button {
+.switch button + button,
+.switch a + a {
   border-left: 1px solid var(--line-color);
 }
 
-.switch button[aria-pressed='true'] {
+.switch button[aria-pressed='true'],
+.switch a[aria-current='page'] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }

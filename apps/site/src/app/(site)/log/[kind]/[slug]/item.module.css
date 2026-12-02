@@ -258,3 +258,24 @@
   padding-left: 0.2rem;
   border-left: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent);
 }
+
+.reveal {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--foreground-secondary);
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.reveal:hover {
+  color: var(--accent);
+}
+
+.offTheList {
+  opacity: 0.6;
+}

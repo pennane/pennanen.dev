@@ -2,30 +2,65 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Gap, Stack } from '../../../../components/Stack'
-import { LISTED_AT_MOST, logPublic } from '../../../../lib/log/public-api'
+import { LISTED_AT_MOST, logPublic, type Reach } from '../../../../lib/log/public-api'
 import { isPublicKind, kindTitle, toListed } from '../../../../lib/log/present'
 import { Prose } from '../components/Prose'
 import logStyles from '../components/log.module.css'
 import { DefaultBoard, KindBrowser } from './KindBrowser'
+import styles from './kind.module.css'
 import { pageHref } from './Pager'
 
 export const pagesOf = (shown: number) => Math.max(1, Math.ceil(shown / LISTED_AT_MOST))
 
-export const KindListing = async ({ kind, page }: { kind: string; page: number }) => {
+export const reachBase = (kind: string, reach: Reach) =>
+  reach === 'listed' ? `/log/${kind}` : `/log/${kind}/every`
+
+const ReachSwitch = ({
+  kind,
+  reach,
+  counts
+}: {
+  kind: string
+  reach: Reach
+  counts: Record<Reach, number>
+}) => (
+  <nav className={styles.switch} aria-label="which">
+    <Link href={reachBase(kind, 'listed')} aria-current={reach === 'listed' ? 'page' : undefined}>
+      listed {counts.listed}
+    </Link>
+    <Link href={reachBase(kind, 'every')} aria-current={reach === 'every' ? 'page' : undefined}>
+      all {counts.every}
+    </Link>
+  </nav>
+)
+
+export const KindListing = async ({
+  kind,
+  page,
+  reach
+}: {
+  kind: string
+  page: number
+  reach: Reach
+}) => {
   const presentation = await logPublic.presentation()
   if (!isPublicKind(presentation, kind)) notFound()
-  const [listed, tieredItems, { shown, untriaged }] = await Promise.all([
-    logPublic.items(kind, page),
-    logPublic.tiered(kind),
+  const [listed, tieredItems, counted] = await Promise.all([
+    logPublic.items(kind, page, reach),
+    logPublic.tiered(kind, reach),
     logPublic.kind(kind)
   ])
+  const counts: Record<Reach, number> = { listed: counted.shown, every: counted.every }
+  const shown = counts[reach]
   const pages = pagesOf(shown)
   if (page > pages) notFound()
   const title = kindTitle(presentation, kind)
   const description = presentation.kinds[kind]?.description.trim() ?? ''
   const items = listed.map((item) => toListed(item, presentation))
   const tiered = tieredItems.map((item) => toListed(item, presentation))
-  const paging = { kind, page, pages }
+  const base = reachBase(kind, reach)
+  const paging = { kind, base, page, pages }
+  const heading = reach === 'listed' ? title : `all ${title}`
 
   return (
     <Stack gap={Gap.large} alignItems="stretch">
@@ -34,13 +69,14 @@ export const KindListing = async ({ kind, page }: { kind: string; page: number }
         <span aria-hidden>/</span>
         {page > 1 && (
           <>
-            <Link href={pageHref(kind, 1)}>{title}</Link>
+            <Link href={pageHref(base, 1)}>{heading}</Link>
             <span aria-hidden>/</span>
           </>
         )}
       </nav>
-      <h1>{page > 1 ? `${title}, page ${page}` : title}</h1>
-      {page === 1 && description && <Prose markdown={description} />}
+      <h1>{page > 1 ? `${heading}, page ${page}` : heading}</h1>
+      {page === 1 && reach === 'listed' && description && <Prose markdown={description} />}
+      {counts.every > counts.listed && <ReachSwitch kind={kind} reach={reach} counts={counts} />}
       {items.length === 0 && tiered.length === 0 ? (
         <p className={logStyles.empty}>Nothing here yet.</p>
       ) : (
@@ -50,9 +86,9 @@ export const KindListing = async ({ kind, page }: { kind: string; page: number }
           <KindBrowser items={items} tiered={tiered} shown={shown} paging={paging} />
         </Suspense>
       )}
-      {untriaged > 0 && (
+      {counted.untriaged > 0 && (
         <p className={logStyles.unsorted}>
-          and {untriaged} {title} still unsorted
+          and {counted.untriaged} {title} still unsorted
         </p>
       )}
     </Stack>

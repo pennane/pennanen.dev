@@ -32,5 +32,5 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function KindPage({ params }: { params: Params }) {
   const { kind } = await params
-  return <KindListing kind={kind} page={1} />
+  return <KindListing kind={kind} page={1} reach="listed" />
 }
