@@ -247,3 +247,21 @@ func TestBuildAnItemOnlyInAYearTopHasAPeak(t *testing.T) {
 		t.Errorf("peak = %q, want 2020-02", got.Peaks[steady])
 	}
 }
+
+func TestBuildNowCountsThePlaysOfTheLastThirtyDays(t *testing.T) {
+	got := Build(heard("2020-02-10T00:00:00Z",
+		played(1, "2020-01-05T00:00:00Z", 30),
+		played(2, "2020-01-25T00:00:00Z", 40),
+		played(3, "2020-02-09T00:00:00Z", 2),
+	))
+	last := got.Months[len(got.Months)-1]
+	if !slices.Equal(ids(last.Top), []int64{2, 1, 3}) {
+		t.Fatalf("now top = %v, want [2 1 3]", ids(last.Top))
+	}
+	if !slices.Equal(plays(last.Top), []float64{40, 0, 2}) {
+		t.Errorf("now plays = %v, want [40 0 2]", plays(last.Top))
+	}
+	if !slices.Equal(plays(got.Months[0].Top), []float64{40, 30}) {
+		t.Errorf("january plays = %v, want [40 30]", plays(got.Months[0].Top))
+	}
+}

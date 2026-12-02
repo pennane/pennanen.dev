@@ -13,6 +13,8 @@ const QuietBelow = 30
 
 const playsShownPer = 100
 
+const nowPlaysWindow = 30 * 24 * time.Hour
+
 const monthLayout = "2006-01"
 const yearLayout = "2006"
 
@@ -67,9 +69,10 @@ type Timeline struct {
 }
 
 type monthEnd struct {
-	label   string
-	at      time.Time
-	through time.Time
+	label      string
+	at         time.Time
+	through    time.Time
+	playsSince time.Time
 }
 
 type heardMonth struct {
@@ -102,11 +105,9 @@ func Build(in Input) Timeline {
 		for item := range scores {
 			scores[item] *= fade
 		}
-		inMonth := map[int64]float64{}
 		for ; next < len(plays) && plays[next].At.Before(end.through); next++ {
 			p := plays[next]
 			scores[p.ItemID] += p.Plays * faded(end.at.Sub(p.At), in.HalfLife)
-			inMonth[p.ItemID] += p.Plays
 		}
 		previous = end.at
 		switch quietness[end.label] {
@@ -116,7 +117,7 @@ func Build(in Input) Timeline {
 			}
 		case Heard:
 			eligible := eligibleOf(scores, ranks)
-			held = ranked(eligible, inMonth)
+			held = ranked(eligible, playsBetween(plays, end.playsSince, end.through))
 			months = append(months, Month{At: end.label, Quiet: Heard, Top: held})
 			heards = append(heards, heardMonth{label: end.label, scores: eligible})
 		}
@@ -153,9 +154,9 @@ func monthEnds(first, now time.Time) []monthEnd {
 	for {
 		end := start.AddDate(0, 1, 0)
 		if end.After(now) {
-			return append(ends, monthEnd{label: now.UTC().Format(monthLayout), at: now, through: now.Add(time.Nanosecond)})
+			return append(ends, monthEnd{label: now.UTC().Format(monthLayout), at: now, through: now.Add(time.Nanosecond), playsSince: now.Add(-nowPlaysWindow)})
 		}
-		ends = append(ends, monthEnd{label: start.Format(monthLayout), at: end, through: end})
+		ends = append(ends, monthEnd{label: start.Format(monthLayout), at: end, through: end, playsSince: start})
 		start = end
 	}
 }
@@ -265,4 +266,15 @@ func peaksOf(heards []heardMonth, months []Month, years []Year) map[int64]string
 
 func inHundredths(plays float64) float64 {
 	return math.Round(plays*playsShownPer) / playsShownPer
+}
+
+func playsBetween(plays []Play, since, through time.Time) map[int64]float64 {
+	byTime := func(p Play, t time.Time) int { return p.At.Compare(t) }
+	from, _ := slices.BinarySearchFunc(plays, since, byTime)
+	to, _ := slices.BinarySearchFunc(plays, through, byTime)
+	between := map[int64]float64{}
+	for _, p := range plays[from:max(from, to)] {
+		between[p.ItemID] += p.Plays
+	}
+	return between
 }
