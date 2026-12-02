@@ -9,9 +9,10 @@ const (
 	Album  = "album"
 	Track  = "track"
 
-	FieldListening   = "listening"
-	FieldPlays       = "plays"
-	FieldAllTimeRank = "all_time_rank"
+	FieldListening     = "listening"
+	FieldPlays         = "plays"
+	FieldAllTimeRank   = "all_time_rank"
+	FieldUnheardTracks = "unheard_tracks"
 
 	Listening = "listening"
 	Listened  = "listened"
@@ -63,7 +64,7 @@ func init() {
 		RankedAxis:      Prestige,
 		IdentitySource:  record.SourceSpotifyAlbum,
 		UnrankedOrder:   FieldListening,
-		UnlistedTag:     TagPartlyHeard,
+		UnlistedWhile:   FieldUnheardTracks,
 		Fields: []Field{
 			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			{Name: "artists", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
@@ -75,6 +76,7 @@ func init() {
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			listeningField,
 			measuredBySpotify(FieldPlays),
+			measuredBySpotify(FieldUnheardTracks),
 			{Name: "cover", Type: Picture, Shape: Square, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			{Name: "spotify_id", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},

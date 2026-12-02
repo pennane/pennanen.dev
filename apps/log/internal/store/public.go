@@ -10,17 +10,17 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
-const playsOfItem = `coalesce(
-		(SELECT json_extract(pv.verdicts, '$.values.` + kind.FieldPlays + `') FROM item_verdict pv WHERE pv.item_id = i.id),
-		(SELECT max(pm.value) FROM measure pm WHERE pm.item_id = i.id AND pm.field = '` + kind.FieldPlays + `'), 0)`
+func measuredOfItem(field string) string {
+	return `coalesce(
+		(SELECT json_extract(pv.verdicts, '$.values.` + field + `') FROM item_verdict pv WHERE pv.item_id = i.id),
+		(SELECT max(pm.value) FROM measure pm WHERE pm.item_id = i.id AND pm.field = '` + field + `'), 0)`
+}
+
+var playsOfItem = measuredOfItem(kind.FieldPlays)
 
 const scoredByAp = "EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id)"
 
 const scoredFirst = scoredByAp + " DESC"
-
-const taggedByItsNewestWord = `coalesce((
-	SELECT w.presence FROM tag_word w WHERE w.item_id = i.id AND w.tag = ?
-	ORDER BY coalesce(w.said_at, '') DESC, w.said_by = 'ap' DESC, w.said_by LIMIT 1), '') = 'added'`
 
 type Reach int
 
@@ -172,9 +172,8 @@ func listedWhere(kindName string, settings KindSettings) (string, []any, error) 
 	if settings.ListedFromPlays > 0 {
 		rules, args = append(rules, playsOfItem+" >= ?"), append(args, settings.ListedFromPlays)
 	}
-	if k, found := kind.Get(kindName); found && k.UnlistedTag != "" {
-		rules = append(rules, "NOT "+taggedByItsNewestWord)
-		args = append(args, k.UnlistedTag)
+	if k, found := kind.Get(kindName); found && k.UnlistedWhile != "" {
+		rules = append(rules, measuredOfItem(k.UnlistedWhile)+" = 0")
 	}
 	if len(rules) == 0 {
 		return "1", nil, nil

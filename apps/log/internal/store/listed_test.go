@@ -19,23 +19,20 @@ type listing struct {
 	partlyHeard []int64
 }
 
-const partlyHeardSince = "2025-01-01T00:00:00Z"
-
 func newListing(t *testing.T) *listing {
 	l := &listing{t: t, ctx: context.Background(), plays: map[int64]int64{}}
 	l.s, _ = openStoreProposing(t, rule.Proposer{
 		Source: measuringSource,
 		Propose: func(context.Context, record.Queryer) ([]rule.Proposal, error) {
-			proposals := []rule.Proposal{}
-			for _, id := range l.partlyHeard {
-				proposals = append(proposals, rule.Proposal{ItemID: id, Rule: "heard", Subject: rule.SubjectTag, Value: kind.TagPartlyHeard, Strength: rule.Applying, ChangedAt: partlyHeardSince})
-			}
-			return proposals, nil
+			return nil, nil
 		},
 		Measure: func(context.Context, record.Queryer) ([]rule.Measure, error) {
 			measures := []rule.Measure{}
 			for id, count := range l.plays {
 				measures = append(measures, rule.Measure{ItemID: id, Field: kind.FieldPlays, Value: count})
+			}
+			for _, id := range l.partlyHeard {
+				measures = append(measures, rule.Measure{ItemID: id, Field: kind.FieldUnheardTracks, Value: 2})
 			}
 			return measures, nil
 		},

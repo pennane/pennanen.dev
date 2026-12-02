@@ -59,7 +59,7 @@ type artistSnapshot struct {
 	shortTerm map[int64]struct{}
 }
 
-func propose(r records, mainArtists []mainArtist, releases []release, editions []edition) []rule.Proposal {
+func propose(r records, mainArtists []mainArtist, releases []release) []rule.Proposal {
 	albums := map[int64]heardTimes{}
 	for _, s := range r.saves {
 		album := albums[s.itemID]
@@ -108,13 +108,9 @@ func propose(r records, mainArtists []mainArtist, releases []release, editions [
 			firstSavedBehind[link.artistID] = earlier(firstSavedBehind[link.artistID], saved)
 		}
 	}
-	partlyHeard := partlyHeardOf(editions, r.items.tracks, firstPlayed)
 	byItem := map[int64][]rule.Proposal{}
 	for itemID, album := range albums {
 		byItem[itemID] = append(byItem[itemID], albumProposals(itemID, album)...)
-		if _, partly := partlyHeard[itemID]; partly && album.firstHeard != "" {
-			byItem[itemID] = append(byItem[itemID], rule.Proposal{ItemID: itemID, Rule: RuleAlbum, Subject: rule.SubjectTag, Value: kind.TagPartlyHeard, Strength: rule.Applying, ChangedAt: album.firstHeard})
-		}
 	}
 	for itemID, listed := range firstListed {
 		byItem[itemID] = append(byItem[itemID], artistProposals(itemID, listed, snapshots, firstSavedBehind[itemID])...)
@@ -195,25 +191,45 @@ func mainReleasesOf(releases []release, firstPlayed map[int64]string) map[int64]
 	return main
 }
 
-func partlyHeardOf(editions []edition, trackItems map[string]int64, firstPlayed map[int64]string) map[int64]struct{} {
-	played := func(t editionTrack) bool {
-		itemID, known := trackItems[t.spotifyID]
-		_, heard := firstPlayed[itemID]
-		return known && heard
-	}
-	missed := func(t editionTrack) bool { return t.seconds >= shortestHeardTrackSeconds && !played(t) }
-	partly, through := map[int64]struct{}{}, map[int64]struct{}{}
-	for _, e := range editions {
-		if slices.ContainsFunc(e.tracks, missed) {
-			partly[e.albumID] = struct{}{}
-		} else {
-			through[e.albumID] = struct{}{}
+func unheardTracksOf(editions []edition, r records) map[int64]int64 {
+	played := map[int64]struct{}{}
+	for _, p := range r.plays {
+		if itemID, known := r.items.tracks[p.track]; known {
+			played[itemID] = struct{}{}
 		}
 	}
-	for albumID := range through {
-		delete(partly, albumID)
+	heard := func(t editionTrack) bool {
+		itemID, known := r.items.tracks[t.spotifyID]
+		_, wasPlayed := played[itemID]
+		return known && wasPlayed
 	}
-	return partly
+	unheard := func(e edition) int64 {
+		var count int64
+		for _, t := range e.tracks {
+			if t.seconds >= shortestHeardTrackSeconds && !heard(t) {
+				count++
+			}
+		}
+		return count
+	}
+	fewest := map[int64]int64{}
+	for _, e := range editions {
+		count := unheard(e)
+		if least, seen := fewest[e.albumID]; !seen || count < least {
+			fewest[e.albumID] = count
+		}
+	}
+	return fewest
+}
+
+func unheardMeasures(editions []edition, r records) []rule.Measure {
+	var measures []rule.Measure
+	for albumID, count := range unheardTracksOf(editions, r) {
+		if count > 0 {
+			measures = append(measures, rule.Measure{ItemID: albumID, Field: kind.FieldUnheardTracks, Value: count})
+		}
+	}
+	return measures
 }
 
 func albumProposals(itemID int64, album heardTimes) []rule.Proposal {
@@ -296,11 +312,7 @@ func loadAndPropose(ctx context.Context, q record.Queryer) ([]rule.Proposal, err
 	if err != nil {
 		return nil, err
 	}
-	editions, err := editionsOfAlbums(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	return propose(r, links, releases, editions), nil
+	return propose(r, links, releases), nil
 }
 
 func editionsOfAlbums(ctx context.Context, q record.Queryer) ([]edition, error) {
@@ -391,8 +403,12 @@ func measure(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
 	if err != nil {
 		return nil, err
 	}
+	editions, err := editionsOfAlbums(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	albums, artists := weights(r, mainArtists)
-	measures := append(trackMeasures(r), albumMeasures(r)...)
+	measures := append(append(trackMeasures(r), albumMeasures(r)...), unheardMeasures(editions, r)...)
 	for _, weighing := range []struct {
 		kind    string
 		weights map[int64]float64
