@@ -61,9 +61,6 @@ func run() error {
 		return fmt.Errorf("re-read claims: %w", err)
 	}
 	slog.Info("claims re-read at start", "count", reread)
-	if err := st.ProposeAll(ctx); err != nil {
-		return fmt.Errorf("propose at start: %w", err)
-	}
 
 	notifier := &revalidate.Notifier{
 		URL:      os.Getenv("REVALIDATE_URL"),
@@ -192,6 +189,7 @@ func run() error {
 		defer cancel()
 		httpServer.Shutdown(shutdown)
 	}()
+	go proposeWhileServing(ctx, st)
 	slog.Info("log listening", "addr", httpServer.Addr, "db", dbPath)
 	if err := httpServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
@@ -216,4 +214,10 @@ func env(name, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func proposeWhileServing(ctx context.Context, st *store.Store) {
+	if err := st.ProposeAll(ctx); err != nil {
+		slog.Error("propose at start", "err", err)
+	}
 }
