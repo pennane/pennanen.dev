@@ -41,13 +41,13 @@ heard once.
   unheard tracks.
 - A kind's list has an **every** twin (`/log/<kind>/every`) holding all it
   shows, listed or not, with its own pages and tiers.
-- An artist page keeps works off the list folded away behind a button; a
+- An artist page keeps works off the list folded away behind a toggle by the heading; a
   track's albums show them all. Visibility `public` is how ap lists an album the rules leave out.
 - Lists show 200 items a page; sorting works within a page. Tiers are not
   paged: they hold everything scored, or everything listed when a tier axis
   is read from a source.
 - An artist page carries every public work with its play days; the site
-  shows the ten most played for the chosen stretch of time.
+  shows every listed one played in the chosen stretch of time, most played first.
 - **Editions** of one release are one album: Spotify albums sharing a main
   artist, a release type and a title (case and spacing aside) settle onto one
   item through a `spotify-release` identity. Editions already logged apart

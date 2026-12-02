@@ -63,7 +63,6 @@ const PRESET_LABELS: Record<Preset, string> = {
 }
 
 const PLAYS_FACT = 'plays'
-const WORKS_SHOWN = 10
 const CHART_HEIGHT = 100
 const BAR_WIDTH = 0.7
 const BAR_INSET = (1 - BAR_WIDTH) / 2
@@ -315,47 +314,38 @@ const Parts = ({
   </section>
 )
 
-const offTheListPhrase = (count: number, title: string) => `${count} more ${title} off the list`
+const offTheListPhrase = (count: number) => `${count} off the list`
 
 const Works = ({
   works,
   listed,
-  more,
   unlisted
 }: {
   works: ListenedWorks
   listed: ListedItem[]
-  more: number
   unlisted: ListedItem[]
 }) => {
   const [offTheList, setOffTheList] = useState<'hidden' | 'shown'>('hidden')
   return (
     <section>
       <Stack gap={Gap.large} alignItems="stretch">
-        <header>
+        <header className={styles.worksHeading}>
           <WrapInBox>
             <h3>{works.title}</h3>
           </WrapInBox>
+          {unlisted.length > 0 && (
+            <button
+              type="button"
+              className={styles.reveal}
+              aria-expanded={offTheList === 'shown'}
+              onClick={() => setOffTheList(offTheList === 'shown' ? 'hidden' : 'shown')}
+            >
+              {offTheList === 'shown' ? '−' : '+'}
+              {offTheListPhrase(unlisted.length)}
+            </button>
+          )}
         </header>
         <ItemList items={listed} />
-        {more > 0 && (
-          <MetaLine>
-            <span>
-              and {more} more {works.title}
-            </span>
-          </MetaLine>
-        )}
-        {unlisted.length > 0 && (
-          <button
-            type="button"
-            className={styles.reveal}
-            aria-expanded={offTheList === 'shown'}
-            onClick={() => setOffTheList(offTheList === 'shown' ? 'hidden' : 'shown')}
-          >
-            {offTheList === 'shown' ? 'hide' : 'show'}{' '}
-            {offTheListPhrase(unlisted.length, works.title)}
-          </button>
-        )}
         {offTheList === 'shown' && (
           <div className={styles.offTheList}>
             <ItemList items={unlisted} />
@@ -418,10 +408,7 @@ export const Listening = ({
       const onTheList = played.filter(({ listing }) => listing === 'listed')
       return {
         works: each,
-        listed: onTheList
-          .slice(0, WORKS_SHOWN)
-          .map(({ listed, plays }) => withPlays(listed, plays)),
-        more: Math.max(0, onTheList.length - WORKS_SHOWN),
+        listed: onTheList.map(({ listed, plays }) => withPlays(listed, plays)),
         unlisted: played
           .filter(({ listing }) => listing === 'unlisted')
           .map(({ listed, plays }) => withPlays(listed, plays))
@@ -445,8 +432,8 @@ export const Listening = ({
         </Stack>
       </section>
       {parts && partsShown.length > 0 && <Parts title={parts.title} items={partsShown} />}
-      {worksShown.map(({ works: each, listed, more, unlisted }) => (
-        <Works key={each.kind} works={each} listed={listed} more={more} unlisted={unlisted} />
+      {worksShown.map(({ works: each, listed, unlisted }) => (
+        <Works key={each.kind} works={each} listed={listed} unlisted={unlisted} />
       ))}
     </>
   )

@@ -259,16 +259,21 @@
   border-left: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent);
 }
 
+.worksHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .reveal {
-  align-self: flex-start;
+  flex-shrink: 0;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--foreground-secondary);
   font: inherit;
   font-size: 0.875rem;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
   cursor: pointer;
 }
 
