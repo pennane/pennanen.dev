@@ -75,6 +75,7 @@ type KindSettings struct {
 	DefaultView        View                       `json:"defaultView"`
 	AxesWithoutTiers   []string                   `json:"axesWithoutTiers"`
 	AxesWithoutColumns []string                   `json:"axesWithoutColumns"`
+	AxesWithoutRows    []string                   `json:"axesWithoutRows"`
 	FieldUses          map[string][]kind.FieldUse `json:"fieldUses"`
 	StatusUses         []kind.FieldUse            `json:"statusUses"`
 	FieldNames         map[string]string          `json:"fieldNames"`
@@ -310,6 +311,7 @@ func DefaultKindSettings(k kind.Kind) KindSettings {
 		DefaultView:        AutoView,
 		AxesWithoutTiers:   []string{},
 		AxesWithoutColumns: []string{},
+		AxesWithoutRows:    []string{},
 		FieldUses:          uses,
 		StatusUses:         slices.Clone(kind.FieldUses),
 		FieldNames:         map[string]string{},
@@ -327,6 +329,9 @@ func (ks KindSettings) filledFrom(defaults KindSettings) KindSettings {
 	}
 	if ks.AxesWithoutColumns == nil {
 		ks.AxesWithoutColumns = defaults.AxesWithoutColumns
+	}
+	if ks.AxesWithoutRows == nil {
+		ks.AxesWithoutRows = defaults.AxesWithoutRows
 	}
 	if ks.StatusUses == nil {
 		ks.StatusUses = defaults.StatusUses
@@ -357,6 +362,7 @@ func (ks KindSettings) withoutStale(k kind.Kind, axes Axes) KindSettings {
 	ks.Axes = slices.DeleteFunc(ks.Axes, func(axis string) bool { return !axes.Has(axis) })
 	ks.AxesWithoutTiers = slices.DeleteFunc(ks.AxesWithoutTiers, func(axis string) bool { return !ks.Uses(axis) })
 	ks.AxesWithoutColumns = slices.DeleteFunc(ks.AxesWithoutColumns, func(axis string) bool { return !ks.Uses(axis) })
+	ks.AxesWithoutRows = slices.DeleteFunc(ks.AxesWithoutRows, func(axis string) bool { return !ks.Uses(axis) })
 	maps.DeleteFunc(ks.FieldUses, func(key string, _ []kind.FieldUse) bool { _, known := k.PublicField(key); return !known })
 	maps.DeleteFunc(ks.FieldNames, func(key string, _ string) bool { _, known := k.PublicField(key); return !known })
 	if validOverviewSort(k, ks, ks.Overview.Sort) != nil {
@@ -456,6 +462,11 @@ func validPublicSettings(k kind.Kind, settings KindSettings) error {
 	for _, axis := range settings.AxesWithoutColumns {
 		if !settings.Uses(axis) {
 			return fmt.Errorf("%w: %s has no axis %q to leave out of the list", ErrInvalid, k.Name, axis)
+		}
+	}
+	for _, axis := range settings.AxesWithoutRows {
+		if !settings.Uses(axis) {
+			return fmt.Errorf("%w: %s has no axis %q to leave out of its rows", ErrInvalid, k.Name, axis)
 		}
 	}
 	for key, uses := range settings.FieldUses {

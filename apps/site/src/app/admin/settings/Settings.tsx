@@ -414,6 +414,22 @@ export const KindSettingsForm = ({
         </div>
       </Section>
 
+      <Section label="rows" hint="axes shown on an item's row, as on the log page">
+        <div className={editor.chips}>
+          {settings.axes.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={editor.chip}
+              aria-pressed={!settings.axesWithoutRows.includes(key)}
+              onClick={() => change({ axesWithoutRows: toggledIn(settings.axesWithoutRows, key) })}
+            >
+              {nameOf(key)}
+            </button>
+          ))}
+        </div>
+      </Section>
+
       <Section label="list columns" hint="axes with a column in the public list">
         <div className={editor.chips}>
           {settings.axes.map((key) => (

@@ -94,6 +94,7 @@ export type KindSettings = {
   defaultView: DefaultView
   axesWithoutTiers: string[]
   axesWithoutColumns: string[]
+  axesWithoutRows: string[]
   fieldUses: Record<string, FieldUse[]>
   statusUses: FieldUse[]
   fieldNames: Record<string, string>

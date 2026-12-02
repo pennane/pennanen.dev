@@ -197,6 +197,7 @@ const presentationSchema = z.object({
       defaultView: z.enum(DEFAULT_VIEWS).catch('auto'),
       axesWithoutTiers: z.array(z.string()).catch([]),
       axesWithoutColumns: z.array(z.string()).catch([]),
+      axesWithoutRows: z.array(z.string()).catch([]),
       fieldUses: z.record(z.array(z.enum(FIELD_USES))).catch({}),
       statusUses: z.array(z.enum(FIELD_USES)).catch([...FIELD_USES]),
       fieldNames: z.record(z.string()).catch({}),
