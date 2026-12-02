@@ -47,6 +47,7 @@ type records struct {
 	trackLists  []topList[topTrackEntry]
 	artistLists []topList[string]
 	checked     []checkedDay
+	credits     []credit
 	items       identities
 }
 
@@ -121,6 +122,9 @@ func loadRecords(ctx context.Context, q record.Queryer) (records, error) {
 		return records{}, err
 	}
 	if r.checked, err = checkedDaysOfTopLists(ctx, q); err != nil {
+		return records{}, err
+	}
+	if r.credits, err = creditsOfTracks(ctx, q); err != nil {
 		return records{}, err
 	}
 	if r.items, err = spotifyIdentities(ctx, q); err != nil {

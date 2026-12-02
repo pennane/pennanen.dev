@@ -68,7 +68,7 @@ func (s *Syncer) WorkPlays(ctx context.Context, p *syncs.Progress) error {
 		return err
 	}
 	knowPlayedTracks(ctx, s.Store, s.Client, p, unknown)
-	return ctx.Err()
+	return fillTracklists(ctx, s.Store, s.Client, p)
 }
 
 func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
@@ -119,7 +119,7 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 		return err
 	}
 	knowPlayedTracks(ctx, s.Store, s.Client, p, unknown)
-	return ctx.Err()
+	return knowCreditedArtists(ctx, s.Store, s.Client, p)
 }
 
 const topHundred = "top-100"

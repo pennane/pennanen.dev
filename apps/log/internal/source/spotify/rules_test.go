@@ -713,3 +713,43 @@ func TestBackToBackPlaysAreTheFewestPlaysOfAnyTrack(t *testing.T) {
 		t.Fatalf("measures = %+v", got)
 	}
 }
+
+func TestEveryArtistCreditedOnAPlayedTrackIsListenedFromItsFirstPlay(t *testing.T) {
+	got := propose(records{
+		plays:   []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z"), playOf(aroundT, discovery, "2025-06-01T10:00:00Z")},
+		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum}, {trackID: veridisT, artistID: strangers}},
+		items:   knownItems(),
+	}, nil, nil)
+	assertProposals(t, got, []rule.Proposal{
+		logged(pendulum, RuleArtist), status(pendulum, RuleArtist, kind.Listened, "2025-06-01T10:00:00Z"),
+		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listened, "2025-06-01T10:00:00Z"),
+		status(discovery, RuleAlbum, kind.Listened, "2025-06-01T10:00:00Z"),
+		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2025-06-01T10:00:00Z"),
+	})
+}
+
+func TestAnArtistListedBeforeTheirFirstPlayIsListenedFromTheListing(t *testing.T) {
+	r := storedOnChange(append(snapshots(daftPunk, 1, 2), listed(ShortTerm, 3)))
+	r.plays = []play{playOf(aroundT, discovery, snapshotAt(5))}
+	r.credits = []credit{{trackID: aroundT, artistID: daftPunk}}
+	got := propose(r, nil, nil)
+	assertProposals(t, got, []rule.Proposal{
+		logged(daftPunk, RuleArtist), status(daftPunk, RuleArtist, kind.Listened, snapshotAt(3)),
+		status(discovery, RuleAlbum, kind.Listened, "2026-01-06T03:00:00Z"),
+		logged(aroundT, RuleTrack), status(aroundT, RuleTrack, kind.Listened, "2026-01-06T03:00:00Z"),
+	})
+}
+
+func TestArtistsGetThePlaysOfEveryTrackTheyAreCreditedOn(t *testing.T) {
+	got := artistMeasures(records{
+		plays: []play{
+			playOf(aroundT, discovery, snapshotAt(1)), playOf(aroundT, discovery, snapshotAt(2)), playOf(veridisT, discovery, snapshotAt(3)),
+		},
+		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum}, {trackID: veridisT, artistID: daftPunk}},
+		items:   knownItems(),
+	})
+	assertMeasures(t, got, []rule.Measure{
+		{ItemID: pendulum, Field: kind.FieldPlays, Value: 2},
+		{ItemID: daftPunk, Field: kind.FieldPlays, Value: 3},
+	})
+}

@@ -167,3 +167,31 @@ func knowTrack(ctx context.Context, st *store.Store, p *syncs.Progress, raw json
 	}
 	return t.ID, id, nil
 }
+
+func knowCreditedArtists(ctx context.Context, st *store.Store, c *Client, p *syncs.Progress) error {
+	unknown, err := st.LinkedButUnknown(ctx, record.SourceSpotifyTrack, record.SourceSpotifyArtist)
+	if err != nil {
+		return err
+	}
+	unknown = slices.DeleteFunc(unknown, func(id string) bool { return id == kind.VariousArtists })
+	if len(unknown) == 0 {
+		return nil
+	}
+	fetched, err := c.Artists(ctx, unknown)
+	if err != nil {
+		p.Problem("%s: %v", record.SourceSpotifyArtist, err)
+	}
+	for _, raw := range fetched {
+		var artist reference
+		if json.Unmarshal(raw, &artist) != nil || artist.ID == "" {
+			continue
+		}
+		if err := st.PutClaim(ctx, record.Identity{Source: record.SourceSpotifyArtist, ExternalID: artist.ID}, raw); err != nil {
+			p.Problem("%s %s: %v", record.SourceSpotifyArtist, artist.ID, err)
+			continue
+		}
+		p.Add(CountArtists, 1)
+		p.ChangedData()
+	}
+	return ctx.Err()
+}

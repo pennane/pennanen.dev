@@ -29,6 +29,11 @@ type mainArtist struct {
 	artistID int64
 }
 
+type credit struct {
+	trackID  int64
+	artistID int64
+}
+
 type release struct {
 	trackID   int64
 	albumID   int64
@@ -104,10 +109,15 @@ func propose(r records, mainArtists []mainArtist, releases []release) []rule.Pro
 		}
 	}
 	snapshots := artistSnapshots(r)
-	firstSavedBehind := map[int64]string{}
+	firstThroughWorks := map[int64]string{}
 	for _, link := range mainArtists {
 		if saved := albums[link.albumID].firstSaved; saved != "" {
-			firstSavedBehind[link.artistID] = earlier(firstSavedBehind[link.artistID], saved)
+			firstThroughWorks[link.artistID] = earlier(firstThroughWorks[link.artistID], saved)
+		}
+	}
+	for _, c := range r.credits {
+		if played, wasPlayed := firstPlayed[c.trackID]; wasPlayed {
+			firstThroughWorks[c.artistID] = earlier(firstThroughWorks[c.artistID], played)
 		}
 	}
 	byItem := map[int64][]rule.Proposal{}
@@ -115,11 +125,11 @@ func propose(r records, mainArtists []mainArtist, releases []release) []rule.Pro
 		byItem[itemID] = append(byItem[itemID], albumProposals(itemID, album)...)
 	}
 	for itemID, listed := range firstListed {
-		byItem[itemID] = append(byItem[itemID], artistProposals(itemID, listed, snapshots, firstSavedBehind[itemID])...)
+		byItem[itemID] = append(byItem[itemID], artistProposals(itemID, listed, snapshots, firstThroughWorks[itemID])...)
 	}
-	for itemID, saved := range firstSavedBehind {
+	for itemID, throughWorks := range firstThroughWorks {
 		if _, listed := firstListed[itemID]; !listed {
-			byItem[itemID] = append(byItem[itemID], artistProposals(itemID, "", snapshots, saved)...)
+			byItem[itemID] = append(byItem[itemID], artistProposals(itemID, "", snapshots, throughWorks)...)
 		}
 	}
 	for itemID, at := range firstPlayed {
@@ -289,15 +299,15 @@ func trackProposals(itemID int64, firstPlayed string) []rule.Proposal {
 	return []rule.Proposal{logged, applyingStatus(itemID, RuleTrack, kind.Listened, firstPlayed)}
 }
 
-func artistProposals(itemID int64, firstListed string, snapshots []artistSnapshot, firstSavedBehind string) []rule.Proposal {
-	if firstListed == "" && firstSavedBehind == "" {
+func artistProposals(itemID int64, firstListed string, snapshots []artistSnapshot, firstThroughWorks string) []rule.Proposal {
+	if firstListed == "" && firstThroughWorks == "" {
 		return nil
 	}
 	logged := rule.Proposal{ItemID: itemID, Rule: RuleArtist, Subject: rule.SubjectEntry, Value: rule.EntryLogged, Strength: rule.Applying}
-	return []rule.Proposal{logged, artistStatus(itemID, firstListed, snapshots, firstSavedBehind)}
+	return []rule.Proposal{logged, artistStatus(itemID, firstListed, snapshots, firstThroughWorks)}
 }
 
-func artistStatus(itemID int64, firstListed string, snapshots []artistSnapshot, firstSavedBehind string) rule.Proposal {
+func artistStatus(itemID int64, firstListed string, snapshots []artistSnapshot, firstThroughWorks string) rule.Proposal {
 	inSnapshot := func(i int) bool {
 		_, in := snapshots[i].shortTerm[itemID]
 		return in
@@ -315,7 +325,7 @@ func artistStatus(itemID int64, firstListed string, snapshots []artistSnapshot, 
 			return applyingStatus(itemID, RuleArtist, kind.Listened, snapshots[i+1].at)
 		}
 	}
-	return applyingStatus(itemID, RuleArtist, kind.Listened, earlier(firstListed, firstSavedBehind))
+	return applyingStatus(itemID, RuleArtist, kind.Listened, earlier(firstListed, firstThroughWorks))
 }
 
 func applyingStatus(itemID int64, ruleName, status, at string) rule.Proposal {
@@ -450,7 +460,7 @@ func measure(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
 		return nil, err
 	}
 	albums, artists := weights(r, mainArtists)
-	measures := append(append(trackMeasures(r), albumMeasures(r)...), wholeListeningMeasures(editions, r, markedListened)...)
+	measures := slices.Concat(trackMeasures(r), albumMeasures(r), artistMeasures(r), wholeListeningMeasures(editions, r, markedListened))
 	for _, weighing := range []struct {
 		kind    string
 		weights map[int64]float64
@@ -544,6 +554,50 @@ func albumMeasures(r records) []rule.Measure {
 	}
 	slices.SortFunc(measures, inMeasureOrder)
 	return measures
+}
+
+func artistMeasures(r records) []rule.Measure {
+	creditedOn := map[int64][]int64{}
+	for _, c := range r.credits {
+		creditedOn[c.trackID] = append(creditedOn[c.trackID], c.artistID)
+	}
+	plays := map[int64]int64{}
+	for _, p := range r.plays {
+		if trackID, known := r.items.tracks[p.track]; known {
+			for _, artistID := range creditedOn[trackID] {
+				plays[artistID]++
+			}
+		}
+	}
+	var measures []rule.Measure
+	for itemID, count := range plays {
+		measures = append(measures, rule.Measure{ItemID: itemID, Field: kind.FieldPlays, Value: count})
+	}
+	slices.SortFunc(measures, inMeasureOrder)
+	return measures
+}
+
+func creditsOfTracks(ctx context.Context, q record.Queryer) ([]credit, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT DISTINCT r.from_id, r.to_id FROM relation r
+		JOIN item track ON track.id = r.from_id AND track.kind = ?
+		WHERE r.type IN (?, ?)
+		  AND NOT EXISTS (SELECT 1 FROM item_identity a WHERE a.item_id = r.to_id AND a.source = ? AND a.external_id = ?)
+		ORDER BY r.from_id, r.to_id`,
+		kind.Track, kind.LinkBy, kind.LinkWith, record.SourceSpotifyArtist, kind.VariousArtists)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	credits := []credit{}
+	for rows.Next() {
+		var c credit
+		if err := rows.Scan(&c.trackID, &c.artistID); err != nil {
+			return nil, err
+		}
+		credits = append(credits, c)
+	}
+	return credits, rows.Err()
 }
 
 func percentiles(ids []int64, weights map[int64]float64) map[int64]int64 {

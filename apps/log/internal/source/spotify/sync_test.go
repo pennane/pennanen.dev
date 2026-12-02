@@ -43,6 +43,7 @@ type fakeSpotify struct {
 	trackFetches     atomic.Int64
 	tracksGone       map[string]struct{}
 	trackAlbums      map[string]string
+	trackArtists     map[string]string
 }
 
 func (f *fakeSpotify) handler(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +85,10 @@ func (f *fakeSpotify) handler(w http.ResponseWriter, r *http.Request) {
 		for _, id := range strings.Split(r.URL.Query().Get("ids"), ",") {
 			if _, gone := f.tracksGone[id]; gone {
 				items = append(items, "null")
+				continue
+			}
+			if artists, credited := f.trackArtists[id]; credited {
+				items = append(items, fmt.Sprintf(`{"id":%q,"name":"Song %s","duration_ms":200400,"external_ids":{"isrc":%q},"artists":%s}`, id, id, f.isrcs[id], artists))
 				continue
 			}
 			if album, onAlbum := f.trackAlbums[id]; onAlbum {
@@ -773,6 +778,10 @@ const overlapRounds = 5
 
 func TestTheHourlySyncFetchesNothingForAlbumsItAlreadyHasInFull(t *testing.T) {
 	fake := newFake()
+	fake.albumTracks = map[string]string{
+		"A": `{"total":1,"items":[{"id":"T","name":"Track","disc_number":1,"track_number":1}]}`,
+		"B": `{"total":1,"items":[{"id":"b1","name":"Bee","disc_number":1,"track_number":1}]}`,
+	}
 	h := newHarness(t, fake, spotify.Connected)
 	h.run(t)
 	if report := h.runPlays(t); report.State != syncs.Succeeded {
@@ -1463,5 +1472,30 @@ func TestGoneTracksAreOneProblem(t *testing.T) {
 	h := newHarness(t, fake, spotify.Connected)
 	if report := h.runPlays(t); len(report.Problems) != 1 || !strings.Contains(report.Problems[0], "did not return: 2") {
 		t.Fatalf("report = %+v, want one problem counting both", report)
+	}
+}
+
+func TestEveryArtistCreditedOnAPlayedTrackIsLogged(t *testing.T) {
+	fake := newFake()
+	fake.saved = `[]`
+	fake.trackArtists = map[string]string{"T": `[{"id":"X","name":"Xena"},{"id":"F","name":"Fae"},{"id":"` + kind.VariousArtists + `","name":"Various Artists"}]`}
+	h := newHarness(t, fake, spotify.Connected)
+	h.runPlays(t)
+	if report := h.run(t); len(report.Problems) != 0 {
+		t.Fatalf("report = %+v", report)
+	}
+	featured := h.item(t, record.SourceSpotifyArtist, "F")
+	if status, setBy := h.status(t, featured); status != kind.Listened || setBy != spotify.RuleArtist {
+		t.Fatalf("featured artist = %s by %s, want listened by spotify-artist", status, setBy)
+	}
+	view, err := h.store.GetItem(context.Background(), featured)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if title, plays := view.Verdicts.Values[kind.FieldTitle], view.Verdicts.Values[kind.FieldPlays]; title != "Artist F" || fmt.Sprint(plays) != "1" {
+		t.Fatalf("featured artist title %v plays %v, want fetched with one play", title, plays)
+	}
+	if _, err := h.store.FindByIdentity(context.Background(), record.SourceSpotifyArtist, kind.VariousArtists); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("various artists = %v, want never fetched", err)
 	}
 }

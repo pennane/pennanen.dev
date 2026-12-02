@@ -154,6 +154,27 @@ func (s *Store) ObservedButUnknown(ctx context.Context, source, signal, aboutSou
 	return ids, rows.Err()
 }
 
+func (s *Store) LinkedButUnknown(ctx context.Context, fromSource, toSource string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT l.to_external_id FROM link l
+		WHERE l.from_source = ? AND l.to_source = ?
+			AND NOT EXISTS (SELECT 1 FROM record_claim c WHERE c.source = l.to_source AND c.external_id = l.to_external_id)
+		ORDER BY l.to_external_id`, fromSource, toSource)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (s *Store) OldestObservedAt(ctx context.Context, source, signal, keyPrefix string) (string, error) {
 	var at string
 	err := s.db.QueryRowContext(ctx, `

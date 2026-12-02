@@ -314,7 +314,8 @@ TMDB numbers apart from films. Statuses `untriaged`, `want`, `watching`,
 `watched`, `dropped`.
 
 **artist** — identity Spotify artist. Statuses `listening`, `listened`.
-Picture: square. Unranked order: listening.
+Picture: square. Unranked order: listening. Measures `plays`: the plays of
+every track it is credited on.
 
 **album** — identity Spotify album. Statuses `untriaged`, `want`,
 `listened`. Cover: square. Inherits genres through `by`. Unranked order:
@@ -357,9 +358,10 @@ Ratings, likes and reviews are `letterboxd-take`.
 
 **Spotify** — music, nightly. Top lists (each stored when it changes), a
 top lists checked row per day, plays, saves and unsaves are observations.
-- Every artist ever in a top-artist list, and the main artist of every saved
-  album, is logged. An artist is `listening` while it is in the 4-week list
-  current on the newest checked day, `listened` otherwise.
+- Every artist ever in a top-artist list, the main artist of every saved
+  album, and every artist credited on a played track, Various Artists aside,
+  is logged. An artist is `listening` while it is in the 4-week list current
+  on the newest checked day, `listened` otherwise.
 - Every saved album is logged, `want` until any of its tracks has been in a
   top-track list or played, then `listened`. Unsaving withdraws nothing.
 - Top lists are fetched 100 deep and stored when they change. Listening

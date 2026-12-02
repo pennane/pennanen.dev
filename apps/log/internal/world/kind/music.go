@@ -56,6 +56,7 @@ func init() {
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 			{Name: "followers", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 			listeningField,
+			measuredBySpotify(FieldPlays),
 			{Name: "spotify_id", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 		},
