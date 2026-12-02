@@ -309,7 +309,7 @@ export default async function ItemPage({ params }: { params: Params }) {
       {item.playHistory ? (
         <Listening
           history={item.playHistory}
-          allTime={playHistoryLine(item.playHistory, item.fields)}
+          allTime={playHistoryLine(item.playHistory, item.fields, presentation.kinds[item.kind])}
           parts={item.parts && listenedParts(item.parts)}
           works={item.works.map((works) => listenedWorks(works, presentation))}
         />

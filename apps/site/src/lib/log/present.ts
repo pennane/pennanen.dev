@@ -399,10 +399,21 @@ const monthPhrase = (month: string) => {
   return `${monthName(date)} ${date.getUTCFullYear()}`
 }
 
-export const playHistoryLine = (history: PlayHistory, fields: Fields) => {
+const PLAYS_FIELD = 'plays'
+
+const namedPlaysLabel = (plays: number, settings: KindSettings | undefined) => {
+  const name = settings?.fieldNames[PLAYS_FIELD]
+  return name ? `${plays} ${name}` : playsLabel(plays)
+}
+
+export const playHistoryLine = (
+  history: PlayHistory,
+  fields: Fields,
+  settings: KindSettings | undefined
+) => {
   const rank = positiveField(fields, 'all_time_rank')
   return [
-    playsLabel(history.plays),
+    namedPlaysLabel(history.plays, settings),
     ...(rank === undefined ? [] : [`#${rank} in Spotify's past year`]),
     `first heard ${monthPhrase(history.firstHeard)}`,
     `last played ${lastPlayedPhrase(history.lastPlayed, new Date())}`

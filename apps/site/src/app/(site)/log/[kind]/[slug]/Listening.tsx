@@ -25,7 +25,9 @@ import {
 } from '../../../../../lib/log/plays'
 import type { ListedItem } from '../../../../../lib/log/present'
 import type { PlayHistory, PublicItem } from '../../../../../lib/log/public-api'
+import type { Presentation } from '../../../../../lib/log/types'
 import { ItemList } from '../../components/ItemRow'
+import { usePresentation } from '../../components/PresentationContext'
 import styles from './item.module.css'
 
 export type ListenedPart = {
@@ -277,11 +279,14 @@ const RangePicker = ({
   )
 }
 
-const withPlays = (listed: ListedItem, plays: number): ListedItem => ({
+const playsNameOf = (presentation: Presentation, kind: string) =>
+  presentation.kinds[kind]?.fieldNames[PLAYS_FACT] ?? PLAYS_FACT
+
+const withPlays = (listed: ListedItem, plays: number, name: string): ListedItem => ({
   ...listed,
   rowFacts: [
     ...listed.rowFacts.filter((fact) => fact.key !== PLAYS_FACT),
-    { key: PLAYS_FACT, name: PLAYS_FACT, value: String(plays) }
+    { key: PLAYS_FACT, name, value: String(plays) }
   ]
 })
 
@@ -367,6 +372,7 @@ export const Listening = ({
   parts?: { title: string; items: ListenedPart[] }
   works: ListenedWorks[]
 }) => {
+  const presentation = usePresentation()
   const byDay = useMemo(() => unpackDays(history.days), [history.days])
   const unpackedParts = useMemo(
     () => (parts?.items ?? []).map((part) => ({ part, byDay: unpackDays(part.days) })),
@@ -408,10 +414,14 @@ export const Listening = ({
       const onTheList = played.filter(({ listing }) => listing === 'listed')
       return {
         works: each,
-        listed: onTheList.map(({ listed, plays }) => withPlays(listed, plays)),
+        listed: onTheList.map(({ listed, plays }) =>
+          withPlays(listed, plays, playsNameOf(presentation, each.kind))
+        ),
         unlisted: played
           .filter(({ listing }) => listing === 'unlisted')
-          .map(({ listed, plays }) => withPlays(listed, plays))
+          .map(({ listed, plays }) =>
+            withPlays(listed, plays, playsNameOf(presentation, each.kind))
+          )
       }
     })
     .filter(({ listed, unlisted }) => listed.length + unlisted.length > 0)
