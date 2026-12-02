@@ -343,16 +343,16 @@ export type Column = {
 const compareValues = (a: Comparable, b: Comparable) =>
   typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b))
 
-const SORTED_TYPES = new Set(['partial-date', 'number', 'int', 'text'])
+const SORTED_TYPES = new Set(['partial-date', 'number', 'int', 'text', 'string-list'])
 
 const fieldColumn = (field: PublicField, settings: KindSettings | undefined): Column => ({
   key: field.key,
   name: fieldName(settings, field),
   valueOf: (item) => {
     const value = item.values[field.key]
-    return Array.isArray(value) ? undefined : value
+    return Array.isArray(value) ? value.join(', ') || undefined : value
   },
-  order: field.type === 'text' ? 'ascending' : 'descending',
+  order: field.type === 'text' || field.type === 'string-list' ? 'ascending' : 'descending',
   field
 })
 
