@@ -9,6 +9,14 @@
   align-items: flex-end;
 }
 
+.heading > :last-child {
+  min-width: 0;
+}
+
+.heading > .picture {
+  flex-shrink: 0;
+}
+
 .picture {
   width: 100%;
   max-width: 20rem;

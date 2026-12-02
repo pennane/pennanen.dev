@@ -41,6 +41,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .item::before {
@@ -53,4 +54,9 @@
   margin-left: -0.05rem;
   margin-right: -0.1rem;
   vertical-align: 0.05rem;
+}
+
+.item > a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
