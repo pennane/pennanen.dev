@@ -65,6 +65,16 @@ const PRESET_LABELS: Record<Preset, string> = {
 }
 
 const PLAYS_FACT = 'plays'
+const MOST_PLAYED_SHOWN = 10
+
+type WorksShown = 'every' | 'most-played'
+
+const WORKS_SHOWN_BY_KIND: Record<string, WorksShown> = { album: 'every' }
+
+const shownCountOf = (kind: string, count: number) =>
+  (WORKS_SHOWN_BY_KIND[kind] ?? 'most-played') === 'every'
+    ? count
+    : Math.min(count, MOST_PLAYED_SHOWN)
 const CHART_HEIGHT = 100
 const BAR_WIDTH = 0.7
 const BAR_INSET = (1 - BAR_WIDTH) / 2
@@ -324,10 +334,12 @@ const offTheListPhrase = (count: number) => `${count} off the list`
 const Works = ({
   works,
   listed,
+  more,
   unlisted
 }: {
   works: ListenedWorks
   listed: ListedItem[]
+  more: number
   unlisted: ListedItem[]
 }) => {
   const [offTheList, setOffTheList] = useState<'hidden' | 'shown'>('hidden')
@@ -351,6 +363,13 @@ const Works = ({
           )}
         </header>
         <ItemList items={listed} />
+        {more > 0 && (
+          <MetaLine>
+            <span>
+              and {more} more {works.title}
+            </span>
+          </MetaLine>
+        )}
         {offTheList === 'shown' && (
           <div className={styles.offTheList}>
             <ItemList items={unlisted} />
@@ -414,9 +433,12 @@ export const Listening = ({
       const onTheList = played.filter(({ listing }) => listing === 'listed')
       return {
         works: each,
-        listed: onTheList.map(({ listed, plays }) =>
-          withPlays(listed, plays, playsNameOf(presentation, each.kind))
-        ),
+        listed: onTheList
+          .slice(0, shownCountOf(each.kind, onTheList.length))
+          .map(({ listed, plays }) =>
+            withPlays(listed, plays, playsNameOf(presentation, each.kind))
+          ),
+        more: onTheList.length - shownCountOf(each.kind, onTheList.length),
         unlisted: played
           .filter(({ listing }) => listing === 'unlisted')
           .map(({ listed, plays }) =>
@@ -442,8 +464,8 @@ export const Listening = ({
         </Stack>
       </section>
       {parts && partsShown.length > 0 && <Parts title={parts.title} items={partsShown} />}
-      {worksShown.map(({ works: each, listed, unlisted }) => (
-        <Works key={each.kind} works={each} listed={listed} unlisted={unlisted} />
+      {worksShown.map(({ works: each, listed, more, unlisted }) => (
+        <Works key={each.kind} works={each} listed={listed} more={more} unlisted={unlisted} />
       ))}
     </>
   )
