@@ -178,10 +178,30 @@ const TIERED_AT_MOST = 500
 
 const UNTIL_THE_LOG_SAYS_IT_CHANGED = false
 
-const fetchPublic = (path: string) =>
+const ANSWERS_WHILE_THE_LOG_RESTARTS = [502, 503, 504]
+
+const ASK_AGAIN_AFTER_MS = 5_000
+
+const ASKS_BEFORE_GIVING_UP = 30
+
+const askLog = (path: string) =>
   fetch(requiredEnv('LOG_API_URL') + path, {
     next: { tags: [LOG_CACHE_TAG], revalidate: UNTIL_THE_LOG_SAYS_IT_CHANGED }
   })
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const fetchPublic = async (path: string, asksLeft = ASKS_BEFORE_GIVING_UP): Promise<Response> => {
+  const lastAsk = asksLeft <= 1
+  try {
+    const response = await askLog(path)
+    if (lastAsk || !ANSWERS_WHILE_THE_LOG_RESTARTS.includes(response.status)) return response
+  } catch (error) {
+    if (lastAsk) throw error
+  }
+  await pause(ASK_AGAIN_AFTER_MS)
+  return fetchPublic(path, asksLeft - 1)
+}
 
 const failure = (response: Response) =>
   new Error(`log api ${response.url} answered ${response.status}`)
