@@ -13,6 +13,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
 )
 
 const (
@@ -23,7 +24,7 @@ const (
 
 const secondLayout = "2006-01-02T15:04:05Z"
 
-var Proposer = rule.Proposer{Source: record.SourceSpotify, Propose: loadAndPropose, Measure: measure}
+var Proposer = rule.Proposer{Source: record.SourceSpotify, Propose: loadAndPropose, Measure: measure, Listened: loadListened}
 
 type mainArtist struct {
 	albumID  int64
@@ -494,13 +495,49 @@ func mainArtistsOfSaved(ctx context.Context, q record.Queryer) ([]mainArtist, er
 	return links, rows.Err()
 }
 
-func faded(at string, now time.Time, halfLife time.Duration) float64 {
-	played, err := time.Parse(time.RFC3339, at)
-	if err != nil {
-		return 1
-	}
-	age := max(now.Sub(played), 0)
+func faded(at, now time.Time, halfLife time.Duration) float64 {
+	age := max(now.Sub(at), 0)
 	return math.Pow(0.5, age.Hours()/halfLife.Hours())
+}
+
+func playedAt(at string, now time.Time) time.Time {
+	played, err := time.Parse(time.RFC3339, at)
+	if err != nil || played.After(now) {
+		return now
+	}
+	return played
+}
+
+func loadListened(ctx context.Context, q record.Queryer, now time.Time) (rule.Listened, error) {
+	r, err := loadRecords(ctx, q)
+	if err != nil {
+		return rule.Listened{}, err
+	}
+	trackCounts, err := trackCountsOfAlbums(ctx, q)
+	if err != nil {
+		return rule.Listened{}, err
+	}
+	return listenedPlays(r, trackCounts, now), nil
+}
+
+func listenedPlays(r records, trackCounts map[int64]int64, now time.Time) rule.Listened {
+	listened := rule.Listened{ByKind: map[string][]timeline.Play{}, Every: make([]time.Time, 0, len(r.plays))}
+	creditedOn := leadingArtistsOnTracks(r.credits)
+	for _, p := range r.plays {
+		at := playedAt(p.at, now)
+		listened.Every = append(listened.Every, at)
+		if albumID, known := r.items.albums[p.album]; known {
+			if tracks := trackCounts[albumID]; tracks > 0 {
+				listened.ByKind[kind.Album] = append(listened.ByKind[kind.Album], timeline.Play{ItemID: albumID, At: at, Plays: 1 / float64(tracks)})
+			}
+		}
+		if trackID, known := r.items.tracks[p.track]; known {
+			for _, artistID := range creditedOn[trackID] {
+				listened.ByKind[kind.Artist] = append(listened.ByKind[kind.Artist], timeline.Play{ItemID: artistID, At: at, Plays: 1})
+			}
+		}
+	}
+	return listened
 }
 
 func measure(ctx context.Context, q record.Queryer, w rule.Weighing) ([]rule.Measure, error) {
@@ -527,26 +564,11 @@ func measure(ctx context.Context, q record.Queryer, w rule.Weighing) ([]rule.Mea
 
 func listeningMeasures(r records, trackCounts map[int64]int64, w rule.Weighing) []rule.Measure {
 	scores := map[int64]float64{}
-	if halfLife, weighed := w.HalfLives[kind.Album]; weighed {
-		plays := map[int64]float64{}
-		for _, p := range r.plays {
-			if itemID, known := r.items.albums[p.album]; known {
-				plays[itemID] += faded(p.at, w.Now, halfLife)
-			}
-		}
-		for itemID, decayed := range plays {
-			if tracks := trackCounts[itemID]; tracks > 0 {
-				scores[itemID] = decayed / float64(tracks)
-			}
-		}
-	}
-	if halfLife, weighed := w.HalfLives[kind.Artist]; weighed {
-		creditedOn := leadingArtistsOnTracks(r.credits)
-		for _, p := range r.plays {
-			if trackID, known := r.items.tracks[p.track]; known {
-				for _, artistID := range creditedOn[trackID] {
-					scores[artistID] += faded(p.at, w.Now, halfLife)
-				}
+	listened := listenedPlays(r, trackCounts, w.Now)
+	for _, kindName := range slices.Sorted(maps.Keys(listened.ByKind)) {
+		if halfLife, weighed := w.HalfLives[kindName]; weighed {
+			for _, p := range listened.ByKind[kindName] {
+				scores[p.ItemID] += p.Plays * faded(p.At, w.Now, halfLife)
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 package spotify
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
 )
 
 const (
@@ -837,5 +839,92 @@ func TestAFeaturedArtistGetsNoListens(t *testing.T) {
 	}
 	if got := listensMeasures(r, map[int64]int64{}, weighingNow); len(got) != 0 {
 		t.Fatalf("featured artist got listens %v", got)
+	}
+}
+
+func TestListenedPlaysWeighAlbumsByTrackCountAndCreditOnlyLeadingArtists(t *testing.T) {
+	r := records{
+		plays:   []play{playOf(aroundT, discovery, "2026-11-01T00:00:00Z"), playOf(aroundT, discovery, "2026-11-02T00:00:00Z")},
+		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum, role: featuredArtist}},
+		items:   knownItems(),
+	}
+	got := listenedPlays(r, map[int64]int64{discovery: 4}, weighingNow)
+	albums := got.ByKind[kind.Album]
+	if len(albums) != 2 || albums[0] != (timeline.Play{ItemID: discovery, At: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Plays: 0.25}) || albums[1].Plays != 0.25 {
+		t.Errorf("album plays = %+v, want two of discovery at 0.25", albums)
+	}
+	artists := got.ByKind[kind.Artist]
+	if len(artists) != 2 || artists[0].ItemID != daftPunk || artists[1].ItemID != daftPunk || artists[0].Plays != 1 || artists[1].Plays != 1 {
+		t.Errorf("artist plays = %+v, want two of daft punk at 1", artists)
+	}
+	if len(got.Every) != 2 {
+		t.Errorf("every = %v, want 2 times", got.Every)
+	}
+}
+
+func TestListenedPlaysTakeNowForAnUnreadableOrLaterTime(t *testing.T) {
+	r := records{plays: []play{playOf(aroundT, discovery, "someday"), playOf(aroundT, discovery, "2026-12-03T00:00:00Z")}, items: knownItems()}
+	got := listenedPlays(r, map[int64]int64{discovery: 1}, weighingNow)
+	for _, p := range got.ByKind[kind.Album] {
+		if !p.At.Equal(weighingNow) {
+			t.Errorf("play at %v, want now", p.At)
+		}
+	}
+	if !slices.Equal(got.Every, []time.Time{weighingNow, weighingNow}) {
+		t.Errorf("every = %v, want now twice", got.Every)
+	}
+}
+
+func TestListeningMeasuresEqualTheTimelineRightEdge(t *testing.T) {
+	r := records{
+		plays: []play{
+			playOf(aroundT, discovery, "2026-01-10T00:00:00Z"), playOf(aroundT, discovery, "2026-01-11T00:00:00Z"), playOf(aroundT, discovery, "2026-02-11T00:00:00Z"),
+			playOf(oneMoreT, homework, "2026-06-01T00:00:00Z"), playOf(oneMoreT, homework, "2026-11-20T00:00:00Z"),
+			playOf(veridisT, alive, "2026-09-01T00:00:00Z"), playOf(veridisT, alive, "2026-09-02T00:00:00Z"), playOf(veridisT, alive, "2026-09-03T00:00:00Z"),
+			playOf(veridisT, alive, "2026-12-01T00:00:00Z"), playOf(aroundT, homework, "2026-12-01T12:00:00Z"),
+		},
+		credits: []credit{
+			{trackID: aroundT, artistID: daftPunk}, {trackID: oneMoreT, artistID: pendulum},
+			{trackID: oneMoreT, artistID: strangers, role: featuredArtist}, {trackID: veridisT, artistID: strangers},
+		},
+		items: knownItems(),
+	}
+	trackCounts := map[int64]int64{discovery: 3, homework: 2, alive: 5}
+	w := weighedAt(weighingNow)
+	measures := listeningMeasures(r, trackCounts, w)
+	listened := listenedPlays(r, trackCounts, w.Now)
+	for _, k := range []string{kind.Artist, kind.Album} {
+		edge := timeline.Build(timeline.Input{
+			Plays:    listened.ByKind[k],
+			Every:    listened.Every,
+			HalfLife: w.HalfLives[k],
+			Now:      w.Now,
+			Ranks:    func(int64) timeline.Eligibility { return timeline.Ranked },
+		})
+		last := edge.Months[len(edge.Months)-1]
+		var got []int64
+		for _, s := range last.Top {
+			got = append(got, s.ItemID)
+		}
+		ofKind := map[int64]bool{}
+		for _, p := range listened.ByKind[k] {
+			ofKind[p.ItemID] = true
+		}
+		var listed []rule.Measure
+		for _, m := range measures {
+			if ofKind[m.ItemID] {
+				listed = append(listed, m)
+			}
+		}
+		slices.SortFunc(listed, func(a, b rule.Measure) int {
+			return cmp.Or(cmp.Compare(b.Value, a.Value), cmp.Compare(b.ItemID, a.ItemID))
+		})
+		var want []int64
+		for _, m := range listed {
+			want = append(want, m.ItemID)
+		}
+		if len(want) < 3 || !slices.Equal(got, want) {
+			t.Errorf("%s right edge = %v, want the listening order %v", k, got, want)
+		}
 	}
 }

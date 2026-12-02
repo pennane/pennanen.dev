@@ -8,6 +8,7 @@ import (
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/take"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
 )
 
 type Subject string
@@ -43,10 +44,16 @@ type Measure struct {
 	Value  int64
 }
 
+type Listened struct {
+	ByKind map[string][]timeline.Play
+	Every  []time.Time
+}
+
 type Proposer struct {
-	Source  string
-	Propose func(ctx context.Context, q record.Queryer) ([]Proposal, error)
-	Measure func(ctx context.Context, q record.Queryer, w Weighing) ([]Measure, error)
+	Source   string
+	Propose  func(ctx context.Context, q record.Queryer) ([]Proposal, error)
+	Measure  func(ctx context.Context, q record.Queryer, w Weighing) ([]Measure, error)
+	Listened func(ctx context.Context, q record.Queryer, now time.Time) (Listened, error)
 }
 
 type Weighing struct {
