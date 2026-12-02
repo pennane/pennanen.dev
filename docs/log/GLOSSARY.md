@@ -142,13 +142,20 @@ single. Compilations never are. Main releases of played tracks are logged.
 main artist, release type and title. Editions are one album; ap's word on
 one keeps it when they fold.
 
-**Listed from** — the fewest plays something needs to show in its kind's
-list. What has fewer keeps its page. What ap scored or made public is
+**Listed from** — the fewest plays, or back to back plays, something needs
+to show in its kind's list. What has fewer keeps its page. What ap scored or made public is
 always listed.
 
-**Partly heard** — an album whose unheard tracks, the tracks of a minute or
-more neither played nor marked listened by ap, counted on the edition with
-the fewest, are above zero.
+**Tracks that count** — an album's tracks of a minute or more, leaving out
+extra versions named as remixes, edits, demos, live or bonus tracks unless
+the whole album is such.
+
+**Back to back plays** — how many times ap heard an album through: the
+fewest plays of any of its tracks that count.
+
+**Partly heard** — an album whose unheard tracks, the tracks that count
+neither played nor marked listened by ap, counted on the edition with the
+fewest, are above zero.
 Spotify measures them. Partly heard albums are left out of the album list
 unless ap scored them or made them public.
 

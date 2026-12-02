@@ -19,7 +19,9 @@ import {
   FIELD_USES,
   OVERVIEW_PLACES,
   READ_FROM_BY_SORT,
-  type OverviewPlace
+  type OverviewPlace,
+  PLAYS_COUNTED,
+  type PlaysCounted
 } from '../../../lib/log/types'
 import { sortOf } from '../../../lib/log/types'
 import { saveAxes, saveKindOrder, saveKindSettings, saveTagTitles } from '../actions'
@@ -205,6 +207,11 @@ const VIEW_LABELS: Record<DefaultView, string> = {
 }
 
 const PLAYS_FIELD = 'plays'
+
+const PLAYS_COUNTED_LABELS: Record<PlaysCounted, string> = {
+  plays: 'plays',
+  back_to_back_plays: 'back to back plays'
+}
 
 const PLACE_LABELS: Record<OverviewPlace, string> = {
   'log-page': 'on the log page',
@@ -474,7 +481,7 @@ export const KindSettingsForm = ({
       {fields.some((field) => field.key === PLAYS_FIELD) && (
         <Section
           label="listed from"
-          hint="the list and its count leave out what has fewer plays; their pages stay up"
+          hint="the list and its count leave out what has fewer plays; back to back counts the least played track; their pages stay up"
         >
           <div className={styles.row}>
             <input
@@ -484,7 +491,21 @@ export const KindSettingsForm = ({
               value={settings.listedFromPlays}
               onChange={(event) => change({ listedFromPlays: Number(event.target.value) })}
             />
-            <span>plays</span>
+            <select
+              className={styles.input}
+              value={settings.listedPlaysCounted}
+              onChange={(event) =>
+                change({ listedPlaysCounted: event.target.value as PlaysCounted })
+              }
+            >
+              {PLAYS_COUNTED.filter((counted) => fields.some((field) => field.key === counted)).map(
+                (counted) => (
+                  <option key={counted} value={counted}>
+                    {PLAYS_COUNTED_LABELS[counted]}
+                  </option>
+                )
+              )}
+            </select>
           </div>
         </Section>
       )}

@@ -7,6 +7,7 @@ import {
   FIELD_TYPES,
   FIELD_USES,
   OVERVIEW_PLACES,
+  PLAYS_COUNTED,
   SHAPES
 } from './types'
 
@@ -206,7 +207,8 @@ const presentationSchema = z.object({
           place: z.enum(OVERVIEW_PLACES).catch('log-page')
         })
         .catch({ sort: '', count: DEFAULT_OVERVIEW_COUNT, place: 'log-page' }),
-      listedFromPlays: z.number().catch(0)
+      listedFromPlays: z.number().catch(0),
+      listedPlaysCounted: z.enum(PLAYS_COUNTED).catch('plays')
     })
   ),
   fields: z

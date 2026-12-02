@@ -25,9 +25,16 @@ heard once.
 - A kind with plays can set **listed from** N plays. What has fewer stays
   public and keeps its page, but is left out of the kind's list and its
   count.
-- Spotify measures an album's **unheard tracks**: its tracks of a minute or
-  more neither played nor marked `listened` by ap, counted on the edition
-  with the fewest. Only ap sees the count. A kind can name
+- An album's **tracks that count** are those of a minute or more whose
+  title does not mark an extra version (a remix, mix, edit, demo, live,
+  bonus or similar after " - " or in brackets), unless every one does.
+- Spotify measures an album's **unheard tracks**: tracks that count neither
+  played nor marked `listened` by ap, counted on the edition with the
+  fewest. Only ap sees the count.
+- Spotify measures an album's **back to back plays**: the fewest plays of
+  any track that counts, on a fully heard edition, the best one. Tracks ap
+  marked listened are left out of it. Album plays stay the sum of track plays.
+- **Listed from** counts plays or back to back plays, as the kind chooses. A kind can name
   a measure that leaves its items out of the list while it is above zero;
   albums name unheard tracks, so a **partly heard** album is not listed.
 - What ap scored or made public is always listed, whatever the floor or the

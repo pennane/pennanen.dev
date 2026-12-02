@@ -16,8 +16,6 @@ func measuredOfItem(field string) string {
 		(SELECT max(pm.value) FROM measure pm WHERE pm.item_id = i.id AND pm.field = '` + field + `'), 0)`
 }
 
-var playsOfItem = measuredOfItem(kind.FieldPlays)
-
 const scoredByAp = "EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id)"
 
 const scoredFirst = scoredByAp + " DESC"
@@ -194,7 +192,7 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, among Among) (
 func listedWhere(kindName string, settings KindSettings) (string, []any, error) {
 	rules, args := []string{}, []any{}
 	if settings.ListedFromPlays > 0 {
-		rules, args = append(rules, playsOfItem+" >= ?"), append(args, settings.ListedFromPlays)
+		rules, args = append(rules, measuredOfItem(settings.ListedPlaysCounted)+" >= ?"), append(args, settings.ListedFromPlays)
 	}
 	if k, found := kind.Get(kindName); found && k.UnlistedWhile != "" {
 		rules = append(rules, measuredOfItem(k.UnlistedWhile)+" = 0")

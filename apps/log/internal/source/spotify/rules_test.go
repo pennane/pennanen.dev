@@ -644,8 +644,9 @@ func TestAnAlbumCountsItsUnplayedTracksOfAMinuteOrMore(t *testing.T) {
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: externalID(veridisT), seconds: 200}}},
 		{albumID: homework, tracks: []editionTrack{{spotifyID: externalID(oneMoreT), seconds: 200}, interlude}},
 	}
-	got := unheardMeasures(editions, records{plays: played, items: knownItems()}, nil)
-	want := []rule.Measure{{ItemID: discovery, Field: kind.FieldUnheardTracks, Value: 1}}
+	got := wholeListeningMeasures(editions, records{plays: played, items: knownItems()}, nil)
+	want := []rule.Measure{{ItemID: discovery, Field: kind.FieldUnheardTracks, Value: 1}, {ItemID: homework, Field: kind.FieldBackToBackPlays, Value: 1}}
+	slices.SortFunc(want, inMeasureOrder)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
 	}
@@ -656,8 +657,8 @@ func TestTheEditionWithFewestUnheardTracksCounts(t *testing.T) {
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: "bonus", seconds: 200}}},
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}}},
 	}
-	got := unheardMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil)
-	if len(got) != 0 {
+	got := wholeListeningMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil)
+	if want := []rule.Measure{{ItemID: discovery, Field: kind.FieldBackToBackPlays, Value: 1}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
 	}
 }
@@ -666,8 +667,49 @@ func TestATrackApMarkedListenedCountsAsHeard(t *testing.T) {
 	editions := []edition{
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: externalID(veridisT), seconds: 200}}},
 	}
-	got := unheardMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []int64{veridisT})
-	if len(got) != 0 {
+	got := wholeListeningMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []int64{veridisT})
+	if want := []rule.Measure{{ItemID: discovery, Field: kind.FieldBackToBackPlays, Value: 1}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("measures = %+v", got)
+	}
+}
+
+func TestARemixOrBonusTrackIsNotPartOfTheWhole(t *testing.T) {
+	editions := []edition{
+		{albumID: discovery, tracks: []editionTrack{
+			{spotifyID: externalID(aroundT), title: "Around", seconds: 200},
+			{spotifyID: "remix", title: "Around - Holy Ghost! Remix", seconds: 300},
+			{spotifyID: "bonus", title: "Veridis (Bonus Track)", seconds: 300},
+		}},
+	}
+	got := wholeListeningMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil)
+	if want := []rule.Measure{{ItemID: discovery, Field: kind.FieldBackToBackPlays, Value: 1}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("measures = %+v", got)
+	}
+}
+
+func TestAnAlbumOfOnlyLiveTracksCountsThemAll(t *testing.T) {
+	editions := []edition{
+		{albumID: alive, tracks: []editionTrack{
+			{spotifyID: externalID(aroundT), title: "Around - Live", seconds: 200},
+			{spotifyID: "unplayed", title: "Veridis - Live", seconds: 200},
+		}},
+	}
+	got := wholeListeningMeasures(editions, records{plays: []play{playOf(aroundT, alive, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil)
+	if want := []rule.Measure{{ItemID: alive, Field: kind.FieldUnheardTracks, Value: 1}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("measures = %+v", got)
+	}
+}
+
+func TestBackToBackPlaysAreTheFewestPlaysOfAnyTrack(t *testing.T) {
+	editions := []edition{
+		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: externalID(veridisT), seconds: 200}}},
+	}
+	played := []play{
+		playOf(aroundT, discovery, "2025-07-01T10:00:00Z"), playOf(aroundT, discovery, "2025-07-02T10:00:00Z"), playOf(aroundT, discovery, "2025-07-03T10:00:00Z"),
+		playOf(veridisT, discovery, "2025-07-01T10:05:00Z"), playOf(veridisT, discovery, "2025-07-02T10:05:00Z"),
+	}
+	got := wholeListeningMeasures(editions, records{plays: played, items: knownItems()}, nil)
+	if want := []rule.Measure{{ItemID: discovery, Field: kind.FieldBackToBackPlays, Value: 2}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
 	}
 }

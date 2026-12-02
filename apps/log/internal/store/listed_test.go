@@ -16,11 +16,12 @@ type listing struct {
 	ctx         context.Context
 	s           *store.Store
 	plays       map[int64]int64
+	backToBack  map[int64]int64
 	partlyHeard []int64
 }
 
 func newListing(t *testing.T) *listing {
-	l := &listing{t: t, ctx: context.Background(), plays: map[int64]int64{}}
+	l := &listing{t: t, ctx: context.Background(), plays: map[int64]int64{}, backToBack: map[int64]int64{}}
 	l.s, _ = openStoreProposing(t, rule.Proposer{
 		Source: measuringSource,
 		Propose: func(context.Context, record.Queryer) ([]rule.Proposal, error) {
@@ -30,6 +31,9 @@ func newListing(t *testing.T) *listing {
 			measures := []rule.Measure{}
 			for id, count := range l.plays {
 				measures = append(measures, rule.Measure{ItemID: id, Field: kind.FieldPlays, Value: count})
+			}
+			for id, count := range l.backToBack {
+				measures = append(measures, rule.Measure{ItemID: id, Field: kind.FieldBackToBackPlays, Value: count})
 			}
 			for _, id := range l.partlyHeard {
 				measures = append(measures, rule.Measure{ItemID: id, Field: kind.FieldUnheardTracks, Value: 2})
@@ -199,5 +203,28 @@ func TestEveryListingHoldsWhatTheListLeavesOut(t *testing.T) {
 	}
 	if _, on := listed[halfway]; on || len(listed) != 1 {
 		t.Fatalf("listed ids = %v", listed)
+	}
+}
+
+func TestAListCanCountBackToBackPlaysForItsFloor(t *testing.T) {
+	l := newListing(t)
+	l.backToBack[l.album("whole", 5)] = 3
+	l.backToBack[l.album("shuffled", 9)] = 1
+	albumKind, _ := kind.Get(kind.Album)
+	settings, err := l.s.KindSettings(l.ctx, albumKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.ListedFromPlays, settings.ListedPlaysCounted = 2, kind.FieldBackToBackPlays
+	if _, err := l.s.SetKindSettings(l.ctx, albumKind, settings); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := l.titles(store.Listed); !slices.Equal(got, []string{"whole"}) {
+		t.Fatalf("listed = %v", got)
+	}
+	settings.ListedPlaysCounted = kind.FieldTitle
+	if _, err := l.s.SetKindSettings(l.ctx, albumKind, settings); err == nil {
+		t.Fatal("a list counted titles as plays")
 	}
 }

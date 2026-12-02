@@ -80,6 +80,10 @@ export const OVERVIEW_PLACES = ['log-page', 'own-page'] as const
 
 export type OverviewPlace = (typeof OVERVIEW_PLACES)[number]
 
+export const PLAYS_COUNTED = ['plays', 'back_to_back_plays'] as const
+
+export type PlaysCounted = (typeof PLAYS_COUNTED)[number]
+
 export type Overview = { sort: string; count: number; place: OverviewPlace }
 
 export type KindSettings = {
@@ -95,6 +99,7 @@ export type KindSettings = {
   fieldNames: Record<string, string>
   overview: Overview
   listedFromPlays: number
+  listedPlaysCounted: PlaysCounted
 }
 
 export type Presentation = {

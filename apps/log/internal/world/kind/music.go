@@ -9,10 +9,11 @@ const (
 	Album  = "album"
 	Track  = "track"
 
-	FieldListening     = "listening"
-	FieldPlays         = "plays"
-	FieldAllTimeRank   = "all_time_rank"
-	FieldUnheardTracks = "unheard_tracks"
+	FieldListening       = "listening"
+	FieldPlays           = "plays"
+	FieldAllTimeRank     = "all_time_rank"
+	FieldUnheardTracks   = "unheard_tracks"
+	FieldBackToBackPlays = "back_to_back_plays"
 
 	Listening = "listening"
 	Listened  = "listened"
@@ -81,6 +82,7 @@ func init() {
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			listeningField,
 			measuredBySpotify(FieldPlays),
+			measuredBySpotify(FieldBackToBackPlays),
 			onlyForAP(measuredBySpotify(FieldUnheardTracks)),
 			{Name: "cover", Type: Picture, Shape: Square, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			{Name: "spotify_id", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},

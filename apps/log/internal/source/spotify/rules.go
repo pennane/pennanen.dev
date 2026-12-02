@@ -5,6 +5,7 @@ import (
 	"context"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"time"
 
@@ -40,6 +41,7 @@ const shortestHeardTrackSeconds = 60
 
 type editionTrack struct {
 	spotifyID string
+	title     string
 	seconds   int64
 }
 
@@ -191,47 +193,80 @@ func mainReleasesOf(releases []release, firstPlayed map[int64]string) map[int64]
 	return main
 }
 
-func unheardTracksOf(editions []edition, r records, markedListened []int64) map[int64]int64 {
-	played := map[int64]struct{}{}
-	for _, itemID := range markedListened {
-		played[itemID] = struct{}{}
-	}
-	for _, p := range r.plays {
-		if itemID, known := r.items.tracks[p.track]; known {
-			played[itemID] = struct{}{}
-		}
-	}
-	heard := func(t editionTrack) bool {
-		itemID, known := r.items.tracks[t.spotifyID]
-		_, wasPlayed := played[itemID]
-		return known && wasPlayed
-	}
-	unheard := func(e edition) int64 {
-		var count int64
-		for _, t := range e.tracks {
-			if t.seconds >= shortestHeardTrackSeconds && !heard(t) {
-				count++
-			}
-		}
-		return count
-	}
-	fewest := map[int64]int64{}
-	for _, e := range editions {
-		count := unheard(e)
-		if least, seen := fewest[e.albumID]; !seen || count < least {
-			fewest[e.albumID] = count
-		}
-	}
-	return fewest
+var extraVersionMark = regexp.MustCompile(`(?i)(?: - |[(\[])[^)\]]*\b(?:re-?mix|mix|bonus|demo|live|instrumental|commentary|acoustic|edit|version|session|rehearsal|karaoke|a cappella)\b`)
+
+func isExtraVersion(t editionTrack) bool {
+	return extraVersionMark.MatchString(t.title)
 }
 
-func unheardMeasures(editions []edition, r records, markedListened []int64) []rule.Measure {
-	var measures []rule.Measure
-	for albumID, count := range unheardTracksOf(editions, r, markedListened) {
-		if count > 0 {
-			measures = append(measures, rule.Measure{ItemID: albumID, Field: kind.FieldUnheardTracks, Value: count})
+func tracksThatCount(e edition) []editionTrack {
+	long := slices.DeleteFunc(slices.Clone(e.tracks), func(t editionTrack) bool { return t.seconds < shortestHeardTrackSeconds })
+	kept := slices.DeleteFunc(slices.Clone(long), isExtraVersion)
+	if len(kept) == 0 {
+		return long
+	}
+	return kept
+}
+
+type wholeListening struct {
+	unheard    int64
+	backToBack int64
+}
+
+func wholeListeningOf(editions []edition, r records, markedListened []int64) map[int64]wholeListening {
+	marked := map[int64]struct{}{}
+	for _, itemID := range markedListened {
+		marked[itemID] = struct{}{}
+	}
+	plays := map[int64]int64{}
+	for _, p := range r.plays {
+		if itemID, known := r.items.tracks[p.track]; known {
+			plays[itemID]++
 		}
 	}
+	of := func(e edition) wholeListening {
+		var listening wholeListening
+		fewestPlays := int64(math.MaxInt64)
+		for _, t := range tracksThatCount(e) {
+			itemID, known := r.items.tracks[t.spotifyID]
+			_, isMarked := marked[itemID]
+			switch {
+			case known && isMarked:
+			case known && plays[itemID] > 0:
+				fewestPlays = min(fewestPlays, plays[itemID])
+			default:
+				listening.unheard++
+			}
+		}
+		if listening.unheard == 0 && fewestPlays != math.MaxInt64 {
+			listening.backToBack = fewestPlays
+		}
+		return listening
+	}
+	best := map[int64]wholeListening{}
+	for _, e := range editions {
+		listening := of(e)
+		known, seen := best[e.albumID]
+		if !seen {
+			best[e.albumID] = listening
+			continue
+		}
+		best[e.albumID] = wholeListening{unheard: min(known.unheard, listening.unheard), backToBack: max(known.backToBack, listening.backToBack)}
+	}
+	return best
+}
+
+func wholeListeningMeasures(editions []edition, r records, markedListened []int64) []rule.Measure {
+	var measures []rule.Measure
+	for albumID, listening := range wholeListeningOf(editions, r, markedListened) {
+		if listening.unheard > 0 {
+			measures = append(measures, rule.Measure{ItemID: albumID, Field: kind.FieldUnheardTracks, Value: listening.unheard})
+		}
+		if listening.backToBack > 0 {
+			measures = append(measures, rule.Measure{ItemID: albumID, Field: kind.FieldBackToBackPlays, Value: listening.backToBack})
+		}
+	}
+	slices.SortFunc(measures, inMeasureOrder)
 	return measures
 }
 
@@ -320,7 +355,7 @@ func loadAndPropose(ctx context.Context, q record.Queryer) ([]rule.Proposal, err
 
 func editionsOfAlbums(ctx context.Context, q record.Queryer) ([]edition, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT ai.item_id, ai.external_id, json_extract(t.value, '$.spotify_id'), coalesce(json_extract(t.value, '$.duration'), ?)
+		SELECT ai.item_id, ai.external_id, json_extract(t.value, '$.spotify_id'), coalesce(json_extract(t.value, '$.title'), ''), coalesce(json_extract(t.value, '$.duration'), ?)
 		FROM item_identity ai
 		JOIN record_reading r ON r.source = ai.source AND r.external_id = ai.external_id
 		JOIN json_each(r.reading, '$.tracklist') t
@@ -336,7 +371,7 @@ func editionsOfAlbums(ctx context.Context, q record.Queryer) ([]edition, error) 
 		var albumID int64
 		var editionID string
 		var track editionTrack
-		if err := rows.Scan(&albumID, &editionID, &track.spotifyID, &track.seconds); err != nil {
+		if err := rows.Scan(&albumID, &editionID, &track.spotifyID, &track.title, &track.seconds); err != nil {
 			return nil, err
 		}
 		if editionID != lastEdition || len(editions) == 0 {
@@ -415,7 +450,7 @@ func measure(ctx context.Context, q record.Queryer) ([]rule.Measure, error) {
 		return nil, err
 	}
 	albums, artists := weights(r, mainArtists)
-	measures := append(append(trackMeasures(r), albumMeasures(r)...), unheardMeasures(editions, r, markedListened)...)
+	measures := append(append(trackMeasures(r), albumMeasures(r)...), wholeListeningMeasures(editions, r, markedListened)...)
 	for _, weighing := range []struct {
 		kind    string
 		weights map[int64]float64

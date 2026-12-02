@@ -80,7 +80,10 @@ type KindSettings struct {
 	FieldNames         map[string]string          `json:"fieldNames"`
 	Overview           Overview                   `json:"overview"`
 	ListedFromPlays    int                        `json:"listedFromPlays"`
+	ListedPlaysCounted string                     `json:"listedPlaysCounted"`
 }
+
+var PlaysCountedForListing = []string{kind.FieldPlays, kind.FieldBackToBackPlays}
 
 type View string
 
@@ -311,6 +314,7 @@ func DefaultKindSettings(k kind.Kind) KindSettings {
 		StatusUses:         slices.Clone(kind.FieldUses),
 		FieldNames:         map[string]string{},
 		Overview:           Overview{Sort: AutoSort, Count: DefaultOverviewCount, Place: OnLogPage},
+		ListedPlaysCounted: kind.FieldPlays,
 	}
 }
 
@@ -329,6 +333,9 @@ func (ks KindSettings) filledFrom(defaults KindSettings) KindSettings {
 	}
 	if ks.Overview.Count == 0 {
 		ks.Overview.Count = defaults.Overview.Count
+	}
+	if ks.ListedPlaysCounted == "" {
+		ks.ListedPlaysCounted = defaults.ListedPlaysCounted
 	}
 	if ks.Overview.Place == "" {
 		ks.Overview.Place = defaults.Overview.Place
@@ -412,8 +419,11 @@ func validKindSettings(k kind.Kind, axes Axes, settings KindSettings) error {
 	if strings.TrimSpace(settings.Title) == "" {
 		return fmt.Errorf("%w: %s needs a title", ErrInvalid, k.Name)
 	}
-	if _, counted := k.Field(kind.FieldPlays); settings.ListedFromPlays < 0 || (settings.ListedFromPlays > 0 && !counted) {
-		return fmt.Errorf("%w: %s cannot be listed from %d plays", ErrInvalid, k.Name, settings.ListedFromPlays)
+	if !slices.Contains(PlaysCountedForListing, settings.ListedPlaysCounted) {
+		return fmt.Errorf("%w: %q is not plays a list can count", ErrInvalid, settings.ListedPlaysCounted)
+	}
+	if _, counted := k.Field(settings.ListedPlaysCounted); settings.ListedFromPlays < 0 || (settings.ListedFromPlays > 0 && !counted) {
+		return fmt.Errorf("%w: %s cannot be listed from %d %s", ErrInvalid, k.Name, settings.ListedFromPlays, settings.ListedPlaysCounted)
 	}
 	for _, status := range settings.StatusesShown {
 		if !k.HasStatus(status) || status == kind.Untriaged {
