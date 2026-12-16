@@ -20,7 +20,7 @@ links. Layer 2, derived from records.
 the world through `ap` records; nothing else.
 
 **Rule** — a pure function in a source's module from its stored records to
-proposals, rerun after its sync. Layer 4.
+proposals, rerun after a sync of its source that changed data. Layer 4.
 
 **Presentation** — what public pages show and how. Layer 5, stored as the
 projection.

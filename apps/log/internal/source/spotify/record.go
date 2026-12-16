@@ -136,6 +136,7 @@ func (r *Recorder) know(ctx context.Context, p *syncs.Progress, met map[string]*
 			return record.Identity{}, err
 		}
 		p.Add(count, 1)
+		p.ChangedData()
 	case err != nil:
 		return record.Identity{}, err
 	case detail == Simplified && r.storedClaimIsFull(ctx, id):
@@ -205,7 +206,9 @@ func (r *Recorder) refresh(ctx context.Context, p *syncs.Progress, met map[strin
 		}
 		if err := r.Store.PutClaim(ctx, seen.identity, seen.raw); err != nil {
 			p.Problem("%s %s: %v", source, id, err)
+			continue
 		}
+		p.ChangedData()
 	}
 }
 

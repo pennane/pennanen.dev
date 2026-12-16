@@ -43,6 +43,7 @@ func TestASyncProposesWhenItFinishes(t *testing.T) {
 	s, err := syncs.New(ctx, "fake", fakeSource, func(ctx context.Context, p *syncs.Progress) error {
 		proposedDuringWork = append([]string{}, st.proposed...)
 		p.Add("seen", 1)
+		p.ChangedData()
 		return nil
 	}, st, nil)
 	if err != nil {
@@ -63,6 +64,21 @@ func TestASyncProposesWhenItFinishes(t *testing.T) {
 	}
 	if s.Last().State != syncs.Succeeded || len(s.Last().Problems) != 1 {
 		t.Fatalf("published: %+v", s.Last())
+	}
+}
+
+func TestASyncThatChangedNothingProposesNothing(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	s, err := syncs.New(ctx, "fake", fakeSource, func(ctx context.Context, p *syncs.Progress) error {
+		p.Add("seen", 1)
+		return nil
+	}, st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report := s.Run(ctx); report.State != syncs.Succeeded || len(st.proposed) != 0 {
+		t.Fatalf("report %+v, proposed %v", report, st.proposed)
 	}
 }
 

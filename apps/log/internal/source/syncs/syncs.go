@@ -127,8 +127,10 @@ func (s *Sync) begin(ctx context.Context) (Report, bool) {
 func (s *Sync) run(ctx context.Context, started Report) {
 	p := &Progress{sync: s, report: started}
 	err := s.work(ctx, p)
-	if proposing := s.store.Propose(context.WithoutCancel(ctx), s.source); proposing != nil {
-		p.Problem("proposing for %s: %v", s.source, proposing)
+	if p.changedData() {
+		if proposing := s.store.Propose(context.WithoutCancel(ctx), s.source); proposing != nil {
+			p.Problem("proposing for %s: %v", s.source, proposing)
+		}
 	}
 	report := p.snapshot()
 	report.FinishedAt = now()

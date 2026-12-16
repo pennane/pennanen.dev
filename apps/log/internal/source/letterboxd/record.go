@@ -40,6 +40,7 @@ func (r *Recorder) today() string {
 
 func (r *Recorder) Shelve(ctx context.Context, p *syncs.Progress, film reading.LetterboxdFilm, shelf Shelf) (record.Identity, error) {
 	p.Add(CountFilmsSeen, 1)
+	p.ChangedData()
 	known, err := r.remember(ctx, film)
 	if errors.Is(err, store.ErrNotFound) && film.ID != "" {
 		film = r.identified(ctx, p, film)
@@ -111,6 +112,7 @@ const (
 )
 
 func (r *Recorder) leaveWatchlistWhen(ctx context.Context, p *syncs.Progress, film record.Identity, move func(t *reading.LetterboxdTake) WatchlistMove) error {
+	p.ChangedData()
 	left := Stays
 	if err := r.changeTake(ctx, film, func(t *reading.LetterboxdTake) {
 		if move(t) == Left && t.OnWatchlistSince != "" {
@@ -193,6 +195,7 @@ func (r *Recorder) observe(ctx context.Context, p *syncs.Progress, film record.I
 	})
 	if outcome == store.Observed {
 		p.Add(CountWatchesObserved, 1)
+		p.ChangedData()
 	}
 	return err
 }
