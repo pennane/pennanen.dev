@@ -1,3 +1,4 @@
+import { crawlersSkip } from '../lib/log/crawling'
 import { itemPath, publicKinds } from '../lib/log/present'
 import { logPublic } from '../lib/log/public-api'
 import { getProjects } from '../lib/projects'
@@ -24,7 +25,11 @@ export default async function sitemap() {
 
   const kinds = publicKinds(await logPublic.presentation())
 
-  const logItems = (await Promise.all(kinds.map((kind) => logPublic.items(kind))))
+  const logItems = (
+    await Promise.all(
+      kinds.filter((kind) => !crawlersSkip(kind)).map((kind) => logPublic.items(kind))
+    )
+  )
     .flat()
     .map((item) => ({
       url: `${baseUrl}${itemPath(item)}`,
