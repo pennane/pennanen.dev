@@ -68,7 +68,7 @@ func (s *Syncer) WorkPlays(ctx context.Context, p *syncs.Progress) error {
 		return err
 	}
 	knowPlayedTracks(ctx, s.Store, s.Client, p, unknown)
-	return fillTracklists(ctx, s.Store, s.Client, p)
+	return ctx.Err()
 }
 
 func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {

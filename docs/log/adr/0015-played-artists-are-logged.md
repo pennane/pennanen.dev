@@ -23,8 +23,10 @@ albums (ADR 14) are logged from plays; artists were the gap. **Listed from**
   rank on the lead artist's plays. A play of a track with two `by` artists
   counts once for each.
 - The daily sync fetches every credited artist the log doesn't know yet.
-- The hourly plays sync fills tracklists too, the 1,000 an hour ADR 14
-  meant; only the daily sync did.
+- Tracklists fill in the nightly sync only. The hourly plays sync filled
+  them too while about 9,000 releases waited; once they were in, checking
+  every album's claim each hour read 35 MB of JSON on a box that can't
+  cache it, and stalled the API for 30 s at a time.
 
 ## Consequences
 

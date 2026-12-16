@@ -61,7 +61,7 @@ heard once.
 
 ## Consequences
 
-- About 9,000 releases get fetched once, 1,000 an hour; stripping the
+- About 9,000 releases get fetched once, 1,000 a sync; stripping the
   markets more than pays for their size.
 - An edition titled apart ("Deluxe Edition", "Remastered") is still its
   own album, and its tracks are their own recordings when their ISRCs differ.
