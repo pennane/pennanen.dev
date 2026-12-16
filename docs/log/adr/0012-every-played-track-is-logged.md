@@ -33,4 +33,5 @@ to a track, without showing when exactly.
 - An album's play history is its tracks' together; plays of a track count
   for every logged album it is on.
 - The site turns the last played day into words like "last week" when it
-  renders; the daily refresh keeps them right.
+  renders, so the words can be up to a week behind until the weekly
+  refresh or a publish.

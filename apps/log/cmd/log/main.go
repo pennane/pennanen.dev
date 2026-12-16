@@ -90,7 +90,7 @@ func run() error {
 		return sync, nil
 	}
 	addSync := func(name, source string, work syncs.Work) error {
-		sync, err := newSync(name, source, work, leaveTheSiteUntilTheDailyRun)
+		sync, err := newSync(name, source, work, leaveTheSiteUntilTheWeeklyRefresh)
 		if err != nil {
 			return err
 		}
@@ -142,13 +142,13 @@ func run() error {
 		if err := addSync(spotify.SyncName, record.SourceSpotify, syncer.Work); err != nil {
 			return err
 		}
-		plays, err := newSync(spotify.PlaysSyncName, record.SourceSpotify, syncer.WorkPlays, leaveTheSiteUntilTheDailyRun)
+		plays, err := newSync(spotify.PlaysSyncName, record.SourceSpotify, syncer.WorkPlays, leaveTheSiteUntilTheWeeklyRefresh)
 		if err != nil {
 			return err
 		}
 		hourly = append(hourly, plays.Job())
 		server.SpotifyHistory = spotify.NewHistory(st, server.Spotify)
-		if _, err := newSync(spotify.HistorySyncName, record.SourceSpotify, server.SpotifyHistory.Work, leaveTheSiteUntilTheDailyRun); err != nil {
+		if _, err := newSync(spotify.HistorySyncName, record.SourceSpotify, server.SpotifyHistory.Work, leaveTheSiteUntilTheWeeklyRefresh); err != nil {
 			return err
 		}
 	} else {
@@ -170,12 +170,13 @@ func run() error {
 		slog.Warn("R2 settings missing; backups disabled")
 	}
 
-	daily = append(daily, jobs.Job{Name: "site-refresh", Run: func(context.Context) error {
+	siteRefresh := []jobs.Job{{Name: "site-refresh", Run: func(context.Context) error {
 		notifier.Changed()
 		return nil
-	}})
+	}}}
 
 	go jobs.RunDaily(ctx, 4, 0, daily)
+	go jobs.RunWeekly(ctx, time.Monday, 5, 0, siteRefresh)
 	go jobs.RunEvery(ctx, time.Hour, hourly)
 
 	httpServer := &http.Server{
@@ -197,7 +198,7 @@ func run() error {
 	return nil
 }
 
-func leaveTheSiteUntilTheDailyRun() {}
+func leaveTheSiteUntilTheWeeklyRefresh() {}
 
 func r2FromEnv() (backup.R2, bool) {
 	r := backup.R2{

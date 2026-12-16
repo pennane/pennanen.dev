@@ -23,6 +23,18 @@ func RunDaily(ctx context.Context, hour, minute int, jobs []Job) {
 	}
 }
 
+func RunWeekly(ctx context.Context, day time.Weekday, hour, minute int, jobs []Job) {
+	for {
+		wait := time.Until(nextWeekly(time.Now(), day, hour, minute))
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		runAll(ctx, "weekly", jobs)
+	}
+}
+
 func RunEvery(ctx context.Context, interval time.Duration, jobs []Job) {
 	for {
 		select {
@@ -51,4 +63,10 @@ func nextOccurrence(from time.Time, hour, minute int) time.Time {
 		next = next.AddDate(0, 0, 1)
 	}
 	return next
+}
+
+func nextWeekly(from time.Time, day time.Weekday, hour, minute int) time.Time {
+	next := nextOccurrence(from, hour, minute)
+	daysAhead := (int(day) - int(next.Weekday()) + 7) % 7
+	return next.AddDate(0, 0, daysAhead)
 }
