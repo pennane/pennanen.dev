@@ -67,7 +67,7 @@ const LetterboxdExport = () => {
   return (
     <Section
       label="letterboxd export"
-      hint="the zip from letterboxd settings → data. brings in films older than the first page of your films; once is enough"
+      hint="the zip from letterboxd settings → data. brings in films marked watched without a diary entry; the sync sees only the watchlist and diary"
     >
       <input
         type="file"
