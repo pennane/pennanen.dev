@@ -166,8 +166,9 @@ the whole album is such.
 
 **Heard through** — an album of which ap heard 80% or more of the tracks
 that count, on its best edition. A track is heard when a play has its
-Spotify id, when a play on the same album has the same title (case
-insensitive), or when ap marked it listened.
+Spotify id, when a play on the same album, on any of its editions, has the
+same title apart from case and edition marks ("Battery - Remastered" is
+"Battery"), or when ap marked it listened.
 
 **Back to back plays** — on an edition heard through, the fewest plays of
 any heard track that counts, leaving out tracks ap marked listened.

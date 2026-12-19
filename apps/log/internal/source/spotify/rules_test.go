@@ -228,6 +228,22 @@ func TestAPlayUnderAnotherCopysTrackIDIsHeardByTitle(t *testing.T) {
 	}
 }
 
+func TestARemasteredTrackIsHeardOnTheOriginal(t *testing.T) {
+	e := edition{albumID: discovery, tracks: []editionTrack{{spotifyID: "battery", title: "Battery", seconds: 200}}}
+	got := heardOf(e, []play{playTitled("battery-remastered", "Battery - Remastered", discovery, at1)}, nil)
+	if got != (wholeListening{heardShare: 1000, backToBack: 1}) {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAnAcousticVersionIsNotHeardAsTheOriginal(t *testing.T) {
+	e := edition{albumID: discovery, tracks: []editionTrack{{spotifyID: "battery", title: "Battery", seconds: 200}}}
+	got := heardOf(e, []play{playTitled("battery-acoustic", "Battery (Acoustic Version)", discovery, at1)}, nil)
+	if got != (wholeListening{unheard: 1, heardShare: 0}) {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestATitleOnAnotherAlbumIsNotHeard(t *testing.T) {
 	e := edition{albumID: discovery, tracks: []editionTrack{{spotifyID: "blue-rondo", title: "Blue Rondo à la Turk", seconds: 200}}}
 	got := heardOf(e, []play{playTitled("other-copy", "BLUE RONDO À LA TURK", homework, at1)}, nil)

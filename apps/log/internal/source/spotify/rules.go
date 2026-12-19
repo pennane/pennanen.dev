@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
@@ -246,6 +247,10 @@ type wholeListening struct {
 	backToBack int64
 }
 
+func songOf(trackTitle string) string {
+	return strings.ToLower(reading.ReleaseTitle(trackTitle))
+}
+
 type titleOnAlbum struct {
 	albumID int64
 	title   string
@@ -261,7 +266,7 @@ func wholeListeningOf(editions []edition, r records, markedListened []int64) map
 	for _, p := range r.plays {
 		playsByTrack[p.track] = append(playsByTrack[p.track], p)
 		if albumID, known := r.items.albums[p.album]; known && p.title != "" {
-			key := titleOnAlbum{albumID, strings.ToLower(p.title)}
+			key := titleOnAlbum{albumID, songOf(p.title)}
 			playsByTitle[key] = append(playsByTitle[key], p)
 		}
 	}
@@ -270,7 +275,7 @@ func wholeListeningOf(editions []edition, r records, markedListened []int64) map
 		if t.title == "" {
 			return plays
 		}
-		for _, p := range playsByTitle[titleOnAlbum{e.albumID, strings.ToLower(t.title)}] {
+		for _, p := range playsByTitle[titleOnAlbum{e.albumID, songOf(t.title)}] {
 			if p.track != t.spotifyID {
 				plays++
 			}

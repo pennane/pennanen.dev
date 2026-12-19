@@ -30,6 +30,9 @@ heard once.
   bonus or similar after " - " or in brackets), unless every one does.
 - Spotify measures an album's **heard share**: the part of the tracks that
   count that ap heard, in thousandths, on its best edition. Only ap sees it.
+  A track is heard by a play of the same song on any edition of the album:
+  titles are compared apart from case and edition marks, so a play of
+  "Battery - Remastered" hears "Battery".
 - Spotify measures an album's **back to back plays**: the fewest plays of
   any track that counts, on an edition heard through, the best one. Tracks ap
   marked listened are left out of it. Album plays stay the sum of track plays.
