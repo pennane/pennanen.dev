@@ -9,11 +9,12 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 )
 
-func TestEditionsTitledApartAreListedOnTheirAlbum(t *testing.T) {
+func TestEditionsTitledApartAreListedOnTheirAlbumOnceEach(t *testing.T) {
 	l := newListing(t)
 	for id, edition := range map[string]string{
 		"e2": `{"id":"e2","name":"Master of Puppets (Remastered)","album_type":"album","release_date":"2017-04-14","total_tracks":8,"artists":[{"id":"m","name":"Metallica"}]}`,
 		"e1": `{"id":"e1","name":"Master of Puppets","album_type":"album","release_date":"1986-03-03","artists":[{"id":"m","name":"Metallica"}]}`,
+		"e3": `{"id":"e3","name":"Master of Puppets","album_type":"album","release_date":"1986-03-03","artists":[{"id":"m","name":"Metallica"}]}`,
 	} {
 		if err := l.s.PutClaim(l.ctx, record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: id}, json.RawMessage(edition)); err != nil {
 			t.Fatal(err)

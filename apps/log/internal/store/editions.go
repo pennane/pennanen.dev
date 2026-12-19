@@ -21,11 +21,12 @@ func (s *Store) EditionsOf(ctx context.Context, itemID int64) ([]Edition, error)
 		SELECT coalesce(json_extract(t.reading, '$.edition'), json_extract(t.reading, '$.title'), ''),
 			substr(coalesce(json_extract(t.reading, '$.released'), ''), 1, ?),
 			json_extract(t.reading, '$.tracks'),
-			coalesce(json_extract(t.reading, '$.link'), '')
+			min(coalesce(json_extract(t.reading, '$.link'), ''))
 		FROM item_identity i
 		JOIN record_reading t ON t.source = i.source AND t.external_id = i.external_id
 		WHERE i.item_id = ? AND i.source = ?
-		ORDER BY 2, 1, i.external_id`,
+		GROUP BY 1, 2, 3
+		ORDER BY 2, 1, 4`,
 		yearDigits, itemID, record.SourceSpotifyAlbum)
 	if err != nil {
 		return nil, err
