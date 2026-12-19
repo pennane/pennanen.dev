@@ -163,6 +163,18 @@ func TestAnAlbumByVariousArtistsHasNoMainArtist(t *testing.T) {
 	}
 }
 
+func TestDiscogsVariousIsNeverAMainArtist(t *testing.T) {
+	reading := map[string]any{"artist_ids": []any{kind.DiscogsVariousArtists, "b"}}
+	got := world.Derive(identity(t, "discogs-release:x"), reading)
+	want := []world.AssertedLink{
+		link(t, "discogs-release:x", "with", "discogs-artist:"+kind.DiscogsVariousArtists, 0),
+		link(t, "discogs-release:x", "with", "discogs-artist:b", 0),
+	}
+	if !slices.Equal(got.Links, want) {
+		t.Fatalf("links = %+v", got.Links)
+	}
+}
+
 func TestAnAlbumsTracksArePartsInTracklistOrder(t *testing.T) {
 	reading := map[string]any{"track_ids": []any{"a", "b"}}
 	got := world.Derive(identity(t, "spotify-album:x"), reading)

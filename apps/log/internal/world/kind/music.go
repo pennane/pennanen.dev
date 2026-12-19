@@ -32,6 +32,8 @@ const (
 
 	VariousArtists = "0LyfQWJT6nXafLPZqxe9Of"
 
+	DiscogsVariousArtists = "194"
+
 	RecentListeningDays = 90
 )
 

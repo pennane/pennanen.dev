@@ -108,7 +108,7 @@ func discogsArtistLinks(release record.Identity, reading map[string]any) []Asser
 	links := []AssertedLink{}
 	for i, artistID := range stringsOf(reading["artist_ids"]) {
 		linkType := kind.LinkWith
-		if i == 0 {
+		if i == 0 && artistID != kind.DiscogsVariousArtists {
 			linkType = kind.LinkBy
 		}
 		links = append(links, AssertedLink{From: release, Type: linkType, To: record.Identity{Source: record.SourceDiscogsArtist, ExternalID: artistID}})
