@@ -96,6 +96,38 @@ func TestMatchOntoKeepsTwoWrittenItemsApartAsAnOverlap(t *testing.T) {
 	}
 	requireItemKept(t, s, albumID)
 	requireItemKept(t, s, pressingID)
+	found, err := s.FindByIdentity(ctx, wildFrontierPressing.Source, wildFrontierPressing.ExternalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found != pressingID {
+		t.Errorf("pressing on item %d, want %d", found, pressingID)
+	}
+}
+
+func TestMatchOntoFoldsADiscogsOnlyArtistIntoTheSpotifyArtist(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	_, artistID := knowSpotifyWildFrontier(t, s)
+	garyMooreOnDiscogs := record.Identity{Source: record.SourceDiscogsArtist, ExternalID: "3"}
+	discogsArtistID, err := knowItem(ctx, s, garyMooreOnDiscogs, reading.DiscogsArtist{ID: 3, Name: "Gary Moore (2)"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if discogsArtistID == artistID {
+		t.Fatalf("discogs artist already on the spotify artist")
+	}
+	if err := s.MatchOnto(ctx, garyMooreOnDiscogs, artistID); err != nil {
+		t.Fatal(err)
+	}
+	found, err := s.FindByIdentity(ctx, garyMooreOnDiscogs.Source, garyMooreOnDiscogs.ExternalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found != artistID {
+		t.Errorf("discogs artist on item %d, want %d", found, artistID)
+	}
+	requireItemGone(t, s, discogsArtistID)
 }
 
 func TestKnownOfKindReadsTitleAndMainArtist(t *testing.T) {
