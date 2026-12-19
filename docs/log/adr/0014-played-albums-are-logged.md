@@ -39,6 +39,7 @@ heard once.
 - An artist is listed when its band is not noise.
 - What ap scored or made public is always listed, whatever the floor, the
   release type, the heard share or the band.
+  An album or artist ap owns a copy of is listed too (ADR 17).
 - A kind's list has an **every** twin (`/log/<kind>/every`) holding all it
   shows, listed or not, with its own pages and tiers.
 - An artist page keeps works off the list folded away behind a toggle by the heading; a

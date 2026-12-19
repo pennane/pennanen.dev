@@ -20,6 +20,8 @@ func measuredOfItem(field string) string {
 		(SELECT max(pm.value) FROM measure pm WHERE pm.item_id = i.id AND pm.field = '` + field + `'), 0)`
 }
 
+var owned = measuredOfItem(kind.FieldCopies) + " >= 1"
+
 const scoredByAp = "EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id)"
 
 const scoredFirst = scoredByAp + " DESC"
@@ -142,7 +144,7 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 		where, args = append(where, "i.kind = ?"), append(args, kindName)
 	}
 	shownWhenAuto, autoArgs := shownWhenAutoOf(settings, kindName)
-	where = append(where, "(e.visibility = ? OR (e.visibility = ? AND "+shownWhenAuto+"))")
+	where = append(where, "(e.visibility = ? OR (e.visibility = ? AND ("+shownWhenAuto+" OR "+owned+")))")
 	args = append(append(args, Public, Auto), autoArgs...)
 	k, _ := kind.Get(kindName)
 	switch reach {
@@ -177,7 +179,7 @@ func listedWhere(k kind.Kind, settings KindSettings) (string, []any) {
 }
 
 func listedOrKeptByAp(rule string, args []any) (string, []any) {
-	return "(e.visibility = ? OR " + scoredByAp + " OR (" + rule + "))", append([]any{Public}, args...)
+	return "(e.visibility = ? OR " + scoredByAp + " OR " + owned + " OR (" + rule + "))", append([]any{Public}, args...)
 }
 
 var listensIn = map[kind.Window]string{

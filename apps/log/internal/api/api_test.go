@@ -17,8 +17,12 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
+	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/discogs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/take"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
@@ -887,5 +891,53 @@ func TestPublicKindSendsTheTimelineOnlyWhenAsked(t *testing.T) {
 	}
 	if status, body := call(t, srv, "GET", "/public/kinds/movie?with=timeline", "", ""); status != http.StatusOK || strings.Contains(body, `"timeline"`) {
 		t.Errorf("movie kind: %d %s", status, body)
+	}
+}
+
+func TestThePublicAlbumCarriesItsPressings(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "log.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	if err := take.WriteKindStatuses(ctx, d, kind.All()); err != nil {
+		t.Fatal(err)
+	}
+	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
+	st := store.New(d, records, world.New(d, records), []rule.Proposer{discogs.Proposer})
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: &images.Store{Dir: t.TempDir()}}).Handler())
+	t.Cleanup(srv.Close)
+
+	release := record.Identity{Source: record.SourceDiscogsRelease, ExternalID: "21"}
+	if err := st.PutClaim(ctx, release, reading.DiscogsRelease{
+		ID: 21, Title: "Wild Frontier", Year: 1987,
+		Formats: []reading.DiscogsFormat{{Name: "Vinyl", Quantity: "1", Descriptions: []string{"LP", "Album"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	take := record.Identity{Source: record.SourceDiscogsTake, ExternalID: "100"}
+	if err := st.PutClaimAbout(ctx, take, release, reading.DiscogsTake{InstanceID: 100, ReleaseID: 21, DateAdded: "2025-01-12T10:00:00-08:00", Folder: "Rock"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ProposeAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	status, body := call(t, srv, "GET", "/public/items/album/wild-frontier", "", "")
+	if status != http.StatusOK {
+		t.Fatalf("item: %d %s", status, body)
+	}
+	for _, want := range []string{`"pressings":[`, `"link":"https://www.discogs.com/release/21"`, `"format":"LP"`, `"inCollectionSince":"2025-01-12"`, `"folder":"Rock"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("item misses %s: %s", want, body)
+		}
+	}
+	status, body = call(t, srv, "GET", "/public/items?kind=album&limit=10", "", "")
+	if status != http.StatusOK || !strings.Contains(body, "Wild Frontier") {
+		t.Fatalf("list: %d %s", status, body)
+	}
+	if strings.Contains(body, "pressings") {
+		t.Errorf("list carries pressings: %s", body)
 	}
 }

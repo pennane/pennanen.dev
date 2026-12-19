@@ -37,6 +37,7 @@ type PublicItem struct {
 	Listing     Listing           `json:"listing,omitempty"`
 	By          []PublicWhole     `json:"by,omitempty"`
 	Works       []PublicWorks     `json:"works,omitempty"`
+	Pressings   []store.Pressing  `json:"pressings,omitempty"`
 }
 
 type PublicWorks struct {
@@ -249,8 +250,13 @@ func (s *Server) publicRule(r *http.Request) (publicRule, error) {
 		return nil, err
 	}
 	return func(v store.ItemView) bool {
-		return v.Entry != nil && v.DismissedAt == "" && shows(v.Kind, v.Entry.Status, v.Entry.Visibility)
+		return v.Entry != nil && v.DismissedAt == "" && (shows(v.Kind, v.Entry.Status, v.Entry.Visibility) || ownedAndAuto(v))
 	}, nil
+}
+
+func ownedAndAuto(v store.ItemView) bool {
+	copies, _ := v.Verdicts.Values[kind.FieldCopies].(int64)
+	return v.Entry.Visibility == store.Auto && copies >= 1
 }
 
 const mostPublicItems = 500
@@ -356,6 +362,10 @@ func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if item.Works, err = s.publicWorksOf(r, view.ID); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	if item.Pressings, err = s.Store.PressingsOf(r.Context(), view.ID); err != nil {
 		respond(w, 0, nil, err)
 		return
 	}

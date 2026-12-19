@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
@@ -23,6 +25,7 @@ type listing struct {
 	heardShare    map[int64]int64
 	listens       map[int64]int64
 	recentListens map[int64]int64
+	copies        map[int64]int64
 }
 
 func newListing(t *testing.T) *listing {
@@ -30,7 +33,7 @@ func newListing(t *testing.T) *listing {
 }
 
 func newListingWith(t *testing.T, listened func(context.Context, record.Queryer, time.Time) (rule.Listened, error)) *listing {
-	l := &listing{t: t, ctx: context.Background(), plays: map[int64]int64{}, heardShare: map[int64]int64{}, listens: map[int64]int64{}, recentListens: map[int64]int64{}}
+	l := &listing{t: t, ctx: context.Background(), plays: map[int64]int64{}, heardShare: map[int64]int64{}, listens: map[int64]int64{}, recentListens: map[int64]int64{}, copies: map[int64]int64{}}
 	l.s, l.d = openStoreProposing(t, rule.Proposer{
 		Source: measuringSource,
 		Propose: func(context.Context, record.Queryer) ([]rule.Proposal, error) {
@@ -43,6 +46,7 @@ func newListingWith(t *testing.T, listened func(context.Context, record.Queryer,
 				kind.FieldHeardShare:    l.heardShare,
 				kind.FieldListens:       l.listens,
 				kind.FieldRecentListens: l.recentListens,
+				kind.FieldCopies:        l.copies,
 			} {
 				for id, value := range values {
 					measures = append(measures, rule.Measure{ItemID: id, Field: field, Value: value})
@@ -336,5 +340,109 @@ func TestListeningStoredAsNullReadsTheDefaults(t *testing.T) {
 	}
 	if settings.Listening == nil || *settings.Listening != *artistKind.DefaultListening {
 		t.Fatalf("listening = %+v", settings.Listening)
+	}
+}
+
+func (l *listing) owned(kindName, name string, copies int64) int64 {
+	l.t.Helper()
+	source := record.SourceSpotifyAlbum
+	if kindName == kind.Artist {
+		source = record.SourceSpotifyArtist
+	}
+	itemID := l.item(record.Identity{Source: source, ExternalID: name}, map[string]any{"id": name, "name": name, "album_type": "single"})
+	auto, untriaged := store.Auto, kind.Untriaged
+	if err := l.s.ChangeEntry(l.ctx, itemID, store.EntryChange{Status: &untriaged, Visibility: &auto}); err != nil {
+		l.t.Fatal(err)
+	}
+	l.copies[itemID] = copies
+	return itemID
+}
+
+func TestAnOwnedAlbumNobodyHeardIsPublicAndListed(t *testing.T) {
+	l := newListing(t)
+	l.owned(kind.Album, "owned", 1)
+	l.owned(kind.Album, "unowned", 0)
+
+	if got := l.titles(store.Listed); !slices.Equal(got, []string{"owned"}) {
+		t.Fatalf("listed = %v", got)
+	}
+	if got := l.titles(store.Everything); !slices.Equal(got, []string{"owned"}) {
+		t.Fatalf("every = %v", got)
+	}
+}
+
+func TestAnAlbumWithNoCopiesLeftIsNotPublic(t *testing.T) {
+	l := newListing(t)
+	albumID := l.owned(kind.Album, "gone", 1)
+	if got := l.titles(store.Everything); !slices.Equal(got, []string{"gone"}) {
+		t.Fatalf("owned = %v", got)
+	}
+	delete(l.copies, albumID)
+
+	if got := l.titles(store.Everything); len(got) != 0 {
+		t.Fatalf("every = %v", got)
+	}
+	if got := l.titles(store.Listed); len(got) != 0 {
+		t.Fatalf("listed = %v", got)
+	}
+}
+
+func TestAHiddenOwnedAlbumStaysHidden(t *testing.T) {
+	l := newListing(t)
+	albumID := l.owned(kind.Album, "hidden", 2)
+	private := store.Private
+	if err := l.s.ChangeEntry(l.ctx, albumID, store.EntryChange{Visibility: &private}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := l.titles(store.Everything); len(got) != 0 {
+		t.Fatalf("every = %v", got)
+	}
+}
+
+func TestAnOwnedArtistIsPublic(t *testing.T) {
+	l := newListing(t)
+	l.owned(kind.Artist, "owned", 3)
+
+	if got := l.titlesOf(kind.Artist, store.Listed); !slices.Equal(got, []string{"owned"}) {
+		t.Fatalf("listed = %v", got)
+	}
+}
+
+func TestPressingsHideTheCataloguingMonth(t *testing.T) {
+	l := newListing(t)
+	release := record.Identity{Source: record.SourceDiscogsRelease, ExternalID: "21"}
+	if err := l.s.PutClaim(l.ctx, release, reading.DiscogsRelease{
+		ID: 21, Title: "Wild Frontier", Year: 1987,
+		Formats: []reading.DiscogsFormat{{Name: "Vinyl", Quantity: "1", Descriptions: []string{"LP", "Album"}}},
+		Labels:  []reading.DiscogsLabel{{Name: "10 Records", CatalogueNumber: "DIX 56"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, take := range []reading.DiscogsTake{
+		{InstanceID: 2, ReleaseID: 21, DateAdded: "2025-01-12T10:00:00-08:00", Folder: "Rock"},
+		{InstanceID: 1, ReleaseID: 21, DateAdded: "2021-05-10T10:00:00-07:00"},
+	} {
+		id := record.Identity{Source: record.SourceDiscogsTake, ExternalID: strconv.FormatInt(take.InstanceID, 10)}
+		if err := l.s.PutClaimAbout(l.ctx, id, release, take); err != nil {
+			t.Fatal(err)
+		}
+	}
+	itemID, err := l.s.FindByIdentity(l.ctx, release.Source, release.ExternalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := l.s.PressingsOf(l.ctx, itemID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := "https://www.discogs.com/release/21"
+	want := []store.Pressing{
+		{Link: link, Format: "LP", Label: "10 Records", CatalogueNumber: "DIX 56", PressingYear: "1987"},
+		{Link: link, Format: "LP", Label: "10 Records", CatalogueNumber: "DIX 56", PressingYear: "1987", InCollectionSince: "2025-01-12", Folder: "Rock"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("pressings = %+v, want %+v", got, want)
 	}
 }
