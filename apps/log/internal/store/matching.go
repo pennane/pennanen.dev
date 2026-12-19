@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
@@ -53,4 +54,21 @@ func (s *Store) MatchOnto(ctx context.Context, id record.Identity, itemID int64)
 		}
 		return s.settle(ctx, tx, append(onTheItem, id, matched)...)
 	})
+}
+
+func (s *Store) RecordedClaims(ctx context.Context, source string) (map[string]json.RawMessage, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT external_id, data FROM record_claim WHERE source = ?`, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	recorded := map[string]json.RawMessage{}
+	for rows.Next() {
+		var externalID, data string
+		if err := rows.Scan(&externalID, &data); err != nil {
+			return nil, err
+		}
+		recorded[externalID] = json.RawMessage(data)
+	}
+	return recorded, rows.Err()
 }

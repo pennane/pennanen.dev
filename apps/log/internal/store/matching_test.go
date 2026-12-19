@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -148,5 +149,23 @@ func TestKnownOfKindReadsTitleAndMainArtist(t *testing.T) {
 	}
 	if want := []store.Known{{ItemID: artistID, Title: "Gary Moore"}}; !slices.Equal(artists, want) {
 		t.Errorf("artists = %+v, want %+v", artists, want)
+	}
+}
+
+func TestRecordedClaimsReadsEveryClaimOfOneSource(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	knowSpotifyWildFrontier(t, s)
+	knowWildFrontierPressing(t, s)
+	recorded, err := s.RecordedClaims(ctx, record.SourceDiscogsRelease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pressing reading.DiscogsRelease
+	if len(recorded) != 1 {
+		t.Fatalf("recorded = %v", recorded)
+	}
+	if err := json.Unmarshal(recorded[wildFrontierPressing.ExternalID], &pressing); err != nil || pressing.Title != "Wild Frontier" {
+		t.Errorf("pressing = %+v, %v", pressing, err)
 	}
 }
