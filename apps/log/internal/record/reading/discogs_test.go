@@ -105,3 +105,10 @@ func TestADiscogsTakeReadsItsDay(t *testing.T) {
 		t.Errorf("values = %v", values)
 	}
 }
+
+func TestADiscogsTakeReadsItsFolder(t *testing.T) {
+	values := readDiscogs(t, record.SourceDiscogsTake, `{"instanceId":7,"releaseId":876796,"dateAdded":"2021-05-10T08:38:44-07:00","folder":"For sale"}`)
+	if values["folder"] != "For sale" {
+		t.Errorf("folder = %v", values["folder"])
+	}
+}

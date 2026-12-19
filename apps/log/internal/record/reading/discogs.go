@@ -46,6 +46,7 @@ type DiscogsTake struct {
 	InstanceID int64  `json:"instanceId"`
 	ReleaseID  int64  `json:"releaseId"`
 	DateAdded  string `json:"dateAdded"`
+	Folder     string `json:"folder,omitempty"`
 }
 
 const (
@@ -179,5 +180,6 @@ func readDiscogsTake(raw json.RawMessage) (map[string]any, error) {
 	return withoutEmpty(map[string]any{
 		"release_id": strconv.FormatInt(take.ReleaseID, 10),
 		"date_added": day,
+		"folder":     take.Folder,
 	}), nil
 }
