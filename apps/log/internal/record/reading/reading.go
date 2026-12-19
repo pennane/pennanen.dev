@@ -28,6 +28,9 @@ var claimReaders = map[string]readClaim{
 	record.SourceSpotifyArtist:     readSpotifyArtist,
 	record.SourceSpotifyAlbum:      readSpotifyAlbum,
 	record.SourceSpotifyTrack:      readSpotifyTrack,
+	record.SourceDiscogsRelease:    readDiscogsRelease,
+	record.SourceDiscogsArtist:     readDiscogsArtist,
+	record.SourceDiscogsTake:       readDiscogsTake,
 }
 
 func Reads(source string) bool {
@@ -43,7 +46,7 @@ func Read(source string, raw json.RawMessage) (map[string]any, error) {
 	return read(raw)
 }
 
-const ReadersVersion = 8
+const ReadersVersion = 9
 
 type Reading struct {
 	Source     string

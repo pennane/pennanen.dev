@@ -79,6 +79,16 @@ track id, named by an album's tracklist so its tracks link to it.
 its own source (`letterboxd-take`, `steam-take`), apart from what the site
 says about the thing. Shown alongside the entry, never merged into it.
 
+**Discogs** — ap's record collection. A pressing per release, an outside
+take per copy.
+
+**Pressing** — one Discogs release of an album; an album can have several.
+
+**Copy** — one entry in ap's collection, a `discogs-take`.
+
+**`copies`** — how many copies of an item ap owns; an artist's is the sum of
+its albums'.
+
 ## World
 
 **Item** — something that can be seen: a game, a film, an album. The records

@@ -44,6 +44,9 @@ func TestEverySourceDerivesWhatItIsAbout(t *testing.T) {
 		{"spotify-artist", "spotify-artist:a", nil, nil, kind.Artist},
 		{"spotify-album", "spotify-album:b", map[string]any{}, nil, kind.Album},
 		{"spotify-track", "spotify-track:USX", map[string]any{"spotify_id": "t1"}, []string{"spotify-track-id:t1"}, kind.Track},
+		{"discogs-release", "discogs-release:876796", map[string]any{}, nil, kind.Album},
+		{"discogs-artist", "discogs-artist:41", nil, nil, kind.Artist},
+		{"discogs-take", "discogs-take:7", map[string]any{"release_id": "876796"}, []string{"discogs-release:876796"}, ""},
 		{"letterboxd-take", "letterboxd-take:letterboxd:abc", nil, []string{"letterboxd:abc"}, ""},
 		{"ap item", "ap:item/3", map[string]any{"kind": "game", "title": "X"}, nil, kind.Game},
 		{"ap fields", "ap:fields/igdb:1942", map[string]any{"about": []any{"igdb:1942"}}, []string{"igdb:1942"}, ""},
@@ -257,5 +260,16 @@ func TestATrackIsByItsFirstArtistAndWithTheRest(t *testing.T) {
 	}
 	if !slices.Equal(got.Links, want) {
 		t.Fatalf("links = %+v", got.Links)
+	}
+}
+
+func TestADiscogsReleaseIsAnAlbumByItsFirstArtist(t *testing.T) {
+	got := world.Derive(identity(t, "discogs-release:876796"), map[string]any{"artist_ids": []any{"41", "42"}})
+	want := []world.AssertedLink{
+		link(t, "discogs-release:876796", kind.LinkBy, "discogs-artist:41", 0),
+		link(t, "discogs-release:876796", kind.LinkWith, "discogs-artist:42", 0),
+	}
+	if got.Kind != kind.Album || !slices.Equal(got.Links, want) {
+		t.Errorf("derivation = %+v", got)
 	}
 }

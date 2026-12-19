@@ -20,6 +20,7 @@ const (
 	FieldListens         = "listens"
 	FieldRecentListens   = "recent_listens"
 	FieldAlbumType       = "album_type"
+	FieldCopies          = "copies"
 
 	AlbumTypeAlbum = "album"
 
@@ -65,6 +66,21 @@ func measuredBySpotify(name string) Field {
 	}
 }
 
+var copiesField = Field{
+	Name:                    FieldCopies,
+	Type:                    Int,
+	SourcesBestFirstAfterAP: []string{},
+	MeasuredBy:              record.SourceDiscogs,
+	About:                   AboutAP,
+	Reach:                   Everyone,
+	Buckets:                 []int64{1},
+}
+
+var discogsAlbumTake = Take{
+	Source: record.SourceDiscogsTake,
+	Fields: []Field{{Name: "date_added", Type: PartialDate}},
+}
+
 func onlyForAP(f Field) Field {
 	f.Reach = OnlyAP
 	return f
@@ -85,7 +101,7 @@ func init() {
 		Listing:          ListedOffNoise,
 		DefaultListening: &ListeningSettings{HalfLifeDays: 91, BandFloors: BandFloors{20, 300, 3, 30, 5}},
 		Fields: []Field{
-			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
+			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist, record.SourceDiscogsArtist}},
 			{Name: "genres", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 			{Name: "image", Type: Picture, Shape: Square, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
@@ -93,7 +109,8 @@ func init() {
 			listeningField,
 			measuredBySpotify(FieldPlays),
 			{Name: "spotify_id", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
-			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
+			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist, record.SourceDiscogsArtist}},
+			copiesField,
 		},
 	})
 	register(Kind{
@@ -110,12 +127,12 @@ func init() {
 		Listing:          ListedWhenHeardThrough,
 		DefaultListening: &ListeningSettings{HalfLifeDays: 365, BandFloors: BandFloors{2, 10, 0.5, 2, 0.5}},
 		Fields: []Field{
-			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
-			{Name: "artists", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
-			{Name: "released", Type: PartialDate, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
-			{Name: FieldAlbumType, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
+			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
+			{Name: "artists", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
+			{Name: "released", Type: PartialDate, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
+			{Name: FieldAlbumType, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
 			{Name: "tracks", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}, Buckets: []int64{1, 2, 4, 7, 11, 15}},
-			{Name: "label", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
+			{Name: "label", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
 			{Name: "genres", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}, InheritedThrough: LinkBy},
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			listeningField,
@@ -123,10 +140,12 @@ func init() {
 			measuredBySpotify(FieldBackToBackPlays),
 			onlyForAP(measuredBySpotify(FieldUnheardTracks)),
 			onlyForAP(measuredBySpotify(FieldHeardShare)),
-			{Name: "cover", Type: Picture, Shape: Square, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
+			{Name: "cover", Type: Picture, Shape: Square, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
 			{Name: "spotify_id", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
-			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
+			{Name: "link", Type: URL, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
+			copiesField,
 		},
+		Takes: []Take{discogsAlbumTake},
 	})
 	register(Kind{
 		Name:            Track,

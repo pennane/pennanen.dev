@@ -2,6 +2,10 @@ package record
 
 const (
 	SourceAP                = "ap"
+	SourceDiscogs           = "discogs"
+	SourceDiscogsArtist     = "discogs-artist"
+	SourceDiscogsRelease    = "discogs-release"
+	SourceDiscogsTake       = "discogs-take"
 	SourceIGDB              = "igdb"
 	SourceLegacy            = "legacy"
 	SourceLetterboxd        = "letterboxd"
