@@ -21,6 +21,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/discogs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/igdb"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/letterboxd"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/spotify"
@@ -153,6 +154,15 @@ func run() error {
 		}
 	} else {
 		slog.Warn("SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET missing; spotify sync disabled")
+	}
+
+	if username, token := os.Getenv("DISCOGS_USERNAME"), os.Getenv("DISCOGS_TOKEN"); username != "" && token != "" {
+		syncer := &discogs.Syncer{Store: st, Collection: discogs.NewClient(username, token), Pictures: pictures}
+		if err := addSync(discogs.SyncName, record.SourceDiscogs, syncer.Work); err != nil {
+			return err
+		}
+	} else {
+		slog.Warn("DISCOGS_USERNAME or DISCOGS_TOKEN missing; discogs sync disabled")
 	}
 
 	if target, configured := r2FromEnv(); configured {
