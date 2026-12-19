@@ -18,7 +18,7 @@ type Edition struct {
 
 func (s *Store) EditionsOf(ctx context.Context, itemID int64) ([]Edition, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT coalesce(json_extract(t.reading, '$.edition'), ''),
+		SELECT coalesce(json_extract(t.reading, '$.edition'), json_extract(t.reading, '$.title'), ''),
 			substr(coalesce(json_extract(t.reading, '$.released'), ''), 1, ?),
 			json_extract(t.reading, '$.tracks'),
 			coalesce(json_extract(t.reading, '$.link'), '')

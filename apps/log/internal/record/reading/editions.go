@@ -8,7 +8,7 @@ import (
 var (
 	trailingMark        = regexp.MustCompile(`^(.*\S)(?:\s*\(([^()]*)\)|\s*\[([^\[\]]*)\]| - ([^()\[\]]+))$`)
 	editionWords        = regexp.MustCompile(`(?i)\b(?:remaster|deluxe|edition|expanded|anniversary|bonus|version)`)
-	anotherReleaseWords = regexp.MustCompile(`(?i)\b(?:remix|live\b|soundtrack|broadway|international)`)
+	anotherReleaseWords = regexp.MustCompile(`(?i)\b(?:remix|live\b|soundtrack|broadway|international|acoustic|instrumental|demo\b|taylor|orchestral|a cappella|karaoke|session|commentary|cast\b)`)
 )
 
 func ReleaseTitle(title string) string {

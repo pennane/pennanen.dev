@@ -55,7 +55,9 @@ heard once.
   `spotify-release` identity. Titles are compared apart from case, spacing
   and trailing **edition marks**: a trailing `(…)`, `[…]` or ` - …` that
   mentions remaster, deluxe, edition, expanded, anniversary, bonus or
-  version, and none of remix, live, soundtrack, broadway or international.
+  version, and none of remix, live, soundtrack, broadway, cast,
+  international, acoustic, instrumental, demo, orchestral, a cappella,
+  karaoke, session, commentary or Taylor's.
   Marks are dropped one after another, so "In Utero - 20th Anniversary -
   Deluxe Edition" is "In Utero". The album is titled without its marks.
   Discogs matches albums on the same title. Editions already logged apart
@@ -73,8 +75,9 @@ heard once.
   markets more than pays for their size.
 - An edition titled apart only by edition marks ("Deluxe Edition",
   "Remastered") is one album with the rest; its tracks are still their own
-  recordings when their ISRCs differ. A remix, live, soundtrack, cast or
-  international release keeps its own album, as does any other bracket.
+  recordings when their ISRCs differ. A remix, live, soundtrack, cast,
+  international, acoustic, instrumental, demo or re-recorded ("Taylor's
+  Version") release keeps its own album, as does any other bracket.
 - A folded edition's slug stops resolving, with no redirect.
 - Wine vintages are expected to follow the same pattern later: one item,
   its vintages listed on its page.

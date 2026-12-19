@@ -196,8 +196,10 @@ func rateLimitWait(header http.Header, fallback time.Duration) time.Duration {
 	if err != nil || seconds < 0 {
 		return fallback
 	}
-	return time.Duration(seconds) * time.Second
+	return min(time.Duration(seconds)*time.Second, longestRateLimitWait)
 }
+
+const longestRateLimitWait = 5 * time.Minute
 
 func sleep(ctx context.Context, wait time.Duration) error {
 	select {

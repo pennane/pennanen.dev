@@ -150,8 +150,9 @@ single. Compilations never are. Main releases of played tracks are logged.
 **Edition** — one of the Spotify albums that are the same release: same
 main artist, release type and title, the title read without its **edition
 marks** (a trailing remaster, deluxe, anniversary, bonus or similar note in
-brackets or after " - "; never a remix, live, soundtrack, cast or
-international release). Editions are one album, titled without the marks;
+brackets or after " - "; never one that also says remix, live, soundtrack,
+broadway, cast, international, acoustic, instrumental, demo, orchestral,
+a cappella, karaoke, session, commentary or Taylor's). Editions are one album, titled without the marks;
 ap's word on one keeps it when they fold. The album page lists its editions
 when it has two or more.
 

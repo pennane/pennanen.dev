@@ -18,6 +18,16 @@ func TestReleaseTitleDropsTrailingEditionMarks(t *testing.T) {
 		"Alive (Live Edition)":                                               "Alive (Live Edition)",
 		"Tron: Legacy (Original Motion Picture Soundtrack) (Deluxe Edition)": "Tron: Legacy (Original Motion Picture Soundtrack)",
 		"(Deluxe Edition)":                                                   "(Deluxe Edition)",
+		"Fearless (Taylor's Version)":                                        "Fearless (Taylor's Version)",
+		"Unplugged (Acoustic Version)":                                       "Unplugged (Acoustic Version)",
+		"Unplugged (Instrumental Version)":                                   "Unplugged (Instrumental Version)",
+		"Unplugged (Demo Version)":                                           "Unplugged (Demo Version)",
+		"Unplugged (Orchestral Version)":                                     "Unplugged (Orchestral Version)",
+		"Unplugged (A Cappella Version)":                                     "Unplugged (A Cappella Version)",
+		"Unplugged (Karaoke Version)":                                        "Unplugged (Karaoke Version)",
+		"Unplugged (Session Version)":                                        "Unplugged (Session Version)",
+		"Unplugged (Commentary Version)":                                     "Unplugged (Commentary Version)",
+		"Hamilton (Original Cast Version)":                                   "Hamilton (Original Cast Version)",
 		"Delivered (Remastered)":                                             "Delivered",
 	} {
 		if got := ReleaseTitle(title); got != want {

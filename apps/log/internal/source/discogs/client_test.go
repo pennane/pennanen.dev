@@ -64,6 +64,10 @@ func TestRateLimitWaitFollowsRetryAfter(t *testing.T) {
 	if wait := rateLimitWait(header, time.Minute); wait != 7*time.Second {
 		t.Errorf("wait = %v", wait)
 	}
+	header.Set("Retry-After", "3600")
+	if wait := rateLimitWait(header, time.Minute); wait != 5*time.Minute {
+		t.Errorf("capped wait = %v", wait)
+	}
 	if wait := rateLimitWait(http.Header{}, time.Minute); wait != time.Minute {
 		t.Errorf("wait without header = %v", wait)
 	}

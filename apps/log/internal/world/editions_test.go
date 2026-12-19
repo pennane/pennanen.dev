@@ -149,6 +149,11 @@ func TestReleasesTitledApartByOtherMarksStayApart(t *testing.T) {
 		{"Crystal Castles", "Crystal Castles (II)"},
 		{"Nirvana", "Nirvana (International Version)"},
 		{"American Idiot", "American Idiot - The Original Broadway Cast Recording"},
+		{"Fearless", "Fearless (Taylor's Version)"},
+		{"Unplugged", "Unplugged (Acoustic Version)"},
+		{"Unplugged", "Unplugged (Instrumental Version)"},
+		{"Unplugged", "Unplugged (Demo Version)"},
+		{"Unplugged", "Unplugged (Orchestral Version)"},
 	} {
 		f := newFixture(t)
 		first := f.put("spotify-album:e1", albumNamed("e1", pair[0]))
