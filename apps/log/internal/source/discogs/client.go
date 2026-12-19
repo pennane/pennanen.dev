@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 
 const (
 	userAgent             = "pennanen.dev log"
+	tokenHost             = "discogs.com"
 	maxBodyBytes          = 16 << 20
 	collectionPageSize    = 100
 	uncategorizedFolderID = 1
@@ -137,8 +140,15 @@ func (c *Client) OriginalYear(ctx context.Context, masterID int64) (int, error) 
 	return body.Year, nil
 }
 
-func (c *Client) Image(ctx context.Context, url string) ([]byte, error) {
-	return c.get(ctx, url)
+func (c *Client) Image(ctx context.Context, address string) ([]byte, error) {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return nil, err
+	}
+	if sendsToken(parsed.Hostname()) {
+		return c.get(ctx, address)
+	}
+	return c.fetch(ctx, address, "")
 }
 
 func (c *Client) getJSON(ctx context.Context, address string, into any) error {
@@ -150,6 +160,19 @@ func (c *Client) getJSON(ctx context.Context, address string, into any) error {
 }
 
 func (c *Client) get(ctx context.Context, address string) ([]byte, error) {
+	return c.fetch(ctx, address, c.tokenAuthorization())
+}
+
+func (c *Client) tokenAuthorization() string {
+	return "Discogs token=" + c.Token
+}
+
+func sendsToken(host string) bool {
+	host = strings.ToLower(host)
+	return host == tokenHost || strings.HasSuffix(host, "."+tokenHost)
+}
+
+func (c *Client) fetch(ctx context.Context, address, authorization string) ([]byte, error) {
 	if err := c.waitForTurn(ctx); err != nil {
 		return nil, err
 	}
@@ -158,7 +181,9 @@ func (c *Client) get(ctx context.Context, address string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Authorization", "Discogs token="+c.Token)
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)

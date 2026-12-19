@@ -133,3 +133,34 @@ func TestARateLimitedRequestIsAnError(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestAnImageFromAnotherHostGetsNoToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "" {
+			t.Errorf("authorization = %q", got)
+		}
+		fmt.Fprint(w, "bytes")
+	}))
+	defer server.Close()
+	if _, err := newClient(server).Image(context.Background(), server.URL+"/a.jpg"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOnlyDiscogsHostsGetTheToken(t *testing.T) {
+	tests := map[string]bool{
+		"api.discogs.com":       true,
+		"i.discogs.com":         true,
+		"discogs.com":           true,
+		"DISCOGS.com":           true,
+		"evildiscogs.com":       false,
+		"discogs.com.evil.test": false,
+		"127.0.0.1":             false,
+		"":                      false,
+	}
+	for host, want := range tests {
+		if got := sendsToken(host); got != want {
+			t.Errorf("sendsToken(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
