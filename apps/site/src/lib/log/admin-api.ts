@@ -1,4 +1,5 @@
 import { requiredEnv } from './env'
+import { publicImageURL } from './images'
 import type { DISMISSED } from './present'
 import type {
   EntryChange,
@@ -51,6 +52,9 @@ const send = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body)
 })
 
+const withShownCovers = (entries: ListedEntry[]): ListedEntry[] =>
+  entries.map((entry) => (entry.cover ? { ...entry, cover: publicImageURL(entry.cover) } : entry))
+
 export const logAdmin = {
   kinds: () => call<Kind[]>('/admin/kinds'),
   settings: () => call<Presentation>('/admin/settings'),
@@ -65,12 +69,16 @@ export const logAdmin = {
     call<ItemView[]>(`/admin/items?${new URLSearchParams(filter)}`),
   countItems: async (filter: Record<string, string>) =>
     (await call<{ count: number }>(`/admin/items/count?${new URLSearchParams(filter)}`)).count,
-  entries: (kind: string, dismissal?: typeof DISMISSED) =>
-    call<ListedEntry[]>(
-      `/admin/entries?${new URLSearchParams({ kind, ...(dismissal ? { dismissal } : {}) })}`
+  entries: async (kind: string, dismissal?: typeof DISMISSED) =>
+    withShownCovers(
+      await call<ListedEntry[]>(
+        `/admin/entries?${new URLSearchParams({ kind, ...(dismissal ? { dismissal } : {}) })}`
+      )
     ),
-  rankedEntries: (kind: string) =>
-    call<ListedEntry[]>(`/admin/entries?${new URLSearchParams({ kind, only: 'ranked' })}`),
+  rankedEntries: async (kind: string) =>
+    withShownCovers(
+      await call<ListedEntry[]>(`/admin/entries?${new URLSearchParams({ kind, only: 'ranked' })}`)
+    ),
   place: (itemId: number, division: string, index: number) =>
     call<void>(`/admin/items/${itemId}/place`, send('PUT', { division, index })),
   createItem: (kind: string, title: string) =>

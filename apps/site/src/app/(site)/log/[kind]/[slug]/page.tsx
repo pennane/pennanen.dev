@@ -97,8 +97,8 @@ const pressingNumber = (pressing: Pressing) =>
 
 const Pressings = ({ pressings }: { pressings: Pressing[] }) => (
   <Stack gap={Gap.small} alignItems="stretch">
-    {pressings.map((pressing) => (
-      <MetaLine key={pressing.link}>
+    {pressings.map((pressing, copy) => (
+      <MetaLine key={copy}>
         <span>On vinyl</span>
         <span>{pressing.format}</span>
         {pressingNumber(pressing) && <span>{pressingNumber(pressing)}</span>}
