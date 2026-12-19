@@ -219,6 +219,17 @@ func TestAGoneCopyIsRemoved(t *testing.T) {
 	h.itemOf(t, releaseIdentity(21))
 }
 
+func TestAnEmptyCollectionRemovesNothing(t *testing.T) {
+	h := newHarness(t, wildFrontierCopy(100))
+	h.run(t)
+	h.collection.copies = nil
+	report := h.sync.Run(context.Background())
+	if report.State != syncs.Failed {
+		t.Errorf("an empty collection over recorded copies: %+v", report)
+	}
+	h.itemOf(t, takeIdentity(100))
+}
+
 func TestASyncThatChangesNothingChangesNoData(t *testing.T) {
 	h := newHarness(t, wildFrontierCopy(100))
 	h.run(t)

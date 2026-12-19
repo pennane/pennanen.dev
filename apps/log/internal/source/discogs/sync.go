@@ -16,6 +16,8 @@ import (
 
 const SyncName = "discogs"
 
+var errEmptyCollection = errors.New("discogs returned no copies while copies are recorded; nothing was removed")
+
 const (
 	CountCopiesSeen  = "copies-seen"
 	CountCopiesAdded = "copies-added"
@@ -60,6 +62,9 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 	stored, err := s.recorded(ctx)
 	if err != nil {
 		return err
+	}
+	if len(copies) == 0 && len(stored.takes) > 0 {
+		return errEmptyCollection
 	}
 	albums, err := s.known(ctx, kind.Album, record.SourceSpotifyAlbum)
 	if err != nil {

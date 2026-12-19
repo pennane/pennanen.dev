@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/discogs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
@@ -46,7 +48,9 @@ func TestCopiesCountEachCopy(t *testing.T) {
 func TestAGoneCopyLeavesTheEntryButNoCopies(t *testing.T) {
 	h := newHarness(t, wildFrontierCopy(100))
 	h.run(t)
-	h.collection.copies = nil
+	other := wildFrontierCopy(200)
+	other.Release = reading.DiscogsRelease{ID: 22, Title: "Other Album", Year: 2014, Formats: other.Release.Formats}
+	h.collection.copies = []discogs.Copy{other}
 	h.run(t)
 	for _, id := range []record.Identity{releaseIdentity(21), wildFrontierArtist()} {
 		view := h.view(t, id)
