@@ -71,7 +71,7 @@ func (a DiscogsArtist) Link() string {
 	return discogsSite + "artist/" + strconv.FormatInt(a.ID, 10)
 }
 
-func discogsArtistName(name string) string {
+func DiscogsArtistName(name string) string {
 	name = strings.TrimSuffix(name, "*")
 	return discogsNumberedSuffix.ReplaceAllString(name, "")
 }
@@ -133,7 +133,7 @@ func readDiscogsRelease(raw json.RawMessage) (map[string]any, error) {
 	names := make([]string, 0, len(release.Artists))
 	ids := make([]string, 0, len(release.Artists))
 	for _, artist := range release.Artists {
-		names = append(names, discogsArtistName(artist.Name))
+		names = append(names, DiscogsArtistName(artist.Name))
 		ids = append(ids, strconv.FormatInt(artist.ID, 10))
 	}
 	values := map[string]any{
@@ -165,7 +165,7 @@ func readDiscogsArtist(raw json.RawMessage) (map[string]any, error) {
 	if err := json.Unmarshal(raw, &artist); err != nil {
 		return nil, err
 	}
-	return withoutEmpty(map[string]any{"title": discogsArtistName(artist.Name), "link": artist.Link()}), nil
+	return withoutEmpty(map[string]any{"title": DiscogsArtistName(artist.Name), "link": artist.Link()}), nil
 }
 
 func readDiscogsTake(raw json.RawMessage) (map[string]any, error) {
