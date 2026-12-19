@@ -157,12 +157,14 @@ func (s *settling) keptOf(items []int64) (int64, error) {
 	return items[0], nil
 }
 
-func editionsOfOneRelease(g []record.Identity) bool {
-	return slices.ContainsFunc(g, func(id record.Identity) bool { return id.Source == record.SourceSpotifyRelease })
+var foldingSources = []string{record.SourceSpotifyRelease, record.SourceDiscogsRelease, record.SourceDiscogsArtist}
+
+func foldableGroup(g []record.Identity) bool {
+	return slices.ContainsFunc(g, func(id record.Identity) bool { return slices.Contains(foldingSources, id.Source) })
 }
 
 func (s *settling) foldOrOverlap(g []record.Identity, target, other int64, shared record.Identity) error {
-	if !editionsOfOneRelease(g) {
+	if !foldableGroup(g) {
 		return s.overlap(Overlap{Identity: shared, ItemID: target, OtherItemID: other})
 	}
 	by, err := s.authorshipOf(other)

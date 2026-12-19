@@ -101,3 +101,22 @@ func TestASingleOrAnotherArtistsAlbumOfTheSameTitleStaysApart(t *testing.T) {
 		t.Fatalf("items = %d", f.count("item"))
 	}
 }
+
+func TestADiscogsArtistMatchedOntoAnArtistFoldsIntoIt(t *testing.T) {
+	f := newFixture(t)
+	spotify := f.put("spotify-artist:a", `{"id":"a","name":"Artist"}`)
+	f.settle(spotify)
+	discogs := f.put("discogs-artist:3", `{"id":3,"name":"Artist (2)"}`)
+	f.settle(discogs)
+	kept := f.itemOf(spotify)
+	if f.count("item") != 2 {
+		t.Fatalf("items before = %d", f.count("item"))
+	}
+
+	matched := f.put("matched:discogs-artist:3", `{"about":["spotify-artist:a","discogs-artist:3"]}`)
+	report := f.settle(matched)
+
+	if f.itemOf(discogs) != kept || f.count("item") != 1 || len(report.Folds) != 1 {
+		t.Fatalf("items = %d, folds = %+v", f.count("item"), report.Folds)
+	}
+}
