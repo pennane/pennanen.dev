@@ -62,6 +62,7 @@ func TestReadSpotifyAlbum(t *testing.T) {
 	}
 	want := map[string]any{
 		"title":      "Homework",
+		"edition":    "Homework",
 		"artists":    []string{"Daft Punk"},
 		"artist_ids": []string{"4tZwfgrHOc3mvqYlEYSvVi"},
 		"released":   "1997",
@@ -75,6 +76,16 @@ func TestReadSpotifyAlbum(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("album = %v, want %v", got, want)
+	}
+}
+
+func TestASpotifyAlbumIsTitledWithoutItsEditionMarks(t *testing.T) {
+	album, err := Read(record.SourceSpotifyAlbum, json.RawMessage(`{"id":"b","name":"Master of Puppets (Remastered)"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if album["title"] != "Master of Puppets" || album["edition"] != "Master of Puppets (Remastered)" {
+		t.Errorf("album = %v", album)
 	}
 }
 

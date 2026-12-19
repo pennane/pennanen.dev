@@ -20,6 +20,15 @@ func TestAnAlbumMatchesOnArtistAndTitle(t *testing.T) {
 	}
 }
 
+func TestAnAlbumMatchesAcrossEditionMarks(t *testing.T) {
+	candidates := NewCandidates([]store.Known{{ItemID: 1, Title: "Master of Puppets (Remastered)", By: "Metallica"}})
+	for _, title := range []string{"Master Of Puppets", "Master Of Puppets (Deluxe Edition)"} {
+		if itemID, match := candidates.Album("Metallica", title); itemID != 1 || match != OneMatch {
+			t.Errorf("Album(%q) = %d, %v", title, itemID, match)
+		}
+	}
+}
+
 func TestTwoEqualCandidatesMatchNothing(t *testing.T) {
 	candidates := NewCandidates([]store.Known{
 		{ItemID: 1, Title: "Wild Frontier", By: "Gary Moore"},

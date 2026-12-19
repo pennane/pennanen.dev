@@ -148,8 +148,12 @@ different position in each. A part is an item like any other.
 single. Compilations never are. Main releases of played tracks are logged.
 
 **Edition** — one of the Spotify albums that are the same release: same
-main artist, release type and title. Editions are one album; ap's word on
-one keeps it when they fold.
+main artist, release type and title, the title read without its **edition
+marks** (a trailing remaster, deluxe, anniversary, bonus or similar note in
+brackets or after " - "; never a remix, live, soundtrack, cast or
+international release). Editions are one album, titled without the marks;
+ap's word on one keeps it when they fold. The album page lists its editions
+when it has two or more.
 
 **Listed from** — tracks only: the fewest plays a track needs to show in
 the track list. What has fewer keeps its page. What ap scored or made public

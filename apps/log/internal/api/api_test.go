@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -939,5 +940,57 @@ func TestThePublicAlbumCarriesItsPressings(t *testing.T) {
 	}
 	if strings.Contains(body, "pressings") {
 		t.Errorf("list carries pressings: %s", body)
+	}
+}
+
+func TestThePublicAlbumListsItsEditions(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "log.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	if err := take.WriteKindStatuses(ctx, d, kind.All()); err != nil {
+		t.Fatal(err)
+	}
+	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
+	st := store.New(d, records, world.New(d, records), nil)
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: &images.Store{Dir: t.TempDir()}}).Handler())
+	t.Cleanup(srv.Close)
+
+	for id, album := range map[string]string{
+		"e1": `{"id":"e1","name":"Master of Puppets","album_type":"album","release_date":"1986-03-03","total_tracks":8,"artists":[{"id":"m","name":"Metallica"}]}`,
+		"e2": `{"id":"e2","name":"Master of Puppets (Remastered)","album_type":"album","release_date":"2017-04-14","total_tracks":8,"artists":[{"id":"m","name":"Metallica"}]}`,
+		"r1": `{"id":"r1","name":"Ride the Lightning","album_type":"album","release_date":"1984-07-27","artists":[{"id":"m","name":"Metallica"}]}`,
+	} {
+		if err := st.PutClaim(ctx, record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: id}, json.RawMessage(album)); err != nil {
+			t.Fatal(err)
+		}
+		itemID, err := st.FindByIdentity(ctx, record.SourceSpotifyAlbum, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status, body := call(t, srv, "PATCH", "/admin/items/"+strconv.FormatInt(itemID, 10)+"/entry", token, `{"status":"listened","visibility":"public"}`); status != http.StatusOK {
+			t.Fatalf("entry: %d %s", status, body)
+		}
+	}
+
+	status, body := call(t, srv, "GET", "/public/items/album/master-of-puppets", "", "")
+	if status != http.StatusOK {
+		t.Fatalf("item: %d %s", status, body)
+	}
+	for _, want := range []string{
+		`"title":"Master of Puppets"`,
+		`"editions":[{"title":"Master of Puppets","year":"1986","tracks":8,"link":"https://open.spotify.com/album/e1"},{"title":"Master of Puppets (Remastered)","year":"2017","tracks":8,"link":"https://open.spotify.com/album/e2"}]`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("item misses %s: %s", want, body)
+		}
+	}
+	if status, body := call(t, srv, "GET", "/public/items/album/ride-the-lightning", "", ""); status != http.StatusOK || strings.Contains(body, "editions") {
+		t.Errorf("one edition: %d %s", status, body)
+	}
+	if status, body := call(t, srv, "GET", "/public/items?kind=album&limit=10", "", ""); status != http.StatusOK || strings.Contains(body, "editions") {
+		t.Errorf("list: %d %s", status, body)
 	}
 }

@@ -120,3 +120,44 @@ func TestADiscogsArtistMatchedOntoAnArtistFoldsIntoIt(t *testing.T) {
 		t.Fatalf("items = %d, folds = %+v", f.count("item"), report.Folds)
 	}
 }
+
+func albumNamed(id, name string) string {
+	return `{"id":"` + id + `","name":"` + name + `","album_type":"album","artists":[{"id":"a","name":"Artist"}]}`
+}
+
+func TestEditionsTitledApartByEditionMarksAreOneAlbum(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Master of Puppets", "Master of Puppets (Remastered)"},
+		{"The Number of the Beast (1998 Remastered Edition)", "The Number of the Beast (2015 Remaster)"},
+		{"Nevermind (Deluxe Edition)", "Nevermind (Remastered)"},
+	} {
+		f := newFixture(t)
+		first := f.put("spotify-album:e1", albumNamed("e1", pair[0]))
+		f.settle(first)
+		second := f.put("spotify-album:e2", albumNamed("e2", pair[1]))
+		f.settle(second)
+
+		if f.itemOf(first) != f.itemOf(second) || f.count("item") != 1 {
+			t.Errorf("%q and %q: items = %d", pair[0], pair[1], f.count("item"))
+		}
+	}
+}
+
+func TestReleasesTitledApartByOtherMarksStayApart(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Halo", "Halo (Urbandawn Remix)"},
+		{"Crystal Castles", "Crystal Castles (II)"},
+		{"Nirvana", "Nirvana (International Version)"},
+		{"American Idiot", "American Idiot - The Original Broadway Cast Recording"},
+	} {
+		f := newFixture(t)
+		first := f.put("spotify-album:e1", albumNamed("e1", pair[0]))
+		f.settle(first)
+		second := f.put("spotify-album:e2", albumNamed("e2", pair[1]))
+		f.settle(second)
+
+		if f.itemOf(first) == f.itemOf(second) || f.count("item") != 2 {
+			t.Errorf("%q and %q: items = %d", pair[0], pair[1], f.count("item"))
+		}
+	}
+}

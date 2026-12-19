@@ -51,11 +51,18 @@ heard once.
 - An artist page carries every public work with its play days; the site
   shows every listed one played in the chosen stretch of time, most played first.
 - **Editions** of one release are one album: Spotify albums sharing a main
-  artist, a release type and a title (case and spacing aside) settle onto one
-  item through a `spotify-release` identity. Editions already logged apart
-  fold into one; the one ap wrote on is kept, under the shorter slug. When ap
-  wrote on more than one, they stay apart as an overlap. The album page
-  lists the longest tracklist.
+  artist, a release type and a title settle onto one item through a
+  `spotify-release` identity. Titles are compared apart from case, spacing
+  and trailing **edition marks**: a trailing `(…)`, `[…]` or ` - …` that
+  mentions remaster, deluxe, edition, expanded, anniversary, bonus or
+  version, and none of remix, live, soundtrack, broadway or international.
+  Marks are dropped one after another, so "In Utero - 20th Anniversary -
+  Deluxe Edition" is "In Utero". The album is titled without its marks.
+  Discogs matches albums on the same title. Editions already logged apart
+  fold into one; the one ap wrote on is kept, under the shorter slug. When
+  ap wrote on more than one, they stay apart as an overlap. The album page
+  lists the longest tracklist, and lists every edition with its own title,
+  year, track count and Spotify link when there are two or more.
 - Spotify's `available_markets` is dropped from every response before it is
   stored, and was stripped from stored claims, with the other fields
   nothing reads (ADR 4).
@@ -64,8 +71,12 @@ heard once.
 
 - About 9,000 releases get fetched once, 1,000 a sync; stripping the
   markets more than pays for their size.
-- An edition titled apart ("Deluxe Edition", "Remastered") is still its
-  own album, and its tracks are their own recordings when their ISRCs differ.
-- A folded edition's slug stops resolving.
+- An edition titled apart only by edition marks ("Deluxe Edition",
+  "Remastered") is one album with the rest; its tracks are still their own
+  recordings when their ISRCs differ. A remix, live, soundtrack, cast or
+  international release keeps its own album, as does any other bracket.
+- A folded edition's slug stops resolving, with no redirect.
+- Wine vintages are expected to follow the same pattern later: one item,
+  its vintages listed on its page.
 - A track heard only from a compilation has no main release until its album
   is known.

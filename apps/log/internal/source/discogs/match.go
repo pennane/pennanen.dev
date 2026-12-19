@@ -40,15 +40,19 @@ func normalizedArtist(name string) string {
 	return Normalized(reading.DiscogsArtistName(strings.TrimSpace(name)))
 }
 
+func normalizedAlbumTitle(title string) string {
+	return Normalized(reading.ReleaseTitle(title))
+}
+
 func NewCandidates(known []store.Known) Candidates {
 	c := Candidates{albums: map[albumKey][]int64{}, artists: map[string][]int64{}}
 	for _, k := range known {
-		title := Normalized(k.Title)
 		if k.By != "" {
-			key := albumKey{by: Normalized(k.By), title: title}
+			key := albumKey{by: Normalized(k.By), title: normalizedAlbumTitle(k.Title)}
 			c.albums[key] = withItem(c.albums[key], k.ItemID)
 		}
-		c.artists[title] = withItem(c.artists[title], k.ItemID)
+		name := Normalized(k.Title)
+		c.artists[name] = withItem(c.artists[name], k.ItemID)
 	}
 	return c
 }
@@ -68,7 +72,7 @@ func onlyOne(itemIDs []int64) (int64, Match) {
 }
 
 func (c Candidates) Album(artist, title string) (int64, Match) {
-	return onlyOne(c.albums[albumKey{by: normalizedArtist(artist), title: Normalized(title)}])
+	return onlyOne(c.albums[albumKey{by: normalizedArtist(artist), title: normalizedAlbumTitle(title)}])
 }
 
 func (c Candidates) Artist(name string) (int64, Match) {

@@ -38,6 +38,7 @@ type PublicItem struct {
 	By          []PublicWhole     `json:"by,omitempty"`
 	Works       []PublicWorks     `json:"works,omitempty"`
 	Pressings   []store.Pressing  `json:"pressings,omitempty"`
+	Editions    []store.Edition   `json:"editions,omitempty"`
 }
 
 type PublicWorks struct {
@@ -369,7 +370,21 @@ func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
+	if item.Editions, err = s.editionsWorthListing(r, view.ID); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, item)
+}
+
+const editionsListedFrom = 2
+
+func (s *Server) editionsWorthListing(r *http.Request, itemID int64) ([]store.Edition, error) {
+	editions, err := s.Store.EditionsOf(r.Context(), itemID)
+	if err != nil || len(editions) < editionsListedFrom {
+		return nil, err
+	}
+	return editions, nil
 }
 
 func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule) (*PublicParts, error) {

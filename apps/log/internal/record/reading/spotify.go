@@ -113,7 +113,8 @@ func readSpotifyAlbum(raw json.RawMessage) (map[string]any, error) {
 		}
 	}
 	values := withoutEmpty(map[string]any{
-		"title":      a.Name,
+		"title":      ReleaseTitle(a.Name),
+		"edition":    a.Name,
 		"artists":    credited,
 		"artist_ids": creditedIDs,
 		"track_ids":  InTracklistOrder(a.Tracks.Items),
