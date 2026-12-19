@@ -75,6 +75,13 @@ const pressingSchema = z.object({
   folder: z.string().optional()
 })
 
+const editionSchema = z.object({
+  title: z.string(),
+  year: z.string().optional(),
+  tracks: z.number().optional(),
+  link: z.string()
+})
+
 const publicItemSchema = z.object({
   kind: z.string(),
   slug: z.string(),
@@ -120,6 +127,10 @@ const publicItemSchema = z.object({
     .array(pressingSchema)
     .nullish()
     .transform((pressings) => pressings ?? []),
+  editions: z
+    .array(editionSchema)
+    .nullish()
+    .transform((editions) => editions ?? []),
   playHistory: playHistorySchema,
   partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined),
   listing: z

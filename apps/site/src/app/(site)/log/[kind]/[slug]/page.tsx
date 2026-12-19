@@ -117,6 +117,25 @@ const Pressings = ({ pressings }: { pressings: Pressing[] }) => (
   </Stack>
 )
 
+type Edition = PublicItem['editions'][number]
+
+const Editions = ({ editions }: { editions: Edition[] }) => (
+  <Stack gap={Gap.small} alignItems="stretch">
+    {editions.map((edition) => (
+      <MetaLine key={edition.link}>
+        <span>{edition.title}</span>
+        {edition.year && <span>{edition.year}</span>}
+        {edition.tracks !== undefined && <span>{edition.tracks} tracks</span>}
+        <span>
+          <a href={edition.link} rel="noreferrer" target="_blank">
+            Spotify ↗
+          </a>
+        </span>
+      </MetaLine>
+    ))}
+  </Stack>
+)
+
 const PARAGRAPH_BREAK = /\n\s*\n/
 
 const OutsideTakes = ({ item }: { item: PublicItem }) => {
@@ -316,6 +335,7 @@ export default async function ItemPage({ params }: { params: Params }) {
               {item.blurb && <Lede>{item.blurb}</Lede>}
               <Facts item={item} presentation={presentation} />
               {item.pressings.length > 0 && <Pressings pressings={item.pressings} />}
+              {item.editions.length > 0 && <Editions editions={item.editions} />}
             </Stack>
           </div>
         </Stack>
