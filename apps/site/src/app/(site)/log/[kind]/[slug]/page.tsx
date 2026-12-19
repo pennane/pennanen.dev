@@ -105,7 +105,7 @@ const Pressings = ({ pressings }: { pressings: Pressing[] }) => (
         {pressing.pressingYear && <span>{pressing.pressingYear} pressing</span>}
         <span>
           <a href={pressing.link} rel="noreferrer" target="_blank">
-            Discogs ↗
+            Data provided by Discogs ↗
           </a>
         </span>
         {pressing.inCollectionSince && (

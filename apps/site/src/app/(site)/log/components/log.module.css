@@ -122,6 +122,12 @@
   opacity: 0.8;
 }
 
+.notice {
+  color: var(--foreground-secondary);
+  opacity: 0.8;
+  font-size: 0.875rem;
+}
+
 .unsorted {
   color: var(--foreground-secondary);
   opacity: 0.8;
