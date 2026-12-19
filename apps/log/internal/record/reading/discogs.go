@@ -146,7 +146,7 @@ func readDiscogsRelease(raw json.RawMessage) (map[string]any, error) {
 	if released := release.released(); released > 0 {
 		values["released"] = fmt.Sprintf("%04d", released)
 	}
-	if release.OriginalYear > 0 && release.Year > 0 {
+	if release.Year > 0 {
 		values["pressing_year"] = fmt.Sprintf("%04d", release.Year)
 	}
 	if len(release.Labels) > 0 {

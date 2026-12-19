@@ -25,6 +25,7 @@ func TestADiscogsReleaseReadsAsAnAlbum(t *testing.T) {
 		"artists":          []string{"Gary Moore"},
 		"artist_ids":       []string{"41"},
 		"released":         "1987",
+		"pressing_year":    "1987",
 		"album_type":       "album",
 		"format":           "LP",
 		"label":            "10 Records",
@@ -39,6 +40,13 @@ func TestADiscogsReleaseReadsAsAnAlbum(t *testing.T) {
 func TestAReissueShowsItsOriginalYear(t *testing.T) {
 	values := readDiscogs(t, record.SourceDiscogsRelease, `{"id":1,"title":"X","year":2015,"originalYear":1967}`)
 	if values["released"] != "1967" || values["pressing_year"] != "2015" {
+		t.Errorf("values = %v", values)
+	}
+}
+
+func TestAPressingWithoutAnOriginalYearIsItsOwnPressingYear(t *testing.T) {
+	values := readDiscogs(t, record.SourceDiscogsRelease, `{"id":1,"title":"X","year":1987}`)
+	if values["released"] != "1987" || values["pressing_year"] != "1987" {
 		t.Errorf("values = %v", values)
 	}
 }
