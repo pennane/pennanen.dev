@@ -26,7 +26,8 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 	}
 	films, err := s.Client.RecentFilms(ctx)
 	if err != nil {
-		return err
+		p.Problem("%v; watched films come only from the diary and the export", err)
+		films = []ListedFilm{}
 	}
 	diary, err := s.Client.RecentDiary(ctx)
 	if err != nil {
