@@ -39,6 +39,16 @@ func TestTwoEqualCandidatesMatchNothing(t *testing.T) {
 	}
 }
 
+func TestTheAlbumWinsOverItsTitleSingle(t *testing.T) {
+	candidates := NewCandidates([]store.Known{
+		{ItemID: 1, Title: "Good Lies", By: "Overmono", AlbumType: "album"},
+		{ItemID: 2, Title: "Good Lies", By: "Overmono", AlbumType: "single"},
+	})
+	if itemID, match := candidates.Album("Overmono", "Good Lies"); match != OneMatch || itemID != 1 {
+		t.Errorf("item %d, match = %v", itemID, match)
+	}
+}
+
 func TestADifferentArtistDoesNotMatch(t *testing.T) {
 	candidates := NewCandidates([]store.Known{{ItemID: 1, Title: "Wild Frontier", By: "Gary Moore"}})
 	if _, match := candidates.Album("Thin Lizzy", "Wild Frontier"); match != NoMatch {

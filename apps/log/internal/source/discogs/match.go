@@ -7,6 +7,7 @@ import (
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
@@ -24,8 +25,13 @@ type albumKey struct {
 	title string
 }
 
+type albumCandidate struct {
+	itemID    int64
+	albumType string
+}
+
 type Candidates struct {
-	albums  map[albumKey][]int64
+	albums  map[albumKey][]albumCandidate
 	artists map[string][]int64
 }
 
@@ -45,11 +51,11 @@ func normalizedAlbumTitle(title string) string {
 }
 
 func NewCandidates(known []store.Known) Candidates {
-	c := Candidates{albums: map[albumKey][]int64{}, artists: map[string][]int64{}}
+	c := Candidates{albums: map[albumKey][]albumCandidate{}, artists: map[string][]int64{}}
 	for _, k := range known {
 		if k.By != "" {
 			key := albumKey{by: Normalized(k.By), title: normalizedAlbumTitle(k.Title)}
-			c.albums[key] = withItem(c.albums[key], k.ItemID)
+			c.albums[key] = withAlbum(c.albums[key], albumCandidate{itemID: k.ItemID, albumType: k.AlbumType})
 		}
 		name := Normalized(k.Title)
 		c.artists[name] = withItem(c.artists[name], k.ItemID)
@@ -64,6 +70,25 @@ func withItem(itemIDs []int64, itemID int64) []int64 {
 	return append(itemIDs, itemID)
 }
 
+func withAlbum(candidates []albumCandidate, candidate albumCandidate) []albumCandidate {
+	if slices.ContainsFunc(candidates, func(c albumCandidate) bool { return c.itemID == candidate.itemID }) {
+		return candidates
+	}
+	return append(candidates, candidate)
+}
+
+func itemsOf(candidates []albumCandidate) []int64 {
+	itemIDs := []int64{}
+	for _, c := range candidates {
+		itemIDs = append(itemIDs, c.itemID)
+	}
+	return itemIDs
+}
+
+func theAlbumAmongItsSingles(candidates []albumCandidate) []albumCandidate {
+	return slices.DeleteFunc(slices.Clone(candidates), func(c albumCandidate) bool { return c.albumType != kind.AlbumTypeAlbum })
+}
+
 func onlyOne(itemIDs []int64) (int64, Match) {
 	if len(itemIDs) != 1 {
 		return 0, NoMatch
@@ -72,7 +97,11 @@ func onlyOne(itemIDs []int64) (int64, Match) {
 }
 
 func (c Candidates) Album(artist, title string) (int64, Match) {
-	return onlyOne(c.albums[albumKey{by: normalizedArtist(artist), title: normalizedAlbumTitle(title)}])
+	candidates := c.albums[albumKey{by: normalizedArtist(artist), title: normalizedAlbumTitle(title)}]
+	if itemID, match := onlyOne(itemsOf(candidates)); match == OneMatch {
+		return itemID, match
+	}
+	return onlyOne(itemsOf(theAlbumAmongItsSingles(candidates)))
 }
 
 func (c Candidates) Artist(name string) (int64, Match) {

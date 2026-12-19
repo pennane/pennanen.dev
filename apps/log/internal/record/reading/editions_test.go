@@ -6,6 +6,7 @@ func TestReleaseTitleDropsTrailingEditionMarks(t *testing.T) {
 	for title, want := range map[string]string{
 		"Master of Puppets (Remastered)":                                     "Master of Puppets",
 		"Master of Puppets":                                                  "Master of Puppets",
+		"Blue Lines (2012 Mix/Master)":                                       "Blue Lines",
 		"The Number of the Beast (1998 Remastered Edition)":                  "The Number of the Beast",
 		"The Number of the Beast (2015 Remaster)":                            "The Number of the Beast",
 		"In Utero - 20th Anniversary - Deluxe Edition":                       "In Utero",

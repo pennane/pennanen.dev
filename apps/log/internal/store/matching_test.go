@@ -140,7 +140,7 @@ func TestKnownOfKindReadsTitleAndMainArtist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []store.Known{{ItemID: albumID, Title: "Wild Frontier", By: "Gary Moore"}}; !slices.Equal(albums, want) {
+	if want := []store.Known{{ItemID: albumID, Title: "Wild Frontier", By: "Gary Moore", AlbumType: kind.AlbumTypeAlbum}}; !slices.Equal(albums, want) {
 		t.Errorf("albums = %+v, want %+v", albums, want)
 	}
 	artists, err := s.KnownOfKind(ctx, kind.Artist, record.SourceSpotifyArtist)

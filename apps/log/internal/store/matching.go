@@ -10,18 +10,23 @@ import (
 )
 
 type Known struct {
-	ItemID int64
-	Title  string
-	By     string
+	ItemID    int64
+	Title     string
+	By        string
+	AlbumType string
+}
+
+func verdictOf(itemAlias, field string) string {
+	return `coalesce((SELECT json_extract(v.verdicts, '$.values.` + field + `') FROM item_verdict v WHERE v.item_id = ` + itemAlias + `.id), '')`
 }
 
 func titleVerdictOf(itemAlias string) string {
-	return `coalesce((SELECT json_extract(v.verdicts, '$.values.` + kind.FieldTitle + `') FROM item_verdict v WHERE v.item_id = ` + itemAlias + `.id), '')`
+	return verdictOf(itemAlias, kind.FieldTitle)
 }
 
 func (s *Store) KnownOfKind(ctx context.Context, kindName string, holding string) ([]Known, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.id, `+titleVerdictOf("i")+`, coalesce(`+titleVerdictOf("creator")+`, '')
+		SELECT i.id, `+titleVerdictOf("i")+`, coalesce(`+titleVerdictOf("creator")+`, ''), `+verdictOf("i", kind.FieldAlbumType)+`
 		FROM item i
 		LEFT JOIN relation r ON r.from_id = i.id AND r.type = ?
 		LEFT JOIN item creator ON creator.id = r.to_id
@@ -34,7 +39,7 @@ func (s *Store) KnownOfKind(ctx context.Context, kindName string, holding string
 	known := []Known{}
 	for rows.Next() {
 		var k Known
-		if err := rows.Scan(&k.ItemID, &k.Title, &k.By); err != nil {
+		if err := rows.Scan(&k.ItemID, &k.Title, &k.By, &k.AlbumType); err != nil {
 			return nil, err
 		}
 		known = append(known, k)
