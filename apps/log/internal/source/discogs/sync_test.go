@@ -3,7 +3,6 @@ package discogs_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -25,7 +24,6 @@ const wildFrontierCover = "https://i.discogs.com/wild-frontier.jpg"
 type fakeCollection struct {
 	copies         []discogs.Copy
 	masterRequests int
-	imageRequests  int
 }
 
 func (f *fakeCollection) Collection(context.Context) ([]discogs.Copy, error) {
@@ -37,22 +35,9 @@ func (f *fakeCollection) OriginalYear(_ context.Context, masterID int64) (int, e
 	return 1987, nil
 }
 
-func (f *fakeCollection) Image(_ context.Context, url string) ([]byte, error) {
-	f.imageRequests++
-	return []byte(url), nil
-}
-
-type fakePictures struct{ saved int }
-
-func (f *fakePictures) Save(context.Context, []byte) (string, error) {
-	f.saved++
-	return fmt.Sprintf("cover-%d.jpg", f.saved), nil
-}
-
 type harness struct {
 	store      *store.Store
 	collection *fakeCollection
-	pictures   *fakePictures
 	sync       *syncs.Sync
 	changes    int
 }
@@ -72,9 +57,8 @@ func newHarness(t *testing.T, copies ...discogs.Copy) *harness {
 	h := &harness{
 		store:      store.New(d, records, world.New(d, records), []rule.Proposer{discogs.Proposer}),
 		collection: &fakeCollection{copies: copies},
-		pictures:   &fakePictures{},
 	}
-	syncer := &discogs.Syncer{Store: h.store, Collection: h.collection, Pictures: h.pictures}
+	syncer := &discogs.Syncer{Store: h.store, Collection: h.collection}
 	h.sync, err = syncs.New(ctx, discogs.SyncName, record.SourceDiscogs, syncer.Work, h.store, func() { h.changes++ })
 	if err != nil {
 		t.Fatal(err)
@@ -122,9 +106,8 @@ func wildFrontierCopy(instanceID int64) discogs.Copy {
 		InstanceID: instanceID,
 		DateAdded:  "2026-12-01T10:00:00-08:00",
 		Folder:     "Rock",
-		CoverURL:   wildFrontierCover,
 		Release: reading.DiscogsRelease{
-			ID: 21, MasterID: 7, Title: "Wild Frontier", Year: 2013,
+			ID: 21, MasterID: 7, Title: "Wild Frontier", Year: 2013, CoverURL: wildFrontierCover,
 			Artists: []reading.DiscogsCredit{{ID: 3, Name: "Gary Moore (2)"}},
 			Formats: []reading.DiscogsFormat{{Name: "Vinyl", Quantity: "1", Descriptions: []string{"LP", "Album"}}},
 		},
@@ -165,7 +148,7 @@ func TestAnUnknownRecordBecomesADiscogsOnlyAlbum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if album.Kind != kind.Album || album.Verdicts.Values["title"] != "Wild Frontier" || album.Verdicts.Values["cover"] != "/log/images/cover-1.jpg" || album.Verdicts.Values["released"] != "1987" {
+	if album.Kind != kind.Album || album.Verdicts.Values["title"] != "Wild Frontier" || album.Verdicts.Values["cover"] != wildFrontierCover || album.Verdicts.Values["released"] != "1987" {
 		t.Errorf("album: %s %v", album.Kind, album.Verdicts.Values)
 	}
 	artistID := h.itemOf(t, record.Identity{Source: record.SourceDiscogsArtist, ExternalID: "3"})
@@ -198,8 +181,8 @@ func TestTwoCopiesOfOneReleaseAreTwoTakes(t *testing.T) {
 			t.Errorf("take %d on item %d, want %d", instanceID, got, albumID)
 		}
 	}
-	if h.collection.masterRequests != 1 || h.pictures.saved != 1 {
-		t.Errorf("one release fetched its master %d times and saved its cover %d times", h.collection.masterRequests, h.pictures.saved)
+	if h.collection.masterRequests != 1 {
+		t.Errorf("one release fetched its master %d times", h.collection.masterRequests)
 	}
 }
 
@@ -236,13 +219,13 @@ func TestASyncThatChangesNothingChangesNoData(t *testing.T) {
 	if h.changes != 1 {
 		t.Fatalf("first run changed data %d times", h.changes)
 	}
-	masters, images := h.collection.masterRequests, h.collection.imageRequests
+	masters := h.collection.masterRequests
 	report := h.run(t)
 	if h.changes != 1 {
 		t.Errorf("an identical run changed data: %+v", report)
 	}
-	if h.collection.masterRequests != masters || h.collection.imageRequests != images {
-		t.Errorf("an identical run asked for masters %d→%d and images %d→%d", masters, h.collection.masterRequests, images, h.collection.imageRequests)
+	if h.collection.masterRequests != masters {
+		t.Errorf("an identical run asked for masters %d→%d", masters, h.collection.masterRequests)
 	}
 }
 

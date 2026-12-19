@@ -51,9 +51,9 @@ func TestAPressingWithoutAnOriginalYearIsItsOwnPressingYear(t *testing.T) {
 	}
 }
 
-func TestADiscogsReleaseCoverIsServedFromTheImageStore(t *testing.T) {
-	values := readDiscogs(t, record.SourceDiscogsRelease, `{"id":1,"title":"X","coverImage":"abc.jpg"}`)
-	if values["cover"] != "/log/images/abc.jpg" {
+func TestADiscogsReleaseCoverIsItsDiscogsUrl(t *testing.T) {
+	values := readDiscogs(t, record.SourceDiscogsRelease, `{"id":1,"title":"X","coverUrl":"https://i.discogs.com/abc.jpg"}`)
+	if values["cover"] != "https://i.discogs.com/abc.jpg" {
 		t.Errorf("cover = %v", values["cover"])
 	}
 }

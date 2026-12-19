@@ -46,8 +46,8 @@ func TestCollectionReadsEveryPage(t *testing.T) {
 	if first.InstanceID != 11 || first.DateAdded != "2021-05-10T08:38:44-07:00" {
 		t.Errorf("first = %+v", first)
 	}
-	if first.CoverURL != "https://img.example/21.jpg" || first.Release.CoverImage != "" {
-		t.Errorf("cover = %q %q", first.CoverURL, first.Release.CoverImage)
+	if first.Release.CoverURL != "https://img.example/21.jpg" {
+		t.Errorf("cover = %q", first.Release.CoverURL)
 	}
 	if first.Release.MasterID != 5 || first.Release.Labels[0].CatalogueNumber != "CAT-1" || first.Release.Formats[0].Descriptions[0] != "LP" {
 		t.Errorf("release = %+v", first.Release)
@@ -112,17 +112,6 @@ func TestOriginalYearReadsTheMaster(t *testing.T) {
 	}
 }
 
-func TestImageReadsTheBytes(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, "bytes")
-	}))
-	defer server.Close()
-	image, err := newClient(server).Image(context.Background(), server.URL+"/a.jpg")
-	if err != nil || string(image) != "bytes" {
-		t.Errorf("image = %q, %v", image, err)
-	}
-}
-
 func TestARateLimitedRequestIsAnError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
@@ -131,36 +120,5 @@ func TestARateLimitedRequestIsAnError(t *testing.T) {
 	_, err := newClient(server).OriginalYear(context.Background(), 5)
 	if err == nil || !strings.Contains(err.Error(), "429") {
 		t.Errorf("err = %v", err)
-	}
-}
-
-func TestAnImageFromAnotherHostGetsNoToken(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Authorization"); got != "" {
-			t.Errorf("authorization = %q", got)
-		}
-		fmt.Fprint(w, "bytes")
-	}))
-	defer server.Close()
-	if _, err := newClient(server).Image(context.Background(), server.URL+"/a.jpg"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestOnlyDiscogsHostsGetTheToken(t *testing.T) {
-	tests := map[string]bool{
-		"api.discogs.com":       true,
-		"i.discogs.com":         true,
-		"discogs.com":           true,
-		"DISCOGS.com":           true,
-		"evildiscogs.com":       false,
-		"discogs.com.evil.test": false,
-		"127.0.0.1":             false,
-		"":                      false,
-	}
-	for host, want := range tests {
-		if got := sendsToken(host); got != want {
-			t.Errorf("sendsToken(%q) = %v, want %v", host, got, want)
-		}
 	}
 }

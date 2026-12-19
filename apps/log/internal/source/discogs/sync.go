@@ -28,17 +28,11 @@ const (
 type Collection interface {
 	Collection(ctx context.Context) ([]Copy, error)
 	OriginalYear(ctx context.Context, masterID int64) (int, error)
-	Image(ctx context.Context, url string) ([]byte, error)
-}
-
-type Pictures interface {
-	Save(ctx context.Context, body []byte) (string, error)
 }
 
 type Syncer struct {
 	Store      *store.Store
 	Collection Collection
-	Pictures   Pictures
 }
 
 type recorded struct {
@@ -172,15 +166,9 @@ func (s *Syncer) putRelease(ctx context.Context, p *syncs.Progress, stored recor
 	}
 	release := c.Release
 	release.OriginalYear = before.OriginalYear
-	release.CoverImage = before.CoverImage
 	if release.OriginalYear == 0 && release.MasterID > 0 {
 		if release.OriginalYear, err = s.Collection.OriginalYear(ctx, release.MasterID); err != nil {
 			p.Problem("%s: %v", release.Title, err)
-		}
-	}
-	if release.CoverImage == "" && c.CoverURL != "" {
-		if release.CoverImage, err = s.savedCover(ctx, c.CoverURL); err != nil {
-			p.Problem("%s cover: %v", release.Title, err)
 		}
 	}
 	_, err = putUnlessRecorded(p, stored.releases, id, release, func(raw json.RawMessage) error {
@@ -195,14 +183,6 @@ func recordedRelease(raw json.RawMessage) (reading.DiscogsRelease, error) {
 		return release, nil
 	}
 	return release, json.Unmarshal(raw, &release)
-}
-
-func (s *Syncer) savedCover(ctx context.Context, url string) (string, error) {
-	body, err := s.Collection.Image(ctx, url)
-	if err != nil {
-		return "", err
-	}
-	return s.Pictures.Save(ctx, body)
 }
 
 func (s *Syncer) matchAlbum(ctx context.Context, p *syncs.Progress, albums *knownItems, release reading.DiscogsRelease) error {

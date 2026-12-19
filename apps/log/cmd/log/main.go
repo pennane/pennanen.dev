@@ -157,7 +157,7 @@ func run() error {
 	}
 
 	if username, token := os.Getenv("DISCOGS_USERNAME"), os.Getenv("DISCOGS_TOKEN"); username != "" && token != "" {
-		syncer := &discogs.Syncer{Store: st, Collection: discogs.NewClient(username, token), Pictures: pictures}
+		syncer := &discogs.Syncer{Store: st, Collection: discogs.NewClient(username, token)}
 		if err := addSync(discogs.SyncName, record.SourceDiscogs, syncer.Work); err != nil {
 			return err
 		}

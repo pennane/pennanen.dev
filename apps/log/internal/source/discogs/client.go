@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,7 +14,6 @@ import (
 
 const (
 	userAgent             = "pennanen.dev log"
-	tokenHost             = "discogs.com"
 	maxBodyBytes          = 16 << 20
 	collectionPageSize    = 100
 	uncategorizedFolderID = 1
@@ -37,7 +34,6 @@ type Copy struct {
 	DateAdded  string
 	Folder     string
 	Release    reading.DiscogsRelease
-	CoverURL   string
 }
 
 func NewClient(username, token string) *Client {
@@ -70,6 +66,7 @@ func (b basicInformation) release() reading.DiscogsRelease {
 		Year:     b.Year,
 		Formats:  b.Formats,
 		Labels:   b.Labels,
+		CoverURL: b.CoverImage,
 	}
 }
 
@@ -104,7 +101,6 @@ func (c *Client) Collection(ctx context.Context) ([]Copy, error) {
 				DateAdded:  item.DateAdded,
 				Folder:     folders[item.FolderID],
 				Release:    item.BasicInfo.release(),
-				CoverURL:   item.BasicInfo.CoverImage,
 			})
 		}
 	}
@@ -140,17 +136,6 @@ func (c *Client) OriginalYear(ctx context.Context, masterID int64) (int, error) 
 	return body.Year, nil
 }
 
-func (c *Client) Image(ctx context.Context, address string) ([]byte, error) {
-	parsed, err := url.Parse(address)
-	if err != nil {
-		return nil, err
-	}
-	if sendsToken(parsed.Hostname()) {
-		return c.get(ctx, address)
-	}
-	return c.fetch(ctx, address, "")
-}
-
 func (c *Client) getJSON(ctx context.Context, address string, into any) error {
 	body, err := c.get(ctx, address)
 	if err != nil {
@@ -160,19 +145,6 @@ func (c *Client) getJSON(ctx context.Context, address string, into any) error {
 }
 
 func (c *Client) get(ctx context.Context, address string) ([]byte, error) {
-	return c.fetch(ctx, address, c.tokenAuthorization())
-}
-
-func (c *Client) tokenAuthorization() string {
-	return "Discogs token=" + c.Token
-}
-
-func sendsToken(host string) bool {
-	host = strings.ToLower(host)
-	return host == tokenHost || strings.HasSuffix(host, "."+tokenHost)
-}
-
-func (c *Client) fetch(ctx context.Context, address, authorization string) ([]byte, error) {
 	if err := c.waitForTurn(ctx); err != nil {
 		return nil, err
 	}
@@ -181,9 +153,7 @@ func (c *Client) fetch(ctx context.Context, address, authorization string) ([]by
 		return nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	if authorization != "" {
-		req.Header.Set("Authorization", authorization)
-	}
+	req.Header.Set("Authorization", "Discogs token="+c.Token)
 	res, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)

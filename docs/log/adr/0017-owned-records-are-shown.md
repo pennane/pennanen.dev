@@ -21,7 +21,10 @@ only what ap heard, so a shelf of records would stay out of the log.
 - A copy gone from Discogs is gone from the log. The entry stays, with no
   copies, and is hidden again unless something else shows it.
 - Only ap's own photos spin. A Discogs cover is a still cover, used only for
-  albums that exist only on Discogs. Images never go through Vercel.
+  albums that exist only on Discogs. Discogs' API terms forbid keeping its
+  images, so a Discogs cover is linked from Discogs, never downloaded or
+  stored: the release claim holds the cover's Discogs URL and the browser
+  loads it from Discogs. Images ap stores never go through Vercel.
 - The public album carries its pressings: link, format, label, catalogue
   number, pressing year, when the copy joined the collection and its Discogs
   folder. The month ap catalogued the collection (2021-05) is not shown as a

@@ -80,7 +80,7 @@ its own source (`letterboxd-take`, `steam-take`), apart from what the site
 says about the thing. Shown alongside the entry, never merged into it.
 
 **Discogs** — ap's record collection. A pressing per release, an outside
-take per copy.
+take per copy. Its covers are linked from Discogs, never stored.
 
 **Pressing** — one Discogs release of an album; an album can have several.
 

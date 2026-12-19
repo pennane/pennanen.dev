@@ -34,7 +34,7 @@ type DiscogsRelease struct {
 	OriginalYear int             `json:"originalYear,omitempty"`
 	Formats      []DiscogsFormat `json:"formats"`
 	Labels       []DiscogsLabel  `json:"labels"`
-	CoverImage   string          `json:"coverImage,omitempty"`
+	CoverURL     string          `json:"coverUrl,omitempty"`
 }
 
 type DiscogsArtist struct {
@@ -154,8 +154,8 @@ func readDiscogsRelease(raw json.RawMessage) (map[string]any, error) {
 		values["label"] = release.Labels[0].Name
 		values["catalogue_number"] = release.Labels[0].CatalogueNumber
 	}
-	if release.CoverImage != "" {
-		values["cover"] = "/log/images/" + release.CoverImage
+	if release.CoverURL != "" {
+		values["cover"] = release.CoverURL
 	}
 	return withoutEmpty(values), nil
 }
