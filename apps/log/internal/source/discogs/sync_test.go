@@ -49,13 +49,6 @@ func (f *fakePictures) Save(context.Context, []byte) (string, error) {
 	return fmt.Sprintf("cover-%d.jpg", f.saved), nil
 }
 
-var proposesNothing = rule.Proposer{
-	Source: record.SourceDiscogs,
-	Propose: func(context.Context, record.Queryer) ([]rule.Proposal, error) {
-		return nil, nil
-	},
-}
-
 type harness struct {
 	store      *store.Store
 	collection *fakeCollection
@@ -77,7 +70,7 @@ func newHarness(t *testing.T, copies ...discogs.Copy) *harness {
 	}
 	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
 	h := &harness{
-		store:      store.New(d, records, world.New(d, records), []rule.Proposer{proposesNothing}),
+		store:      store.New(d, records, world.New(d, records), []rule.Proposer{discogs.Proposer}),
 		collection: &fakeCollection{copies: copies},
 		pictures:   &fakePictures{},
 	}

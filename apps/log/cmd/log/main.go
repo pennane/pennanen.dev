@@ -53,7 +53,7 @@ func run() error {
 	defer database.Close()
 	records := record.New(database, reading.ReadRecord, reading.ReadersVersion)
 	derived := world.New(database, records)
-	st := store.New(database, records, derived, []rule.Proposer{letterboxd.Proposer, spotify.Proposer, steam.Proposer})
+	st := store.New(database, records, derived, []rule.Proposer{letterboxd.Proposer, spotify.Proposer, steam.Proposer, discogs.Proposer})
 	if err := take.WriteKindStatuses(ctx, database, kind.All()); err != nil {
 		return fmt.Errorf("write kind statuses: %w", err)
 	}
