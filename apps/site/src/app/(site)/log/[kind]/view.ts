@@ -214,8 +214,16 @@ const bucketsOf = (floors: number[]): Bucket[] =>
     at === floors.length - 1 ? lastBucket(least) : boundedBucket(least, floors[at + 1])
   )
 
-const bucketFacet = (field: PublicField, name: string, floors: number[]): Facet => {
+const ONLY_BUCKET_LABELS: Record<string, string> = { copies: 'on vinyl' }
+
+const labelledBuckets = (field: PublicField, floors: number[]): Bucket[] => {
+  const label = ONLY_BUCKET_LABELS[field.key]
   const buckets = bucketsOf(floors)
+  return label && buckets.length === 1 ? buckets.map((bucket) => ({ ...bucket, label })) : buckets
+}
+
+const bucketFacet = (field: PublicField, name: string, floors: number[]): Facet => {
+  const buckets = labelledBuckets(field, floors)
   const keys = buckets.map((bucket) => bucket.key)
   return {
     key: field.key,

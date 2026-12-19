@@ -65,6 +65,16 @@ const partsSchema = z
 
 const wholeSchema = z.object({ kind: z.string(), slug: z.string(), title: z.string() })
 
+const pressingSchema = z.object({
+  link: z.string(),
+  format: z.string(),
+  label: z.string().optional(),
+  catalogueNumber: z.string().optional(),
+  pressingYear: z.string().optional(),
+  inCollectionSince: z.string().optional(),
+  folder: z.string().optional()
+})
+
 const publicItemSchema = z.object({
   kind: z.string(),
   slug: z.string(),
@@ -106,6 +116,10 @@ const publicItemSchema = z.object({
     .nullish()
     .transform((takes) => takes ?? []),
   parts: partsSchema,
+  pressings: z
+    .array(pressingSchema)
+    .nullish()
+    .transform((pressings) => pressings ?? []),
   playHistory: playHistorySchema,
   partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined),
   listing: z

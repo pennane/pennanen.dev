@@ -90,6 +90,33 @@ const Facts = ({ item, presentation }: { item: PublicItem; presentation: Present
   )
 }
 
+type Pressing = PublicItem['pressings'][number]
+
+const pressingNumber = (pressing: Pressing) =>
+  [pressing.label, pressing.catalogueNumber].filter(Boolean).join(' ')
+
+const Pressings = ({ pressings }: { pressings: Pressing[] }) => (
+  <Stack gap={Gap.small} alignItems="stretch">
+    {pressings.map((pressing) => (
+      <MetaLine key={pressing.link}>
+        <span>On vinyl</span>
+        <span>{pressing.format}</span>
+        {pressingNumber(pressing) && <span>{pressingNumber(pressing)}</span>}
+        {pressing.pressingYear && <span>{pressing.pressingYear} pressing</span>}
+        <span>
+          <a href={pressing.link} rel="noreferrer" target="_blank">
+            Discogs ↗
+          </a>
+        </span>
+        {pressing.inCollectionSince && (
+          <span>In the collection since {pressing.inCollectionSince}</span>
+        )}
+        {pressing.folder && <span>In “{pressing.folder}”</span>}
+      </MetaLine>
+    ))}
+  </Stack>
+)
+
 const PARAGRAPH_BREAK = /\n\s*\n/
 
 const OutsideTakes = ({ item }: { item: PublicItem }) => {
@@ -288,6 +315,7 @@ export default async function ItemPage({ params }: { params: Params }) {
               )}
               {item.blurb && <Lede>{item.blurb}</Lede>}
               <Facts item={item} presentation={presentation} />
+              {item.pressings.length > 0 && <Pressings pressings={item.pressings} />}
             </Stack>
           </div>
         </Stack>

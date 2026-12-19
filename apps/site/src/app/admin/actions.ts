@@ -3,6 +3,7 @@
 import { revalidateTag } from 'next/cache'
 import { requireAdmin } from '../../lib/admin/require-admin'
 import { LogApiError, logAdmin } from '../../lib/log/admin-api'
+import { publicImageURL } from '../../lib/log/images'
 import { LOG_CACHE_TAG } from '../../lib/log/public-api'
 import { itemPath, textField } from '../../lib/log/present'
 import { LETTERBOXD_EXPORT_FIELD } from '../../lib/log/syncs'
@@ -73,12 +74,17 @@ const inheritedOf = (item: ItemView): Promise<InheritedValue[]> =>
     })
   )
 
+const coverOf = (item: ItemView) => {
+  const cover = textField(item.verdicts.values, 'cover') ?? textField(item.verdicts.values, 'image')
+  return cover && publicImageURL(cover)
+}
+
 const subjectOf = async (item: ItemView): Promise<EntrySubject> => {
   if (!item.entry) throw new Error(`item ${item.id} has no entry`)
   return {
     itemId: item.id,
     title: textField(item.verdicts.values, 'title') ?? item.slug,
-    cover: textField(item.verdicts.values, 'cover') ?? textField(item.verdicts.values, 'image'),
+    cover: coverOf(item),
     publicPath: `/log/${item.kind}/${item.slug}`,
     entry: item.entry,
     dismissedAt: item.dismissedAt,

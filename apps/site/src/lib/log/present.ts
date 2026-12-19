@@ -1,3 +1,4 @@
+import { publicImageURL } from './images'
 import type { PlayHistory, PublicItem } from './public-api'
 import type {
   Axis,
@@ -62,7 +63,7 @@ export const titleOf = (item: PublicItem) => textField(item.fields, 'title') ?? 
 const picturesOf = (presentation: Presentation, item: PublicItem): Picture[] =>
   (presentation.pictures[item.kind] ?? []).flatMap(({ key, shape }) => {
     const url = textField(item.fields, key)
-    return url ? [{ url, shape }] : []
+    return url ? [{ url: publicImageURL(url), shape }] : []
   })
 
 const firstShaped = (pictures: Picture[], shapesBestFirst: Shape[]) =>

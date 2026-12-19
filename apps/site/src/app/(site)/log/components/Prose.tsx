@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import Markdown, { type Components } from 'react-markdown'
 import { readImageWidth } from '../../../../lib/log/image-width'
+import { publicImageURL } from '../../../../lib/log/images'
 import styles from './log.module.css'
 
 const isOnSite = (href: string) => href.startsWith('/') && !href.startsWith('//')
@@ -21,7 +22,7 @@ const SizedImg = ({ href, alt }: { href: string; alt: string }) => {
   const { src, width } = readImageWidth(href)
   return (
     <img
-      src={src}
+      src={publicImageURL(src)}
       alt={alt}
       loading="lazy"
       className={styles.proseImage}

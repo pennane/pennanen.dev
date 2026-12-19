@@ -1,3 +1,4 @@
+import { publicImageURL } from '../../../lib/log/images'
 import type { ItemView, Kind, Suggestion } from '../../../lib/log/types'
 import type { GameCard } from './card'
 
@@ -19,13 +20,18 @@ const stringListField = (item: ItemView, name: string) => {
 export const unrankedOrderOf = (kind: Kind, item: ItemView) =>
   (kind.unrankedOrder && numberField(item, kind.unrankedOrder)) || 0
 
+const coverOf = (item: ItemView) => {
+  const cover = stringField(item, 'cover') ?? stringField(item, 'image')
+  return cover && publicImageURL(cover)
+}
+
 export const toGameCard = (item: ItemView): GameCard => {
   const unlocked = numberField(item, 'achievements_unlocked')
   const total = numberField(item, 'achievements_total')
   return {
     id: item.id,
     title: stringField(item, 'title') ?? item.slug,
-    cover: stringField(item, 'cover') ?? stringField(item, 'image'),
+    cover: coverOf(item),
     artists: stringListField(item, 'artists'),
     playtimeMinutes: numberField(item, 'playtime_minutes'),
     lastPlayed: stringField(item, 'last_played'),

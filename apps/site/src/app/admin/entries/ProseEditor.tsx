@@ -9,6 +9,7 @@ import { BubbleMenu } from '@tiptap/react/menus'
 import StarterKit from '@tiptap/starter-kit'
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { publicImageURL } from '../../../lib/log/images'
 import { readImageWidth, withImageWidth } from '../../../lib/log/image-width'
 import type { ItemLink } from '../../../lib/log/types'
 import styles from './editor.module.css'
@@ -67,6 +68,15 @@ const SMALLEST_IMAGE_PX = 80
 const titlePart = (title: unknown) => (typeof title === 'string' && title ? ` "${title}"` : '')
 
 const ResizableImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      src: {
+        default: null,
+        renderHTML: (attrs) => ({ src: attrs.src ? publicImageURL(attrs.src) : null })
+      }
+    }
+  },
   parseMarkdown: (token, helpers) => {
     const { src, width } = readImageWidth(token.href ?? '')
     return helpers.createNode('image', { src, width, title: token.title, alt: token.text })
