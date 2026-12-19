@@ -7,9 +7,15 @@ import rehypeAutolinkHeadings from 'rehype-autolink-headings'
 import rehypeSlug from 'rehype-slug'
 import remarkMdxImages from 'remark-mdx-images'
 
+const logImagesURL = (() => {
+  const value = process.env.LOG_IMAGES_URL
+  if (!value) throw new Error('LOG_IMAGES_URL is not set')
+  return value.replace(/\/$/, '')
+})()
+
 const nextConfig: NextConfig = {
   pageExtensions: ['md', 'mdx', 'ts', 'tsx'],
-  env: { LOG_IMAGES_URL: process.env.LOG_IMAGES_URL ?? '' },
+  env: { LOG_IMAGES_URL: logImagesURL },
   eslint: { ignoreDuringBuilds: true },
   outputFileTracingIncludes: {
     '/log/[kind]/[slug]/*': [
