@@ -3,9 +3,11 @@ package discogs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -25,6 +27,7 @@ type Client struct {
 	BaseURL         string
 	HTTP            *http.Client
 	RequestInterval time.Duration
+	RateLimitWait   time.Duration
 	requests        sync.Mutex
 	lastRequest     time.Time
 }
@@ -42,7 +45,8 @@ func NewClient(username, token string) *Client {
 		Token:           token,
 		BaseURL:         "https://api.discogs.com",
 		HTTP:            &http.Client{Timeout: 30 * time.Second},
-		RequestInterval: time.Second,
+		RequestInterval: 1200 * time.Millisecond,
+		RateLimitWait:   time.Minute,
 	}
 }
 
@@ -145,38 +149,71 @@ func (c *Client) getJSON(ctx context.Context, address string, into any) error {
 }
 
 func (c *Client) get(ctx context.Context, address string) ([]byte, error) {
-	if err := c.waitForTurn(ctx); err != nil {
+	body, header, err := c.attempt(ctx, address)
+	if !errors.Is(err, errRateLimited) {
+		return body, err
+	}
+	if err := sleep(ctx, rateLimitWait(header, c.RateLimitWait)); err != nil {
 		return nil, err
+	}
+	body, _, err = c.attempt(ctx, address)
+	return body, err
+}
+
+var errRateLimited = fmt.Errorf("status %d", http.StatusTooManyRequests)
+
+func (c *Client) attempt(ctx context.Context, address string) ([]byte, http.Header, error) {
+	if err := c.waitForTurn(ctx); err != nil {
+		return nil, nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Authorization", "Discogs token="+c.Token)
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+		return nil, nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxBodyBytes))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", res.StatusCode)
+	switch res.StatusCode {
+	case http.StatusOK:
+		return body, res.Header, nil
+	case http.StatusTooManyRequests:
+		return nil, res.Header, errRateLimited
+	default:
+		return nil, res.Header, fmt.Errorf("status %d", res.StatusCode)
 	}
-	return body, nil
+}
+
+func rateLimitWait(header http.Header, fallback time.Duration) time.Duration {
+	seconds, err := strconv.Atoi(header.Get("Retry-After"))
+	if err != nil || seconds < 0 {
+		return fallback
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+func sleep(ctx context.Context, wait time.Duration) error {
+	select {
+	case <-time.After(wait):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (c *Client) waitForTurn(ctx context.Context) error {
 	c.requests.Lock()
 	defer c.requests.Unlock()
 	if wait := c.RequestInterval - time.Since(c.lastRequest); wait > 0 {
-		select {
-		case <-time.After(wait):
-		case <-ctx.Done():
-			return ctx.Err()
+		if err := sleep(ctx, wait); err != nil {
+			return err
 		}
 	}
 	c.lastRequest = time.Now()

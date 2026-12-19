@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const foldersBody = `{"folders":[{"id":0,"name":"All"},{"id":1,"name":"Uncategorized"},{"id":7,"name":"For sale"}]}`
@@ -20,7 +21,52 @@ func newClient(server *httptest.Server) *Client {
 	client := NewClient("ap", "t")
 	client.BaseURL = server.URL
 	client.RequestInterval = 0
+	client.RateLimitWait = 0
 	return client
+}
+
+func TestRateLimitedRequestIsRetriedOnce(t *testing.T) {
+	answers := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answers++
+		if answers == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		fmt.Fprint(w, `{"year":1986}`)
+	}))
+	defer server.Close()
+	year, err := newClient(server).OriginalYear(context.Background(), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if year != 1986 || answers != 2 {
+		t.Fatalf("year = %d, answers = %d", year, answers)
+	}
+}
+
+func TestRateLimitedRetryThatIsRateLimitedFails(t *testing.T) {
+	answers := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answers++
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	_, err := newClient(server).OriginalYear(context.Background(), 5)
+	if err == nil || !strings.Contains(err.Error(), "status 429") || answers != 2 {
+		t.Fatalf("err = %v, answers = %d", err, answers)
+	}
+}
+
+func TestRateLimitWaitFollowsRetryAfter(t *testing.T) {
+	header := http.Header{}
+	header.Set("Retry-After", "7")
+	if wait := rateLimitWait(header, time.Minute); wait != 7*time.Second {
+		t.Errorf("wait = %v", wait)
+	}
+	if wait := rateLimitWait(http.Header{}, time.Minute); wait != time.Minute {
+		t.Errorf("wait without header = %v", wait)
+	}
 }
 
 func TestCollectionReadsEveryPage(t *testing.T) {
