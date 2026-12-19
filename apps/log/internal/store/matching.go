@@ -1,0 +1,56 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
+)
+
+type Known struct {
+	ItemID int64
+	Title  string
+	By     string
+}
+
+func titleVerdictOf(itemAlias string) string {
+	return `coalesce((SELECT json_extract(v.verdicts, '$.values.` + kind.FieldTitle + `') FROM item_verdict v WHERE v.item_id = ` + itemAlias + `.id), '')`
+}
+
+func (s *Store) KnownOfKind(ctx context.Context, kindName string, holding string) ([]Known, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT i.id, `+titleVerdictOf("i")+`, coalesce(`+titleVerdictOf("creator")+`, '')
+		FROM item i
+		LEFT JOIN relation r ON r.from_id = i.id AND r.type = ?
+		LEFT JOIN item creator ON creator.id = r.to_id
+		WHERE i.kind = ? AND EXISTS (SELECT 1 FROM claim c WHERE c.item_id = i.id AND c.source = ?)
+		ORDER BY i.id, r.to_id`, kind.LinkBy, kindName, holding)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	known := []Known{}
+	for rows.Next() {
+		var k Known
+		if err := rows.Scan(&k.ItemID, &k.Title, &k.By); err != nil {
+			return nil, err
+		}
+		known = append(known, k)
+	}
+	return known, rows.Err()
+}
+
+func (s *Store) MatchOnto(ctx context.Context, id record.Identity, itemID int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		matched, err := s.putMatched(ctx, tx, itemID, id)
+		if err != nil {
+			return err
+		}
+		onTheItem, err := claimsOn(ctx, tx, itemID)
+		if err != nil {
+			return err
+		}
+		return s.settle(ctx, tx, append(onTheItem, id, matched)...)
+	})
+}
