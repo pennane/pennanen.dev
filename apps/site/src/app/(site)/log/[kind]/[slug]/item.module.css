@@ -325,81 +325,258 @@
 }
 
 .sleeve {
+  --size: 9rem;
+  --thickness: 10px;
+  --across: 0;
+  --down: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.375rem;
+  flex-shrink: 0;
+}
+
+.reach {
+  padding: 1.25rem;
+  margin: -1.25rem;
+}
+
+.stage {
   display: block;
   position: relative;
-  flex-shrink: 0;
-  width: 9rem;
+  width: var(--size);
   aspect-ratio: 1;
-  margin-bottom: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  perspective: 420px;
+}
+
+.stage:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.lean {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  transform: rotateX(calc(var(--down) * -16deg)) rotateY(calc(var(--across) * 20deg));
+  transition: transform 0.2s ease-out;
 }
 
 .turning {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
-  animation: spin 10s infinite linear;
+}
+
+.sleeve[data-turn='back'] .turning {
+  animation: turn-back 0.45s cubic-bezier(0.4, 0.1, 0.3, 1) forwards;
+}
+
+.sleeve[data-turn='front'] .turning {
+  animation: turn-front 0.45s cubic-bezier(0.4, 0.1, 0.3, 1) forwards;
 }
 
 .face {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  border-radius: 2px;
+  overflow: hidden;
+  border-radius: 1px;
   backface-visibility: hidden;
 }
 
-.flip {
-  display: none;
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+.face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.flip:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 4px;
+.face.front {
+  transform: translateZ(calc(var(--thickness) / 2));
+  box-shadow:
+    2px 4px 10px -2px rgb(0 20 60 / 28%),
+    1px 1px 2px rgb(0 20 60 / 12%);
 }
 
 .face.back {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(calc(var(--thickness) / 2));
+  box-shadow:
+    -2px 4px 10px -2px rgb(0 20 60 / 28%),
+    -1px 1px 2px rgb(0 20 60 / 12%);
 }
 
-.shadow {
+.bakedLight,
+.gloss,
+.shade {
   position: absolute;
-  bottom: -25%;
-  left: 0;
-  right: 0;
-  width: 90%;
-  height: 13%;
-  margin: auto;
-  border-radius: 200%;
-  background-color: rgb(0 0 0 / 6%);
+  inset: 0;
 }
 
-@keyframes spin {
+.bakedLight {
+  background: linear-gradient(
+    140deg,
+    rgb(255 255 255 / 7%),
+    transparent 38%,
+    transparent 62%,
+    rgb(0 0 0 / 9%)
+  );
+}
+
+.gloss {
+  --light-x: calc(24% + var(--across) * 14%);
+  --light-y: calc(14% + var(--down) * 14%);
+  opacity: clamp(0.25, 0.55 - (var(--across) + var(--down)) * 0.6, 1);
+  background: radial-gradient(
+    circle at var(--light-x) var(--light-y),
+    rgb(255 255 255 / 22%),
+    rgb(255 255 255 / 5%) 40%,
+    transparent 75%
+  );
+  transition: opacity 0.35s ease-out;
+}
+
+.face.back .gloss {
+  --light-x: calc(76% - var(--across) * 14%);
+}
+
+.shade {
+  background: linear-gradient(90deg, transparent, rgb(0 0 0 / 60%));
+  opacity: 0;
+}
+
+.sleeve[data-turn='back'] .front .shade,
+.sleeve[data-turn='front'] .back .shade {
+  animation: leaving 0.45s linear forwards;
+}
+
+.sleeve[data-turn='back'] .back .shade,
+.sleeve[data-turn='front'] .front .shade {
+  animation: arriving 0.45s linear forwards;
+}
+
+.edge {
+  position: absolute;
+  background-size: var(--size) var(--size);
+  filter: brightness(0.62) saturate(0.8);
+}
+
+.edge[data-side='right'],
+.edge[data-side='left'] {
+  top: 0;
+  left: calc(50% - var(--thickness) / 2);
+  width: var(--thickness);
+  height: 100%;
+}
+
+.edge[data-side='top'],
+.edge[data-side='bottom'] {
+  left: 0;
+  top: calc(50% - var(--thickness) / 2);
+  width: 100%;
+  height: var(--thickness);
+}
+
+.edge[data-side='right'] {
+  transform: rotateY(90deg) translateZ(calc(var(--size) / 2));
+  background-position: right center;
+}
+
+.edge[data-side='left'] {
+  transform: rotateY(-90deg) translateZ(calc(var(--size) / 2));
+  background-position: left center;
+}
+
+.edge[data-side='top'] {
+  transform: rotateX(90deg) translateZ(calc(var(--size) / 2));
+  background-position: center top;
+}
+
+.edge[data-side='bottom'] {
+  transform: rotateX(-90deg) translateZ(calc(var(--size) / 2));
+  background-position: center bottom;
+}
+
+.sides {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.sides button {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.6;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: opacity 0.12s;
+}
+
+.sides button[aria-pressed='true'] {
+  opacity: 1;
+  outline-color: var(--accent);
+}
+
+.sides img {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+@keyframes turn-back {
   from {
-    transform: rotateY(0deg) perspective(200px);
+    rotate: y 0deg;
   }
   to {
-    transform: rotateY(360deg) perspective(200px);
+    rotate: y 180deg;
+  }
+}
+
+@keyframes turn-front {
+  from {
+    rotate: y 180deg;
+  }
+  to {
+    rotate: y 0deg;
+  }
+}
+
+@keyframes leaving {
+  0% {
+    opacity: 0;
+  }
+  50%,
+  100% {
+    opacity: 0.22;
+  }
+}
+
+@keyframes arriving {
+  0%,
+  50% {
+    opacity: 0.22;
+  }
+  100% {
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flip {
-    display: block;
+  .lean {
+    transform: none;
+    transition: none;
   }
 
-  .turning {
-    animation: none;
-  }
-
-  .sleeve[data-side='back'] .turning {
-    transform: rotateY(180deg);
+  .turning,
+  .shade {
+    animation-duration: 1ms !important;
   }
 }
