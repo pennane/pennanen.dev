@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -37,15 +36,24 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
-const importSleevesCommand = "import-sleeves"
+const (
+	importSleevesCommand = "import-sleeves"
+	moveImagesCommand    = "move-images"
+)
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == importSleevesCommand {
-		if err := importSleeves(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+	commands := map[string]func([]string) error{
+		importSleevesCommand: importSleeves,
+		moveImagesCommand:    moveImages,
+	}
+	if len(os.Args) > 1 {
+		if command, known := commands[os.Args[1]]; known {
+			if err := command(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		}
-		return
 	}
 	if err := run(); err != nil {
 		slog.Error("log stopped", "err", err)
@@ -56,8 +64,9 @@ func main() {
 func importSleeves(args []string) error {
 	flags := flag.NewFlagSet(importSleevesCommand, flag.ContinueOnError)
 	check := flags.Bool("check", false, "list what would match without writing anything")
+	apiURL := flags.String("api", os.Getenv("LOG_API_URL"), "the live log's address; LOG_API_URL")
 	flags.Usage = func() {
-		fmt.Fprintf(flags.Output(), "usage: log %s [-check] <dir>\n", importSleevesCommand)
+		fmt.Fprintf(flags.Output(), "usage: log %s [-check] [-api URL] <dir>\nneeds LOG_ADMIN_TOKEN, and for writing R2_ACCOUNT_ID and IMAGES_R2_*\n", importSleevesCommand)
 	}
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -66,35 +75,43 @@ func importSleeves(args []string) error {
 		flags.Usage()
 		return errors.New("name one directory of sleeve photos")
 	}
+	token := os.Getenv("LOG_ADMIN_TOKEN")
+	if *apiURL == "" || token == "" {
+		return errors.New("the live log's address (-api or LOG_API_URL) and LOG_ADMIN_TOKEN are needed")
+	}
 	mode := sleeves.Writing
 	if *check {
 		mode = sleeves.Checking
 	}
-	ctx := context.Background()
-	dbPath := env("LOG_DB", "log.db")
-	openDatabase := db.Open
-	if mode == sleeves.Checking {
-		openDatabase = func(_ context.Context, path string) (*sql.DB, error) { return db.OpenReadOnly(path) }
-	}
-	database, err := openDatabase(ctx, dbPath)
-	if err != nil {
-		return fmt.Errorf("open database: %w", err)
-	}
-	defer database.Close()
-	pictures := &images.Store{Dir: env("LOG_IMAGES", filepath.Join(filepath.Dir(dbPath), "images"))}
+	var bucket *images.Bucket
 	if mode == sleeves.Writing {
-		if err := os.MkdirAll(pictures.Dir, 0o755); err != nil {
-			return fmt.Errorf("image directory: %w", err)
+		var configured bool
+		if bucket, configured = imagesFromEnv(); !configured {
+			return errors.New("R2_ACCOUNT_ID and IMAGES_R2_BUCKET, IMAGES_R2_ACCESS_KEY_ID, IMAGES_R2_SECRET_ACCESS_KEY are needed to upload photos")
 		}
-		target, configured := r2FromEnv()
-		if !configured {
-			return errors.New("R2 settings missing; photos would not be copied to R2")
-		}
-		pictures.Mirror = target.Put
 	}
-	report, err := sleeves.Import(ctx, store.Open(database), pictures, flags.Arg(0), mode)
+	report, err := sleeves.Import(context.Background(), sleeves.API{BaseURL: *apiURL, Token: token}, bucket, flags.Arg(0), mode)
 	report.Print(os.Stdout)
 	return err
+}
+
+func moveImages(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: log %s <image directory>", moveImagesCommand)
+	}
+	bucket, configured := imagesFromEnv()
+	if !configured {
+		return errors.New("R2_ACCOUNT_ID and IMAGES_R2_BUCKET, IMAGES_R2_ACCESS_KEY_ID, IMAGES_R2_SECRET_ACCESS_KEY are needed")
+	}
+	moved, err := bucket.Move(context.Background(), args[0])
+	moved.Print(os.Stdout)
+	if err != nil {
+		return err
+	}
+	if len(moved.Failed) > 0 {
+		return errors.New("some images did not verify")
+	}
+	return nil
 }
 
 func run() error {
@@ -126,11 +143,10 @@ func run() error {
 		Debounce: 5 * time.Second,
 	}
 
-	imageDir := env("LOG_IMAGES", filepath.Join(filepath.Dir(dbPath), "images"))
-	if err := os.MkdirAll(imageDir, 0o755); err != nil {
-		return fmt.Errorf("image directory: %w", err)
+	pictures, picturesConfigured := imagesFromEnv()
+	if !picturesConfigured {
+		slog.Warn("IMAGES_R2_* settings missing; image uploads disabled")
 	}
-	pictures := &images.Store{Dir: imageDir}
 
 	server := &api.Server{Store: st, AdminToken: os.Getenv("LOG_ADMIN_TOKEN"), Images: pictures}
 	if server.AdminToken == "" {
@@ -224,7 +240,6 @@ func run() error {
 	if target, configured := r2FromEnv(); configured {
 		b := &backup.Backup{DB: database, ScratchDir: filepath.Dir(dbPath), Target: target}
 		server.Backup = b.Run
-		pictures.Mirror = target.Put
 		daily = append(daily, jobs.Job{Name: "backup", Run: func(ctx context.Context) error {
 			key, err := b.Run(ctx)
 			if err == nil {
@@ -274,6 +289,23 @@ func r2FromEnv() (backup.R2, bool) {
 		Bucket:          os.Getenv("R2_BUCKET"),
 	}
 	return r, r.AccountID != "" && r.AccessKeyID != "" && r.SecretAccessKey != "" && r.Bucket != ""
+}
+
+func imagesFromEnv() (*images.Bucket, bool) {
+	bucket := &images.Bucket{
+		R2: backup.R2{
+			AccountID:       os.Getenv("R2_ACCOUNT_ID"),
+			AccessKeyID:     os.Getenv("IMAGES_R2_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("IMAGES_R2_SECRET_ACCESS_KEY"),
+			Bucket:          os.Getenv("IMAGES_R2_BUCKET"),
+		},
+		PublicURL: os.Getenv("IMAGES_PUBLIC_URL"),
+	}
+	r2 := bucket.R2
+	if r2.AccountID == "" || r2.AccessKeyID == "" || r2.SecretAccessKey == "" || r2.Bucket == "" {
+		return nil, false
+	}
+	return bucket, true
 }
 
 func env(name, fallback string) string {

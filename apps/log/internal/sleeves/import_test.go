@@ -6,65 +6,77 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
-	"github.com/pennane/pennanen.dev/apps/log/internal/record"
-	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/sleeves"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
-	"github.com/pennane/pennanen.dev/apps/log/internal/take"
-	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
+type fakeLog struct {
+	owned []store.OwnedAlbum
+	sets  int
+}
+
+func (f *fakeLog) OwnedAlbums(context.Context) ([]store.OwnedAlbum, error) {
+	return f.owned, nil
+}
+
+func (f *fakeLog) SetSleevePhoto(_ context.Context, itemID int64, side store.SleeveSide, photo store.SleevePhoto) error {
+	f.sets++
+	for i := range f.owned {
+		if f.owned[i].ItemID != itemID {
+			continue
+		}
+		if f.owned[i].Sleeve == nil {
+			f.owned[i].Sleeve = &store.Sleeve{}
+		}
+		if side == store.SleeveFront {
+			f.owned[i].Sleeve.Front = &photo
+		} else {
+			f.owned[i].Sleeve.Back = &photo
+		}
+	}
+	return nil
+}
+
+type fakeBucket struct {
+	objects map[string][]byte
+	puts    int
+	heads   int
+}
+
+func (f *fakeBucket) Upload(_ context.Context, name string, body []byte) (images.Upload, error) {
+	f.heads++
+	if _, found := f.objects[name]; found {
+		return images.AlreadyThere, nil
+	}
+	f.puts++
+	f.objects[name] = body
+	return images.Uploaded, nil
+}
+
 type shelf struct {
-	t        *testing.T
-	ctx      context.Context
-	store    *store.Store
-	pictures *images.Store
-	photos   string
+	t      *testing.T
+	ctx    context.Context
+	log    *fakeLog
+	bucket *fakeBucket
+	photos string
 }
 
 func newShelf(t *testing.T) *shelf {
 	t.Helper()
-	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "log.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { d.Close() })
-	if err := take.WriteKindStatuses(ctx, d, kind.All()); err != nil {
-		t.Fatal(err)
-	}
-	return &shelf{t: t, ctx: ctx, store: store.Open(d), pictures: &images.Store{Dir: t.TempDir()}, photos: t.TempDir()}
+	return &shelf{t: t, ctx: context.Background(), log: &fakeLog{}, bucket: &fakeBucket{objects: map[string][]byte{}}, photos: t.TempDir()}
 }
 
-func (s *shelf) own(releaseID int64, title string, artists ...string) int64 {
-	s.t.Helper()
-	credits := []reading.DiscogsCredit{}
-	for i, name := range artists {
-		credits = append(credits, reading.DiscogsCredit{ID: releaseID*10 + int64(i), Name: name})
-	}
-	release := record.Identity{Source: record.SourceDiscogsRelease, ExternalID: strconv.FormatInt(releaseID, 10)}
-	if err := s.store.PutClaim(s.ctx, release, reading.DiscogsRelease{
-		ID: releaseID, Title: title, Artists: credits,
-		Formats: []reading.DiscogsFormat{{Name: "Vinyl", Descriptions: []string{"LP", "Album"}}},
-	}); err != nil {
-		s.t.Fatal(err)
-	}
-	copyOf := record.Identity{Source: record.SourceDiscogsTake, ExternalID: strconv.FormatInt(releaseID+1000, 10)}
-	if err := s.store.PutClaimAbout(s.ctx, copyOf, release, reading.DiscogsTake{InstanceID: releaseID + 1000, ReleaseID: releaseID}); err != nil {
-		s.t.Fatal(err)
-	}
-	itemID, err := s.store.FindByIdentity(s.ctx, release.Source, release.ExternalID)
-	if err != nil {
-		s.t.Fatal(err)
-	}
+func (s *shelf) own(itemID int64, title string, artists ...string) int64 {
+	s.log.owned = append(s.log.owned, store.OwnedAlbum{ItemID: itemID, Releases: []store.OwnedRelease{{Title: title, Artists: artists}}})
 	return itemID
 }
 
@@ -87,7 +99,7 @@ func (s *shelf) photo(name string, shade uint8) {
 
 func (s *shelf) importAll(mode sleeves.Mode) map[string]sleeves.Line {
 	s.t.Helper()
-	report, err := sleeves.Import(s.ctx, s.store, s.pictures, s.photos, mode)
+	report, err := sleeves.Import(s.ctx, s.log, s.bucket, s.photos, mode)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -100,11 +112,12 @@ func (s *shelf) importAll(mode sleeves.Mode) map[string]sleeves.Line {
 
 func (s *shelf) sleeveOf(itemID int64) *store.Sleeve {
 	s.t.Helper()
-	sleeve, err := s.store.SleeveOf(s.ctx, itemID)
-	if err != nil {
-		s.t.Fatal(err)
+	for _, album := range s.log.owned {
+		if album.ItemID == itemID {
+			return album.Sleeve
+		}
 	}
-	return sleeve
+	return nil
 }
 
 func TestOldPhotosFindTheirOwnedAlbums(t *testing.T) {
@@ -152,9 +165,13 @@ func TestOldPhotosFindTheirOwnedAlbums(t *testing.T) {
 	if sleeve := s.sleeveOf(finnhits); sleeve == nil || sleeve.Front == nil {
 		t.Errorf("finnhits sleeve = %+v", sleeve)
 	}
-	if _, err := s.pictures.Read(s.sleeveOf(rock).Front.Original); err != nil {
-		t.Errorf("original not stored: %v", err)
+	if _, stored := s.bucket.objects[s.sleeveOf(rock).Front.Original]; !stored {
+		t.Error("original not uploaded")
 	}
+	if _, stored := s.bucket.objects[s.sleeveOf(rock).Front.Display]; !stored {
+		t.Error("display size not uploaded")
+	}
+	putsAfterFirstRun, setsAfterFirstRun := s.bucket.puts, s.log.sets
 
 	again := s.importAll(sleeves.Writing)
 	for file, line := range again {
@@ -166,8 +183,12 @@ func TestOldPhotosFindTheirOwnedAlbums(t *testing.T) {
 		t.Errorf("second run: %+v", again["abba_gold: greatest hits_0.jpg"])
 	}
 
+	if s.bucket.puts != putsAfterFirstRun || s.log.sets != setsAfterFirstRun {
+		t.Errorf("second run wrote: %d puts, %d sets", s.bucket.puts-putsAfterFirstRun, s.log.sets-setsAfterFirstRun)
+	}
+
 	var printed strings.Builder
-	report, _ := sleeves.Import(s.ctx, s.store, s.pictures, s.photos, sleeves.Checking)
+	report, _ := sleeves.Import(s.ctx, s.log, s.bucket, s.photos, sleeves.Checking)
 	report.Print(&printed)
 	if !strings.Contains(printed.String(), "no owned album") || !strings.Contains(printed.String(), "eurythmics – savage") {
 		t.Errorf("printed:\n%s", printed.String())
@@ -184,9 +205,8 @@ func TestCheckingWritesNothing(t *testing.T) {
 	if sleeve := s.sleeveOf(gold); sleeve != nil {
 		t.Errorf("checking wrote %+v", sleeve)
 	}
-	entries, _ := os.ReadDir(s.pictures.Dir)
-	if len(entries) != 0 {
-		t.Errorf("checking stored %d images", len(entries))
+	if s.bucket.heads != 0 || s.bucket.puts != 0 || s.log.sets != 0 {
+		t.Errorf("checking touched the bucket or the log: %d heads, %d puts, %d sets", s.bucket.heads, s.bucket.puts, s.log.sets)
 	}
 }
 
@@ -194,14 +214,60 @@ func TestAPhotoApAlreadyChoseIsKept(t *testing.T) {
 	s := newShelf(t)
 	gold := s.own(1, "Gold / Greatest Hits", "ABBA")
 	chosen := store.SleevePhoto{Original: "chosen.jpg", Display: "chosen-800.jpg"}
-	if err := s.store.SetSleevePhoto(s.ctx, gold, store.SleeveFront, chosen); err != nil {
-		t.Fatal(err)
-	}
+	s.log.owned[0].Sleeve = &store.Sleeve{Front: &chosen}
 	s.photo("abba_gold: greatest hits_0.jpg", 10)
 	if line := s.importAll(sleeves.Writing)["abba_gold: greatest hits_0.jpg"]; line.Outcome != sleeves.KeptAnother {
 		t.Errorf("import over ap's photo: %+v", line)
 	}
 	if sleeve := s.sleeveOf(gold); *sleeve.Front != chosen {
 		t.Errorf("front = %+v", sleeve.Front)
+	}
+	if s.bucket.puts != 0 {
+		t.Errorf("uploaded %d images over a kept photo", s.bucket.puts)
+	}
+}
+
+func TestAnImageAlreadyInTheBucketIsNotUploadedAgain(t *testing.T) {
+	s := newShelf(t)
+	s.own(1, "Gold / Greatest Hits", "ABBA")
+	s.photo("abba_gold: greatest hits_0.jpg", 10)
+	s.importAll(sleeves.Writing)
+	s.log.owned[0].Sleeve = nil
+	putsBefore := s.bucket.puts
+	s.importAll(sleeves.Writing)
+	if s.bucket.puts != putsBefore || s.log.owned[0].Sleeve == nil {
+		t.Errorf("puts %d then %d, sleeve %+v", putsBefore, s.bucket.puts, s.log.owned[0].Sleeve)
+	}
+}
+
+func TestTheAPIClientListsOwnedAlbumsAndSetsPhotosWithTheAdminToken(t *testing.T) {
+	var setPath, setBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodGet {
+			w.Write([]byte(`[{"itemId":7,"releases":[{"title":"Gold","artists":["ABBA"]}],"sleeve":{"front":{"original":"o.jpg","display":"d.jpg"}}}]`))
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		setPath, setBody = r.URL.Path, string(body)
+	}))
+	defer srv.Close()
+	client := sleeves.API{BaseURL: srv.URL + "/", Token: "secret"}
+
+	owned, err := client.OwnedAlbums(t.Context())
+	if err != nil || len(owned) != 1 || owned[0].ItemID != 7 || owned[0].Releases[0].Artists[0] != "ABBA" || owned[0].Sleeve.Front.Display != "d.jpg" {
+		t.Fatalf("owned = %+v, %v", owned, err)
+	}
+	if err := client.SetSleevePhoto(t.Context(), 7, store.SleeveBack, store.SleevePhoto{Original: "o.jpg", Display: "d.jpg"}); err != nil {
+		t.Fatal(err)
+	}
+	if setPath != "/admin/items/7/sleeve/back" || setBody != `{"original":"o.jpg","display":"d.jpg"}` {
+		t.Errorf("set %s %s", setPath, setBody)
+	}
+	if _, err := (sleeves.API{BaseURL: srv.URL, Token: "wrong"}).OwnedAlbums(t.Context()); err == nil {
+		t.Error("a wrong token listed albums")
 	}
 }

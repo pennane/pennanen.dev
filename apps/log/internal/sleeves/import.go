@@ -106,22 +106,31 @@ func (f fileName) fits(release store.OwnedRelease) bool {
 	return f.artist == "" || slices.Contains(artistsOf(release), discogs.Normalized(f.artist))
 }
 
-func albumsFitting(f fileName, owned []store.OwnedAlbum) []int64 {
-	fitting := []int64{}
+func albumsFitting(f fileName, owned []store.OwnedAlbum) []store.OwnedAlbum {
+	fitting := []store.OwnedAlbum{}
 	for _, album := range owned {
 		if slices.ContainsFunc(album.Releases, f.fits) {
-			fitting = append(fitting, album.ItemID)
+			fitting = append(fitting, album)
 		}
 	}
 	return fitting
 }
 
-func Import(ctx context.Context, st *store.Store, pictures *images.Store, dir string, mode Mode) (Report, error) {
+type Log interface {
+	OwnedAlbums(ctx context.Context) ([]store.OwnedAlbum, error)
+	SetSleevePhoto(ctx context.Context, itemID int64, side store.SleeveSide, photo store.SleevePhoto) error
+}
+
+type Pictures interface {
+	Upload(ctx context.Context, name string, body []byte) (images.Upload, error)
+}
+
+func Import(ctx context.Context, log Log, pictures Pictures, dir string, mode Mode) (Report, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	owned, err := st.OwnedAlbums(ctx)
+	owned, err := log.OwnedAlbums(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +139,7 @@ func Import(ctx context.Context, st *store.Store, pictures *images.Store, dir st
 		if entry.IsDir() {
 			continue
 		}
-		line, err := importOne(ctx, st, pictures, filepath.Join(dir, entry.Name()), owned, mode)
+		line, err := importOne(ctx, log, pictures, filepath.Join(dir, entry.Name()), owned, mode)
 		if err != nil {
 			return report, fmt.Errorf("%s: %w", entry.Name(), err)
 		}
@@ -139,7 +148,7 @@ func Import(ctx context.Context, st *store.Store, pictures *images.Store, dir st
 	return report, nil
 }
 
-func importOne(ctx context.Context, st *store.Store, pictures *images.Store, path string, owned []store.OwnedAlbum, mode Mode) (Line, error) {
+func importOne(ctx context.Context, log Log, pictures Pictures, path string, owned []store.OwnedAlbum, mode Mode) (Line, error) {
 	line := Line{File: filepath.Base(path)}
 	name, refused := parseFileName(line.File)
 	line.Artist, line.Title, line.Side = name.artist, name.title, name.side
@@ -148,12 +157,14 @@ func importOne(ctx context.Context, st *store.Store, pictures *images.Store, pat
 		return line, nil
 	}
 	fitting := albumsFitting(name, owned)
+	var album store.OwnedAlbum
 	switch len(fitting) {
 	case 0:
 		line.Outcome = NoAlbum
 		return line, nil
 	case 1:
-		line.ItemID = fitting[0]
+		album = fitting[0]
+		line.ItemID = album.ItemID
 	default:
 		line.Outcome = SeveralAlbums
 		return line, nil
@@ -166,19 +177,18 @@ func importOne(ctx context.Context, st *store.Store, pictures *images.Store, pat
 	if err != nil {
 		return line, err
 	}
-	existing, err := st.SleeveOf(ctx, line.ItemID)
-	if err != nil {
-		return line, err
-	}
-	line.Outcome = outcomeOver(existing.Side(name.side), images.NameOf(body), images.NameOf(display), mode)
+	originalName, displayName := images.NameOf(body), images.NameOf(display)
+	line.Outcome = outcomeOver(album.Sleeve.Side(name.side), originalName, displayName, mode)
 	if line.Outcome != Set {
 		return line, nil
 	}
-	saved, err := pictures.SaveWithDisplaySize(ctx, body)
-	if err != nil {
+	if _, err := pictures.Upload(ctx, originalName, body); err != nil {
 		return line, err
 	}
-	return line, st.SetSleevePhoto(ctx, line.ItemID, name.side, store.SleevePhoto{Original: saved.Original, Display: saved.Display})
+	if _, err := pictures.Upload(ctx, displayName, display); err != nil {
+		return line, err
+	}
+	return line, log.SetSleevePhoto(ctx, line.ItemID, name.side, store.SleevePhoto{Original: originalName, Display: displayName})
 }
 
 func outcomeOver(existing *store.SleevePhoto, original, display string, mode Mode) Outcome {
