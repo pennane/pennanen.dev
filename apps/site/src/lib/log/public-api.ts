@@ -13,6 +13,7 @@ import {
   READ_SORTS,
   SHAPES,
   WINDOWS,
+  type GenreTree,
   type Timeline
 } from './types'
 
@@ -180,17 +181,41 @@ const timelineSchema: z.ZodType<Timeline, z.ZodTypeDef, unknown> = z.object({
   items: z.record(z.object({ slug: z.string(), title: z.string(), peak: z.string() }))
 })
 
+const genrePartSchema = z.object({
+  plays: z.number(),
+  artists: z.number(),
+  top: z.array(z.coerce.string())
+})
+
+const genreTreeSchema: z.ZodType<GenreTree, z.ZodTypeDef, unknown> = z.object({
+  plays: z.number(),
+  genres: z.array(
+    genrePartSchema.extend({
+      name: z.string(),
+      parent: z.string().optional(),
+      itself: genrePartSchema.optional()
+    })
+  ),
+  artists: z.record(
+    z.object({ slug: z.string(), title: z.string(), picture: z.string().optional() })
+  )
+})
+
 const publicKindSchema = z.object({
   name: z.string(),
   shown: z.number(),
   every: z.number(),
   untriaged: z.number(),
-  timeline: timelineSchema.optional().catch(undefined)
+  timeline: timelineSchema.optional().catch(undefined),
+  genres: genreTreeSchema.optional().catch(undefined)
 })
 
-export type TimelineWant = 'timeline' | 'none'
+export type ListeningWant = 'listening' | 'none'
 
-const KIND_QUERIES: Record<TimelineWant, string> = { timeline: '?with=timeline', none: '' }
+const KIND_QUERIES: Record<ListeningWant, string> = {
+  listening: '?with=timeline,genres',
+  none: ''
+}
 
 export const REACHES = ['listed', 'every'] as const
 
@@ -340,9 +365,9 @@ export const logPublic = {
     if (!response.ok) throw failure(response)
     return presentationSchema.parse(await response.json())
   },
-  kind: async (kind: string, withTimeline: TimelineWant = 'none') => {
+  kind: async (kind: string, wanted: ListeningWant = 'none') => {
     const response = await fetchPublic(
-      `/public/kinds/${encodeURIComponent(kind)}${KIND_QUERIES[withTimeline]}`
+      `/public/kinds/${encodeURIComponent(kind)}${KIND_QUERIES[wanted]}`
     )
     if (!response.ok) throw failure(response)
     return publicKindSchema.parse(await response.json())

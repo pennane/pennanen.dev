@@ -114,6 +114,18 @@ export type Timeline = {
   items: Record<string, TimelineItem>
 }
 
+export type GenrePart = { plays: number; artists: number; top: string[] }
+
+export type Genre = GenrePart & { name: string; parent?: string; itself?: GenrePart }
+
+export type GenreArtist = { slug: string; title: string; picture?: string }
+
+export type GenreTree = {
+  plays: number
+  genres: Genre[]
+  artists: Record<string, GenreArtist>
+}
+
 export type KindSettings = {
   title: string
   description: string

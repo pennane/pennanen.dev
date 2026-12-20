@@ -13,6 +13,7 @@ import {
 import type {
   Axis,
   DefaultView,
+  GenreTree,
   KindSettings,
   PublicField,
   Reading,
@@ -20,7 +21,7 @@ import type {
 } from '../../../../lib/log/types'
 import type { Scope } from './everyItem'
 
-export const MODES = ['tiers', 'list', 'timeline'] as const
+export const MODES = ['tiers', 'list', 'timeline', 'genres'] as const
 
 export type Mode = (typeof MODES)[number]
 
@@ -70,11 +71,17 @@ export const tierAxes = (axes: Axis[], settings: KindSettings | undefined) =>
 export const columnAxes = (axes: Axis[], settings: KindSettings | undefined) =>
   axes.filter((axis) => !settings?.axesWithoutColumns.includes(axis.key))
 
-export const modesOffered = (tiers: Axis[], timeline: Timeline | undefined): Mode[] =>
-  MODES.filter(
-    (mode) =>
-      mode === 'list' || (mode === 'tiers' && tiers.length > 0) || (mode === 'timeline' && timeline)
-  )
+export type Listened = { timeline?: Timeline; genres?: GenreTree }
+
+const OFFERED: Record<Mode, (tiers: Axis[], listened: Listened) => boolean> = {
+  tiers: (tiers) => tiers.length > 0,
+  list: () => true,
+  timeline: (_, listened) => listened.timeline !== undefined,
+  genres: (_, listened) => (listened.genres?.genres.length ?? 0) > 0
+}
+
+export const modesOffered = (tiers: Axis[], listened: Listened): Mode[] =>
+  MODES.filter((mode) => OFFERED[mode](tiers, listened))
 
 export const defaultModeFor = (
   items: ListedItem[],

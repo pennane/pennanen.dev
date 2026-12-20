@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import { Gap, Stack } from '../../../../components/Stack'
 import { pagesOf } from '../../../../lib/log/paging'
 import { isPublicKind, kindTitle, toListed } from '../../../../lib/log/present'
-import { logPublic, type Reach, type TimelineWant } from '../../../../lib/log/public-api'
+import { logPublic, type ListeningWant, type Reach } from '../../../../lib/log/public-api'
 import type { Presentation } from '../../../../lib/log/types'
 import { Prose } from '../components/Prose'
 import logStyles from '../components/log.module.css'
@@ -34,8 +34,8 @@ const ReachSwitch = ({
   </nav>
 )
 
-const timelineWanted = (presentation: Presentation, kind: string, reach: Reach): TimelineWant =>
-  reach === 'listed' && presentation.kinds[kind]?.listening ? 'timeline' : 'none'
+const listeningWanted = (presentation: Presentation, kind: string, reach: Reach): ListeningWant =>
+  reach === 'listed' && presentation.kinds[kind]?.listening ? 'listening' : 'none'
 
 export const KindListing = async ({
   kind,
@@ -51,7 +51,7 @@ export const KindListing = async ({
   const [listed, tieredItems, counted] = await Promise.all([
     logPublic.items(kind, page, reach),
     logPublic.tiered(kind, reach),
-    logPublic.kind(kind, timelineWanted(presentation, kind, reach))
+    logPublic.kind(kind, listeningWanted(presentation, kind, reach))
   ])
   const counts: Record<Reach, number> = { listed: counted.shown, every: counted.every }
   const shown = counts[reach]
@@ -102,6 +102,7 @@ export const KindListing = async ({
               shown={shown}
               paging={paging}
               timeline={counted.timeline}
+              genres={counted.genres}
               reachSwitch={reachSwitch}
             />
           }
@@ -112,6 +113,7 @@ export const KindListing = async ({
             shown={shown}
             paging={paging}
             timeline={counted.timeline}
+            genres={counted.genres}
             reachSwitch={reachSwitch}
           />
         </Suspense>
