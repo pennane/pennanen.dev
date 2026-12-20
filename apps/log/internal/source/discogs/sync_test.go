@@ -307,3 +307,30 @@ func TestAnArtistDiscogsDoesNotKnowIsNotLookedUpAgain(t *testing.T) {
 		t.Errorf("variation requests = %d, want 1", h.collection.variationRequests)
 	}
 }
+
+func TestASleeveMovesWithTheDiscogsOnlyAlbumIntoTheSpotifyAlbum(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t, wildFrontierCopy(100))
+	h.run(t)
+	discogsOnly := h.itemOf(t, releaseIdentity(21))
+	front := store.SleevePhoto{Original: "front.jpg", Display: "front-800.jpg"}
+	if err := h.store.SetSleevePhoto(ctx, discogsOnly, store.SleeveFront, front); err != nil {
+		t.Fatal(err)
+	}
+	spotifyAlbum := h.knowSpotifyWildFrontier(t)
+	if spotifyAlbum == discogsOnly {
+		t.Fatal("the spotify album should start as its own item")
+	}
+	h.run(t)
+	folded := h.itemOf(t, record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: "wf"})
+	if h.itemOf(t, releaseIdentity(21)) != folded {
+		t.Fatal("the release did not fold into the spotify album")
+	}
+	view, err := h.store.GetItem(ctx, folded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Sleeve == nil || *view.Sleeve.Front != front {
+		t.Errorf("sleeve after the fold = %+v", view.Sleeve)
+	}
+}

@@ -52,6 +52,7 @@ func readApRecord(raw json.RawMessage) (map[string]any, record.Readability) {
 	_, hasFields := given["fields"]
 	_, hasAnswer := given["to"]
 	_, hasEdit := given["edit"]
+	_, hasSleeve := given["sleeve"]
 	switch {
 	case hasFields:
 		var item apHandMade
@@ -62,7 +63,7 @@ func readApRecord(raw json.RawMessage) (map[string]any, record.Readability) {
 			item.Fields["kind"] = item.Kind
 		}
 		return item.Fields, record.Readable
-	case hasAnswer, hasEdit:
+	case hasAnswer, hasEdit, hasSleeve:
 		return given, record.Readable
 	}
 	return nil, record.Unreadable

@@ -226,6 +226,9 @@ func (s *Store) getOne(ctx context.Context, where string, args ...any) (ItemView
 	if v.Relations, err = s.relationsOf(ctx, v.ID); err != nil {
 		return v, err
 	}
+	if v.Sleeve, err = s.SleeveOf(ctx, v.ID); err != nil {
+		return v, err
+	}
 	return v, nil
 }
 

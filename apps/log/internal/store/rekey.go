@@ -182,6 +182,8 @@ func isKeyedBy(id, old record.Identity) bool {
 		return false
 	case id.ExternalID == apFieldsPrefix+old.String():
 		return true
+	case sleeveSideKeyedBy(id, old) != "":
+		return true
 	}
 	answered, isAnAnswer := strings.CutPrefix(id.ExternalID, apMatchPrefix)
 	_, about, _ := strings.Cut(answered, "/")
@@ -196,6 +198,8 @@ func renamedIdentity(id, old, key record.Identity) record.Identity {
 		return identityOf(id.Source, key.String())
 	case id.ExternalID == apFieldsPrefix+old.String():
 		return apIdentity(apFieldsPrefix, key.String())
+	case sleeveSideKeyedBy(id, old) != "":
+		return sleeveIdentity(sleeveSideKeyedBy(id, old), key)
 	}
 	source, _, _ := strings.Cut(strings.TrimPrefix(id.ExternalID, apMatchPrefix), "/")
 	return matchAnswerIdentity(source, key)
@@ -278,4 +282,13 @@ func (s *Store) renameIdentity(ctx context.Context, q queryer, from, to record.I
 		return fmt.Errorf("%w: %v", ErrConflict, err)
 	}
 	return err
+}
+
+func sleeveSideKeyedBy(id, old record.Identity) SleeveSide {
+	for _, side := range []SleeveSide{SleeveFront, SleeveBack} {
+		if id.Source == record.SourceAP && id == sleeveIdentity(side, old) {
+			return side
+		}
+	}
+	return ""
 }

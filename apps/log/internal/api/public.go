@@ -38,6 +38,7 @@ type PublicItem struct {
 	By          []PublicWhole     `json:"by,omitempty"`
 	Works       []PublicWorks     `json:"works,omitempty"`
 	Pressings   []store.Pressing  `json:"pressings,omitempty"`
+	Sleeve      *PublicSleeve     `json:"sleeve,omitempty"`
 	Editions    []PublicEdition   `json:"editions,omitempty"`
 }
 
@@ -379,6 +380,7 @@ func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
+	item.Sleeve = publicSleeveOf(view.Sleeve)
 	if item.Editions, err = s.publicEditionsOf(r, view.ID, isPublic); err != nil {
 		respond(w, 0, nil, err)
 		return

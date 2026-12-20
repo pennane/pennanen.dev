@@ -63,6 +63,8 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("PATCH /admin/items/{id}/fields", s.changeFields)
 	admin.HandleFunc("PATCH /admin/items/{id}/entry", s.changeEntry)
 	admin.HandleFunc("PUT /admin/items/{id}/place", s.placeEntry)
+	admin.HandleFunc("PUT /admin/items/{id}/sleeve/{side}", s.setSleevePhoto)
+	admin.HandleFunc("DELETE /admin/items/{id}/sleeve/{side}", s.removeSleevePhoto)
 	admin.HandleFunc("GET /admin/entries", s.listEntries)
 	admin.HandleFunc("GET /admin/tags", s.tagsInUse)
 	admin.HandleFunc("POST /admin/entries/change", s.changeEntries)

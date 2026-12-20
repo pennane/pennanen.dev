@@ -29,6 +29,7 @@ const (
 	apFieldsPrefix = "fields/"
 	apMatchPrefix  = "match/"
 	apLinkPrefix   = "link/"
+	apSleevePrefix = "sleeve/"
 
 	apEditAdded      = "added"
 	apEditSuppressed = "suppressed"
@@ -155,6 +156,8 @@ func deriveAp(id record.Identity, reading map[string]any) Derivation {
 		return deriveApMatch(strings.TrimPrefix(id.ExternalID, apMatchPrefix), reading)
 	case strings.HasPrefix(id.ExternalID, apLinkPrefix):
 		return deriveApLink(reading)
+	case strings.HasPrefix(id.ExternalID, apSleevePrefix):
+		return deriveApSleeve(strings.TrimPrefix(id.ExternalID, apSleevePrefix))
 	}
 	return Derivation{}
 }
@@ -169,6 +172,14 @@ func deriveApMatch(rest string, reading map[string]any) Derivation {
 		matched = append(matched, record.Identity{Source: matchSource, ExternalID: to})
 	}
 	return Derivation{About: matched}
+}
+
+func deriveApSleeve(rest string) Derivation {
+	_, about, found := strings.Cut(rest, "/")
+	if !found {
+		return Derivation{}
+	}
+	return Derivation{About: parseAll(about)}
 }
 
 func deriveApLink(reading map[string]any) Derivation {

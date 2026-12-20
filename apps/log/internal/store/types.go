@@ -118,6 +118,7 @@ type ItemView struct {
 	Takes       []TakeView       `json:"takes"`
 	Claims      []reading.Claim  `json:"claims,omitempty"`
 	Relations   []Relation       `json:"relations,omitempty"`
+	Sleeve      *Sleeve          `json:"sleeve,omitempty"`
 }
 
 type EntryChange struct {
