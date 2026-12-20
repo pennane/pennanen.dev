@@ -105,21 +105,11 @@ const shownSleeveOf = ({ front, back }: PublicItem['sleeve']): ShownSleeve | und
   return undefined
 }
 
-const SLEEVE_SIZE = 800
-
 const Sleeve = ({ sleeve }: { sleeve: ShownSleeve }) =>
   sleeve.shape === 'turning' ? (
     <TurningSleeve front={sleeve.front} back={sleeve.back} />
   ) : (
-    <Image
-      className={styles.picture}
-      alt=""
-      src={sleeve.front}
-      width={SLEEVE_SIZE}
-      height={SLEEVE_SIZE}
-      unoptimized
-      priority
-    />
+    <img className={styles.picture} alt="" src={sleeve.front} />
   )
 
 type Pressing = PublicItem['pressings'][number]
