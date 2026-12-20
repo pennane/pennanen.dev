@@ -29,6 +29,7 @@ import {
   type PublicParts,
   type PublicWorks
 } from '../../../../../lib/log/public-api'
+import { storedImageURL } from '../../../../../lib/log/images'
 import type { Presentation } from '../../../../../lib/log/types'
 import { baseUrl } from '../../../../sitemap'
 import { formatDate } from '../../../lib'
@@ -41,6 +42,7 @@ import { EditionTabs } from './EditionTabs'
 import { KindLink, Neighbours } from './InView'
 import { Listening, type ListenedPart } from './Listening'
 import styles from './item.module.css'
+import { TurningSleeve } from './TurningSleeve'
 import { mapTracklists, type EditionLabel, type Tracklists } from './tracklists'
 
 type Params = Promise<{ kind: string; slug: string }>
@@ -92,6 +94,33 @@ const Facts = ({ item, presentation }: { item: PublicItem; presentation: Present
     </MetaLine>
   )
 }
+
+type ShownSleeve =
+  { shape: 'turning'; front: string; back: string } | { shape: 'still'; front: string }
+
+const shownSleeveOf = ({ front, back }: PublicItem['sleeve']): ShownSleeve | undefined => {
+  if (front && back)
+    return { shape: 'turning', front: storedImageURL(front), back: storedImageURL(back) }
+  if (front) return { shape: 'still', front: storedImageURL(front) }
+  return undefined
+}
+
+const SLEEVE_SIZE = 800
+
+const Sleeve = ({ sleeve }: { sleeve: ShownSleeve }) =>
+  sleeve.shape === 'turning' ? (
+    <TurningSleeve front={sleeve.front} back={sleeve.back} />
+  ) : (
+    <Image
+      className={styles.picture}
+      alt=""
+      src={sleeve.front}
+      width={SLEEVE_SIZE}
+      height={SLEEVE_SIZE}
+      unoptimized
+      priority
+    />
+  )
 
 type Pressing = PublicItem['pressings'][number]
 
@@ -297,6 +326,7 @@ export default async function ItemPage({ params }: { params: Params }) {
     logPublic.presentation()
   ])
   const picture = bannerOf(presentation, item)
+  const sleeve = shownSleeveOf(item.sleeve)
   const place = {
     kind: item.kind,
     slug: item.slug,
@@ -320,8 +350,9 @@ export default async function ItemPage({ params }: { params: Params }) {
             </span>
           </nav>
           <Neighbours place={place} spot="top" />
-          <div className={styles.heading} data-shape={picture?.shape}>
-            {picture && (
+          <div className={styles.heading} data-shape={sleeve ? 'square' : picture?.shape}>
+            {sleeve && <Sleeve sleeve={sleeve} />}
+            {!sleeve && picture && (
               <Image
                 className={styles.picture}
                 alt=""

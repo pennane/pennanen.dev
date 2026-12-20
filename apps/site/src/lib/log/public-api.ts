@@ -140,6 +140,10 @@ const publicItemSchema = z.object({
     .array(editionSchema)
     .nullish()
     .transform((editions) => editions ?? []),
+  sleeve: z
+    .object({ front: z.string().optional(), back: z.string().optional() })
+    .nullish()
+    .transform((sleeve) => sleeve ?? {}),
   playHistory: playHistorySchema,
   partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined),
   listing: z
