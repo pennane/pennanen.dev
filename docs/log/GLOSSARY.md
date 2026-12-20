@@ -296,9 +296,10 @@ thousandths, only ap sees it. _Replaces the `spotify-listening` claim._
 and in the last 90 days, without decay. Stored in thousandths.
 
 **Full listen** — an album has as many full listens as the plays that 80% of
-its songs reach, on the edition where that is highest. A song's plays are
-its own plus the same song's on any edition; songs ap marked listened are
-left out.
+its tracks that count reach (no tracks under a minute, no remixes, bonus
+tracks or other extra versions), on the edition where that is highest. A
+track's plays are its own plus the same song's on the album's other
+editions; tracks ap marked listened are left out.
 
 **Band** — when and how much ap listened to an album or artist, one of six,
 best first: akuutti (`Acute`, in the last 90 days), vanha kunnon

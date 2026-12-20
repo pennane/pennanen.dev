@@ -183,7 +183,7 @@ func playTitled(track, title string, album int64, at string) play {
 }
 
 func wholeAlbum(albumID int64, titles ...string) edition {
-	e := edition{albumID: albumID}
+	e := edition{albumID: albumID, spotifyID: externalID(albumID)}
 	for _, title := range titles {
 		e.tracks = append(e.tracks, editionTrack{spotifyID: title, title: title, seconds: 200})
 	}
@@ -201,7 +201,7 @@ func playsOfTitles(album int64, titles ...string) []play {
 }
 
 func heardOf(e edition, plays []play, marked []int64) wholeListening {
-	return wholeListeningOf([]edition{e}, records{plays: plays, items: knownItems()}, marked)[e.albumID]
+	return songTalliesOf([]edition{e}, records{plays: plays, items: knownItems()}, marked).wholeListening()[e.albumID]
 }
 
 func TestEightyPercentExactlyIsHeardThrough(t *testing.T) {
@@ -425,8 +425,8 @@ func songPlay(song string, album int64, at string) play {
 	return playTitled(song, song, album, at)
 }
 
-func heardOn(editions ...edition) albumsHeard {
-	return albumsHeard{editions: editions}
+func heardOn(r records, editions ...edition) songTallies {
+	return songTalliesOf(editions, r, nil)
 }
 
 func twoListensAYearApart() records {
@@ -437,7 +437,7 @@ func twoListensAYearApart() records {
 }
 
 func TestAnAlbumScoresItsDecayedFullListens(t *testing.T) {
-	got := listeningMeasures(twoListensAYearApart(), heardOn(wholeAlbum(discovery, "around", "veridis")), weighedAt(weighingNow))
+	got := listeningMeasures(twoListensAYearApart(), heardOn(twoListensAYearApart(), wholeAlbum(discovery, "around", "veridis")), weighedAt(weighingNow))
 	assertMeasures(t, got, []rule.Measure{listening(discovery, 1500)})
 }
 
@@ -447,7 +447,7 @@ func TestAnArtistScoresDecayedPlaysOfTracksTheyLead(t *testing.T) {
 		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum, role: featuredArtist}},
 		items:   knownItems(),
 	}
-	got := listeningMeasures(r, albumsHeard{}, weighedAt(weighingNow))
+	got := listeningMeasures(r, songTallies{}, weighedAt(weighingNow))
 	assertMeasures(t, got, []rule.Measure{listening(daftPunk, 1500)})
 }
 
@@ -458,18 +458,18 @@ func TestEachKindFadesByItsOwnHalfLife(t *testing.T) {
 		items:   knownItems(),
 	}
 	album := edition{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), title: "around", seconds: 200}}}
-	got := listeningMeasures(r, heardOn(album), weighedAt(weighingNow))
+	got := listeningMeasures(r, heardOn(r, album), weighedAt(weighingNow))
 	assertMeasures(t, got, []rule.Measure{listening(daftPunk, 62), listening(discovery, 500)})
 }
 
 func TestTheScoreFadesWithWallTime(t *testing.T) {
-	got := listeningMeasures(twoListensAYearApart(), heardOn(wholeAlbum(discovery, "around", "veridis")), weighedAt(weighingNow.AddDate(1, 0, 0)))
+	got := listeningMeasures(twoListensAYearApart(), heardOn(twoListensAYearApart(), wholeAlbum(discovery, "around", "veridis")), weighedAt(weighingNow.AddDate(1, 0, 0)))
 	assertMeasures(t, got, []rule.Measure{listening(discovery, 750)})
 }
 
 func TestAPlayAfterNowCountsOnce(t *testing.T) {
 	r := records{plays: []play{songPlay("around", discovery, "2026-12-03T00:00:00Z")}, items: knownItems()}
-	got := listeningMeasures(r, heardOn(wholeAlbum(discovery, "around")), weighedAt(weighingNow))
+	got := listeningMeasures(r, heardOn(r, wholeAlbum(discovery, "around")), weighedAt(weighingNow))
 	assertMeasures(t, got, []rule.Measure{listening(discovery, 1000)})
 }
 
@@ -480,12 +480,12 @@ func TestTopListsDoNotScore(t *testing.T) {
 		checked:     checkedDays(1, 1),
 		items:       knownItems(),
 	}
-	got := listeningMeasures(r, heardOn(wholeAlbum(discovery, "around")), weighedAt(weighingNow))
+	got := listeningMeasures(r, heardOn(r, wholeAlbum(discovery, "around")), weighedAt(weighingNow))
 	assertMeasures(t, got, nil)
 }
 
 func TestAnAlbumWithoutATracklistHasNoScore(t *testing.T) {
-	got := listeningMeasures(twoListensAYearApart(), albumsHeard{}, weighedAt(weighingNow))
+	got := listeningMeasures(twoListensAYearApart(), songTallies{}, weighedAt(weighingNow))
 	assertMeasures(t, got, nil)
 }
 
@@ -515,32 +515,44 @@ func TestAFullListenIsThePlaysThatFourInFiveSongsReach(t *testing.T) {
 		{[]int{11, 64, 65, 69, 76, 85, 89, 93, 94, 99, 106, 141, 182, 220}, 65000},
 	} {
 		album, r := playedSongs(homework, c.playsPerSong)
-		assertMeasures(t, listensMeasures(r, heardOn(album), weighingNow), listens(homework, c.want, c.want))
+		assertMeasures(t, listensMeasures(r, heardOn(r, album), weighingNow), listens(homework, c.want, c.want))
 	}
 }
 
 func TestPlaysOfASongSplitOverEditionsAddUp(t *testing.T) {
 	at := weighingNow.Format(time.RFC3339)
-	original := edition{albumID: homework, tracks: []editionTrack{{spotifyID: "h1-one", title: "One", seconds: 200}, {spotifyID: "h1-two", title: "Two", seconds: 200}}}
-	anniversary := edition{albumID: homework, tracks: []editionTrack{{spotifyID: "h2-one", title: "One", seconds: 200}, {spotifyID: "h2-two", title: "Two", seconds: 200}}}
+	original := edition{albumID: homework, spotifyID: "h1", tracks: []editionTrack{{spotifyID: "h1-one", title: "One", seconds: 200}, {spotifyID: "h1-two", title: "Two", seconds: 200}}}
+	anniversary := edition{albumID: homework, spotifyID: "h2", tracks: []editionTrack{{spotifyID: "h2-one", title: "One", seconds: 200}, {spotifyID: "h2-two", title: "Two", seconds: 200}}}
 	r := records{items: knownItems(), plays: []play{
-		playTitled("h1-one", "One", homework, at), playTitled("h2-one", "One", homework, at),
-		playTitled("h1-two", "Two", homework, at), playTitled("h2-two", "Two", homework, at),
+		{track: "h1-one", album: "h1", title: "One", at: at}, {track: "h2-one", album: "h2", title: "One", at: at},
+		{track: "h1-two", album: "h1", title: "Two", at: at}, {track: "h2-two", album: "h2", title: "Two", at: at},
 	}}
-	assertMeasures(t, listensMeasures(r, heardOn(original, anniversary), weighingNow), listens(homework, 2000, 2000))
+	r.items.albums["h1"], r.items.albums["h2"] = homework, homework
+	assertMeasures(t, listensMeasures(r, heardOn(r, original, anniversary), weighingNow), listens(homework, 2000, 2000))
+}
+
+func TestTwoTracksOfOneEditionTitledAlikeKeepTheirOwnPlays(t *testing.T) {
+	at := weighingNow.Format(time.RFC3339)
+	album := edition{albumID: homework, spotifyID: externalID(homework), tracks: []editionTrack{
+		{spotifyID: "intro", title: "Intro", seconds: 200}, {spotifyID: "intro-again", title: "Intro", seconds: 200},
+	}}
+	r := records{items: knownItems(), plays: []play{playTitled("intro", "Intro", homework, at), playTitled("intro", "Intro", homework, at)}}
+	if got := heardOn(r, album).wholeListening()[homework]; got != (wholeListening{unheard: 1, heardShare: 500}) {
+		t.Fatalf("%+v", got)
+	}
 }
 
 func TestTheEditionWithTheMostFullListensWins(t *testing.T) {
 	at := weighingNow.Format(time.RFC3339)
 	original, r := playedSongs(homework, []int{5, 5})
 	r.plays = append(r.plays, songPlay("bonus a", homework, at), songPlay("bonus b", homework, at))
-	assertMeasures(t, listensMeasures(r, heardOn(wholeAlbum(homework, "bonus a", "bonus b"), original), weighingNow), listens(homework, 5000, 5000))
+	assertMeasures(t, listensMeasures(r, heardOn(r, wholeAlbum(homework, "bonus a", "bonus b"), original), weighingNow), listens(homework, 5000, 5000))
 }
 
 func TestRecentFullListensCountOnlyTheLastNinetyDays(t *testing.T) {
 	daysAgo := func(days int) string { return weighingNow.AddDate(0, 0, -days).Format(time.RFC3339) }
 	r := records{items: knownItems(), plays: []play{songPlay("around", discovery, daysAgo(0)), songPlay("around", discovery, daysAgo(89)), songPlay("around", discovery, daysAgo(91))}}
-	assertMeasures(t, listensMeasures(r, heardOn(wholeAlbum(discovery, "around")), weighingNow), listens(discovery, 3000, 2000))
+	assertMeasures(t, listensMeasures(r, heardOn(r, wholeAlbum(discovery, "around")), weighingNow), listens(discovery, 3000, 2000))
 }
 
 func TestATrackApMarkedListenedIsLeftOutOfFullListens(t *testing.T) {
@@ -549,7 +561,7 @@ func TestATrackApMarkedListenedIsLeftOutOfFullListens(t *testing.T) {
 		playTitled(externalID(aroundT), "around", discovery, weighingNow.Format(time.RFC3339)),
 	}}
 	album := edition{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), title: "around", seconds: 200}, {spotifyID: externalID(veridisT), title: "veridis", seconds: 200}}}
-	assertMeasures(t, listensMeasures(r, albumsHeard{editions: []edition{album}, markedListened: []int64{veridisT}}, weighingNow), listens(discovery, 2000, 2000))
+	assertMeasures(t, listensMeasures(r, songTalliesOf([]edition{album}, r, []int64{veridisT}), weighingNow), listens(discovery, 2000, 2000))
 }
 
 func TestArtistListensCountTheLastNinetyDaysAndInTotal(t *testing.T) {
@@ -559,17 +571,17 @@ func TestArtistListensCountTheLastNinetyDaysAndInTotal(t *testing.T) {
 		credits: []credit{{trackID: aroundT, artistID: daftPunk}},
 		items:   knownItems(),
 	}
-	assertMeasures(t, listensMeasures(r, albumsHeard{}, weighingNow), listens(daftPunk, 3000, 2000))
+	assertMeasures(t, listensMeasures(r, songTallies{}, weighingNow), listens(daftPunk, 3000, 2000))
 }
 
 func TestAPlayExactlyNinetyDaysAgoIsRecent(t *testing.T) {
 	r := records{plays: []play{playOf(aroundT, strangers, weighingNow.AddDate(0, 0, -90).Format(time.RFC3339))}, credits: []credit{{trackID: aroundT, artistID: daftPunk}}, items: knownItems()}
-	assertMeasures(t, listensMeasures(r, albumsHeard{}, weighingNow), listens(daftPunk, 1000, 1000))
+	assertMeasures(t, listensMeasures(r, songTallies{}, weighingNow), listens(daftPunk, 1000, 1000))
 }
 
 func TestAPlayWithoutATimeCountsAsPlayedNow(t *testing.T) {
 	r := records{plays: []play{playOf(aroundT, strangers, "sometime")}, credits: []credit{{trackID: aroundT, artistID: daftPunk}}, items: knownItems()}
-	assertMeasures(t, listensMeasures(r, albumsHeard{}, weighingNow), listens(daftPunk, 1000, 1000))
+	assertMeasures(t, listensMeasures(r, songTallies{}, weighingNow), listens(daftPunk, 1000, 1000))
 }
 
 func TestTracksGetPlaysAndAllTimeRank(t *testing.T) {
@@ -800,7 +812,7 @@ func TestAnAlbumCountsItsUnplayedTracksOfAMinuteOrMore(t *testing.T) {
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: externalID(veridisT), seconds: 200}}},
 		{albumID: homework, tracks: []editionTrack{{spotifyID: externalID(oneMoreT), seconds: 200}, interlude}},
 	}
-	got := wholeListeningMeasures(editions, records{plays: played, items: knownItems()}, nil)
+	got := wholeListeningMeasures(songTalliesOf(editions, records{plays: played, items: knownItems()}, nil))
 	want := []rule.Measure{
 		{ItemID: discovery, Field: kind.FieldHeardShare, Value: 500}, {ItemID: discovery, Field: kind.FieldUnheardTracks, Value: 1},
 		{ItemID: homework, Field: kind.FieldHeardShare, Value: 1000}, {ItemID: homework, Field: kind.FieldBackToBackPlays, Value: 1},
@@ -816,7 +828,7 @@ func TestTheEditionWithFewestUnheardTracksCounts(t *testing.T) {
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: "bonus", seconds: 200}}},
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}}},
 	}
-	got := wholeListeningMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil)
+	got := wholeListeningMeasures(songTalliesOf(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil))
 	if want := []rule.Measure{{ItemID: discovery, Field: kind.FieldBackToBackPlays, Value: 1}, {ItemID: discovery, Field: kind.FieldHeardShare, Value: 1000}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
 	}
@@ -826,7 +838,7 @@ func TestATrackApMarkedListenedCountsAsHeard(t *testing.T) {
 	editions := []edition{
 		{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), seconds: 200}, {spotifyID: externalID(veridisT), seconds: 200}}},
 	}
-	got := wholeListeningMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []int64{veridisT})
+	got := wholeListeningMeasures(songTalliesOf(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, []int64{veridisT}))
 	if want := []rule.Measure{{ItemID: discovery, Field: kind.FieldBackToBackPlays, Value: 1}, {ItemID: discovery, Field: kind.FieldHeardShare, Value: 1000}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
 	}
@@ -840,7 +852,7 @@ func TestARemixOrBonusTrackIsNotPartOfTheWhole(t *testing.T) {
 			{spotifyID: "bonus", title: "Veridis (Bonus Track)", seconds: 300},
 		}},
 	}
-	got := wholeListeningMeasures(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil)
+	got := wholeListeningMeasures(songTalliesOf(editions, records{plays: []play{playOf(aroundT, discovery, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil))
 	if want := []rule.Measure{{ItemID: discovery, Field: kind.FieldBackToBackPlays, Value: 1}, {ItemID: discovery, Field: kind.FieldHeardShare, Value: 1000}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
 	}
@@ -853,7 +865,7 @@ func TestAnAlbumOfOnlyLiveTracksCountsThemAll(t *testing.T) {
 			{spotifyID: "unplayed", title: "Veridis - Live", seconds: 200},
 		}},
 	}
-	got := wholeListeningMeasures(editions, records{plays: []play{playOf(aroundT, alive, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil)
+	got := wholeListeningMeasures(songTalliesOf(editions, records{plays: []play{playOf(aroundT, alive, "2025-07-01T10:00:00Z")}, items: knownItems()}, nil))
 	if want := []rule.Measure{{ItemID: alive, Field: kind.FieldHeardShare, Value: 500}, {ItemID: alive, Field: kind.FieldUnheardTracks, Value: 1}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
 	}
@@ -867,7 +879,7 @@ func TestBackToBackPlaysAreTheFewestPlaysOfAnyTrack(t *testing.T) {
 		playOf(aroundT, discovery, "2025-07-01T10:00:00Z"), playOf(aroundT, discovery, "2025-07-02T10:00:00Z"), playOf(aroundT, discovery, "2025-07-03T10:00:00Z"),
 		playOf(veridisT, discovery, "2025-07-01T10:05:00Z"), playOf(veridisT, discovery, "2025-07-02T10:05:00Z"),
 	}
-	got := wholeListeningMeasures(editions, records{plays: played, items: knownItems()}, nil)
+	got := wholeListeningMeasures(songTalliesOf(editions, records{plays: played, items: knownItems()}, nil))
 	if want := []rule.Measure{{ItemID: discovery, Field: kind.FieldBackToBackPlays, Value: 2}, {ItemID: discovery, Field: kind.FieldHeardShare, Value: 1000}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("measures = %+v", got)
 	}
@@ -918,7 +930,7 @@ func TestAFeaturedArtistGetsNoListens(t *testing.T) {
 		credits: []credit{{trackID: aroundT, artistID: pendulum, role: featuredArtist}},
 		items:   knownItems(),
 	}
-	if got := listensMeasures(r, albumsHeard{}, weighingNow); len(got) != 0 {
+	if got := listensMeasures(r, songTallies{}, weighingNow); len(got) != 0 {
 		t.Fatalf("featured artist got listens %v", got)
 	}
 }
@@ -930,7 +942,7 @@ func TestListenedPlaysTallyAlbumSongsAndCreditOnlyLeadingArtists(t *testing.T) {
 		items:   knownItems(),
 	}
 	album := edition{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), title: "around", seconds: 200}}}
-	got := listenedPlays(r, heardOn(album), weighingNow)
+	got := listenedPlays(r, heardOn(r, album), weighingNow)
 	albums := got.ByKind[kind.Album]
 	if len(albums.Plays) != 2 || albums.Plays[0] != (timeline.Play{Tally: 0, At: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Plays: 1}) || albums.Plays[1].Plays != 1 {
 		t.Errorf("album plays = %+v, want two plays of the one song", albums.Plays)
@@ -949,7 +961,7 @@ func TestListenedPlaysTallyAlbumSongsAndCreditOnlyLeadingArtists(t *testing.T) {
 
 func TestListenedPlaysTakeNowForAnUnreadableOrLaterTime(t *testing.T) {
 	r := records{plays: []play{songPlay("around", discovery, "someday"), songPlay("around", discovery, "2026-12-03T00:00:00Z")}, items: knownItems()}
-	got := listenedPlays(r, heardOn(wholeAlbum(discovery, "around")), weighingNow)
+	got := listenedPlays(r, heardOn(r, wholeAlbum(discovery, "around")), weighingNow)
 	for _, p := range got.ByKind[kind.Album].Plays {
 		if !p.At.Equal(weighingNow) {
 			t.Errorf("play at %v, want now", p.At)
@@ -990,7 +1002,7 @@ func TestListeningMeasuresEqualTheTimelineRightEdge(t *testing.T) {
 		}
 	}
 	r.plays = append(r.plays, songPlay("d2", discovery, "2026-03-01T00:00:00Z"))
-	albums := heardOn(wholeAlbum(discovery, "d1", "d2"), wholeAlbum(homework, "h1"), wholeAlbum(alive, "a1", "a2"))
+	albums := heardOn(r, wholeAlbum(discovery, "d1", "d2"), wholeAlbum(homework, "h1"), wholeAlbum(alive, "a1", "a2"))
 	w := weighedAt(weighingNow)
 	measures := listeningMeasures(r, albums, w)
 	listened := listenedPlays(r, albums, w.Now)
