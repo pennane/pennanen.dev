@@ -38,7 +38,15 @@ type PublicItem struct {
 	By          []PublicWhole     `json:"by,omitempty"`
 	Works       []PublicWorks     `json:"works,omitempty"`
 	Pressings   []store.Pressing  `json:"pressings,omitempty"`
-	Editions    []store.Edition   `json:"editions,omitempty"`
+	Editions    []PublicEdition   `json:"editions,omitempty"`
+}
+
+type PublicEdition struct {
+	Title     string       `json:"title"`
+	Year      string       `json:"year,omitempty"`
+	Tracks    int64        `json:"tracks,omitempty"`
+	Link      string       `json:"link"`
+	Tracklist []PublicPart `json:"tracklist"`
 }
 
 type PublicWorks struct {
@@ -370,21 +378,78 @@ func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
-	if item.Editions, err = s.editionsWorthListing(r, view.ID); err != nil {
+	if item.Editions, err = s.publicEditionsOf(r, view.ID, isPublic); err != nil {
 		respond(w, 0, nil, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
 }
 
-const editionsListedFrom = 2
-
-func (s *Server) editionsWorthListing(r *http.Request, itemID int64) ([]store.Edition, error) {
+func (s *Server) publicEditionsOf(r *http.Request, itemID int64, isPublic publicRule) ([]PublicEdition, error) {
 	editions, err := s.Store.EditionsOf(r.Context(), itemID)
-	if err != nil || len(editions) < editionsListedFrom {
+	if err != nil || len(editions) == 0 {
 		return nil, err
 	}
-	return editions, nil
+	var trackIDs []int64
+	for _, edition := range editions {
+		for _, entry := range edition.Tracklist {
+			if entry.ItemID != nil {
+				trackIDs = append(trackIDs, *entry.ItemID)
+			}
+		}
+	}
+	tracks, err := s.partViewsOf(r, trackIDs, isPublic)
+	if err != nil {
+		return nil, err
+	}
+	public := make([]PublicEdition, 0, len(editions))
+	for _, edition := range editions {
+		tracklist := make([]PublicPart, 0, len(edition.Tracklist))
+		for _, entry := range edition.Tracklist {
+			tracklist = append(tracklist, tracks.listed(entry))
+		}
+		public = append(public, PublicEdition{Title: edition.Title, Year: edition.Year, Tracks: edition.Tracks, Link: edition.Link, Tracklist: tracklist})
+	}
+	return public, nil
+}
+
+type partViews struct {
+	byID     map[int64]store.ItemView
+	playDays map[int64][]string
+	isPublic publicRule
+}
+
+func (s *Server) partViewsOf(r *http.Request, itemIDs []int64, isPublic publicRule) (partViews, error) {
+	parts := partViews{byID: map[int64]store.ItemView{}, isPublic: isPublic}
+	views, err := s.Store.GetItems(r.Context(), itemIDs)
+	if err != nil {
+		return parts, err
+	}
+	for _, v := range views {
+		parts.byID[v.ID] = v
+	}
+	parts.playDays, err = s.Store.PlayDays(r.Context(), itemIDs)
+	return parts, err
+}
+
+func (p partViews) known(id int64) PublicPart {
+	v := p.byID[id]
+	part := PublicPart{Kind: v.Kind, Fields: withoutPrivateFields(v.Kind, v.Verdicts.Values), PlayHistory: playHistoryOf(p.playDays[id])}
+	if v.Entry != nil && p.isPublic(v) {
+		part.Scores = v.Entry.EveryScore()
+		part.Slug = v.Slug
+	}
+	return part
+}
+
+func (p partViews) listed(entry store.TracklistEntry) PublicPart {
+	if entry.ItemID == nil {
+		return unknownPart(entry)
+	}
+	if _, isPart := p.byID[*entry.ItemID]; !isPart {
+		return unknownPart(entry)
+	}
+	return p.known(*entry.ItemID)
 }
 
 func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule) (*PublicParts, error) {
@@ -396,26 +461,9 @@ func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule
 	if err != nil || len(partIDs)+len(tracklist) == 0 {
 		return nil, err
 	}
-	views, err := s.Store.GetItems(r.Context(), partIDs)
+	views, err := s.partViewsOf(r, partIDs, isPublic)
 	if err != nil {
 		return nil, err
-	}
-	byID := map[int64]store.ItemView{}
-	for _, v := range views {
-		byID[v.ID] = v
-	}
-	playDays, err := s.Store.PlayDays(r.Context(), partIDs)
-	if err != nil {
-		return nil, err
-	}
-	known := func(id int64) PublicPart {
-		v := byID[id]
-		part := PublicPart{Kind: v.Kind, Fields: withoutPrivateFields(v.Kind, v.Verdicts.Values), PlayHistory: playHistoryOf(playDays[id])}
-		if v.Entry != nil && isPublic(v) {
-			part.Scores = v.Entry.EveryScore()
-			part.Slug = v.Slug
-		}
-		return part
 	}
 	parts := []PublicPart{}
 	listed := map[int64]struct{}{}
@@ -424,18 +472,18 @@ func (s *Server) publicParts(r *http.Request, wholeID int64, isPublic publicRule
 			parts = append(parts, unknownPart(entry))
 			continue
 		}
-		if _, isPart := byID[*entry.ItemID]; !isPart {
+		if _, isPart := views.byID[*entry.ItemID]; !isPart {
 			parts = append(parts, unknownPart(entry))
 			continue
 		}
 		if _, seen := listed[*entry.ItemID]; !seen {
 			listed[*entry.ItemID] = struct{}{}
-			parts = append(parts, known(*entry.ItemID))
+			parts = append(parts, views.known(*entry.ItemID))
 		}
 	}
 	for _, id := range partIDs {
 		if _, seen := listed[id]; !seen {
-			parts = append(parts, known(id))
+			parts = append(parts, views.known(id))
 		}
 	}
 	partKind, found := kind.Get(parts[0].Kind)

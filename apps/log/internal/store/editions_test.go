@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
-	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 )
 
 func TestEditionsTitledApartAreListedOnTheirAlbumOnceEach(t *testing.T) {
@@ -36,11 +35,12 @@ func TestEditionsTitledApartAreListedOnTheirAlbumOnceEach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []store.Edition{
-		{Title: "Master of Puppets", Year: "1986", Link: "https://open.spotify.com/album/e1"},
-		{Title: "Master of Puppets (Remastered)", Year: "2017", Tracks: 8, Link: "https://open.spotify.com/album/e2"},
+	want := []string{"Master of Puppets 1986 https://open.spotify.com/album/e1", "Master of Puppets (Remastered) 2017 https://open.spotify.com/album/e2"}
+	var listed []string
+	for _, edition := range got {
+		listed = append(listed, edition.Title+" "+edition.Year+" "+edition.Link)
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("editions = %+v, want %+v", got, want)
+	if !slices.Equal(listed, want) || got[1].Tracks != 8 {
+		t.Fatalf("editions = %+v, want %v", got, want)
 	}
 }

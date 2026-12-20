@@ -67,17 +67,21 @@ type TracklistEntry struct {
 }
 
 func (s *Store) TracklistOf(ctx context.Context, albumID int64) ([]TracklistEntry, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	return s.tracklist(ctx, `
 		WITH listed AS (
 		  SELECT r.reading FROM item_identity i
 		  JOIN record_reading r ON r.source = i.source AND r.external_id = i.external_id
 		  WHERE i.item_id = ? AND i.source = ? AND json_type(r.reading, '$.tracklist') = 'array'
-		  ORDER BY json_array_length(r.reading, '$.tracklist') DESC LIMIT 1)
+		  ORDER BY json_array_length(r.reading, '$.tracklist') DESC LIMIT 1)`, albumID, record.SourceSpotifyAlbum)
+}
+
+func (s *Store) tracklist(ctx context.Context, listed string, args ...any) ([]TracklistEntry, error) {
+	rows, err := s.db.QueryContext(ctx, listed+`
 		SELECT json_extract(t.value, '$.spotify_id'), coalesce(json_extract(t.value, '$.title'), ''),
 		       json_extract(t.value, '$.duration'), known.item_id
 		FROM listed, json_each(listed.reading, '$.tracklist') t
 		LEFT JOIN item_identity known ON known.source = ? AND known.external_id = json_extract(t.value, '$.spotify_id')
-		ORDER BY t.key`, albumID, record.SourceSpotifyAlbum, record.SourceSpotifyTrackID)
+		ORDER BY t.key`, append(args, record.SourceSpotifyTrackID)...)
 	if err != nil {
 		return nil, err
 	}

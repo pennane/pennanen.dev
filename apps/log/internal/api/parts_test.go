@@ -272,3 +272,54 @@ func TestAnArtistPageSumsTheirTracksPlays(t *testing.T) {
 		t.Fatalf("works = %s", body)
 	}
 }
+
+func TestEachEditionCarriesItsOwnTracklistAndTheMostPlayedComesFirst(t *testing.T) {
+	var st *store.Store
+	srv := spotifyServer(t, func(s *store.Store) *spotify.Client { st = s; return nil })
+	ctx := context.Background()
+	for id, album := range map[string]string{
+		"h1": `{"id":"h1","name":"Homework","album_type":"album","release_date":"1997-01-20","total_tracks":2,"artists":[{"id":"dp","name":"Daft Punk"}],"tracks":{"items":[{"id":"a1","name":"Daftendirek","duration_ms":165000,"disc_number":1,"track_number":1},{"id":"a2","name":"WDPK 83.7 FM","disc_number":1,"track_number":2}]}}`,
+		"h2": `{"id":"h2","name":"Homework (25th Anniversary Edition)","album_type":"album","release_date":"2022-02-25","total_tracks":3,"artists":[{"id":"dp","name":"Daft Punk"}],"tracks":{"items":[{"id":"b1","name":"Daftendirek","disc_number":1,"track_number":1},{"id":"b2","name":"WDPK 83.7 FM","disc_number":1,"track_number":2},{"id":"b3","name":"Musique","disc_number":2,"track_number":1}]}}`,
+	} {
+		if err := st.PutClaim(ctx, record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: id}, json.RawMessage(album)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	album, err := st.FindByIdentity(ctx, record.SourceSpotifyAlbum, "h1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listened := kind.Listened
+	if err := st.ChangeEntry(ctx, album, store.EntryChange{Status: &listened}); err != nil {
+		t.Fatal(err)
+	}
+	daftendirek, _ := knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "D1"}, map[string]any{"id": "a1", "name": "Daftendirek"})
+	if err := st.ChangeEntry(ctx, daftendirek, store.EntryChange{Status: &listened}); err != nil {
+		t.Fatal(err)
+	}
+	play(t, st, "b1", "2026-11-14T15:54:00.000Z")
+	status, body := call(t, srv, "GET", "/public/items/album/homework", "", "")
+	var item struct {
+		Editions []struct {
+			Title     string `json:"title"`
+			Tracklist []struct {
+				Slug        string           `json:"slug"`
+				Fields      map[string]any   `json:"fields"`
+				PlayHistory *playHistoryJSON `json:"playHistory"`
+			} `json:"tracklist"`
+		} `json:"editions"`
+	}
+	if err := json.Unmarshal([]byte(body), &item); status != http.StatusOK || err != nil {
+		t.Fatalf("%d %s %v", status, body, err)
+	}
+	if len(item.Editions) != 2 || item.Editions[0].Title != "Homework (25th Anniversary Edition)" || item.Editions[1].Title != "Homework" {
+		t.Fatalf("editions = %+v", item.Editions)
+	}
+	if anniversary := item.Editions[0].Tracklist; len(anniversary) != 3 || anniversary[2].Fields["title"] != "Musique" || anniversary[0].Slug != "" {
+		t.Errorf("anniversary tracklist = %+v", anniversary)
+	}
+	original := item.Editions[1].Tracklist
+	if len(original) != 2 || original[0].Slug == "" || original[0].Fields["title"] != "Daftendirek" || original[1].Slug != "" || original[1].Fields["duration"] != nil {
+		t.Errorf("original tracklist = %+v", original)
+	}
+}

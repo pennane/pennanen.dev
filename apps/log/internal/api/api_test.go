@@ -981,13 +981,13 @@ func TestThePublicAlbumListsItsEditions(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"title":"Master of Puppets"`,
-		`"editions":[{"title":"Master of Puppets","year":"1986","tracks":8,"link":"https://open.spotify.com/album/e1"},{"title":"Master of Puppets (Remastered)","year":"2017","tracks":8,"link":"https://open.spotify.com/album/e2"}]`,
+		`"editions":[{"title":"Master of Puppets","year":"1986","tracks":8,"link":"https://open.spotify.com/album/e1","tracklist":[]},{"title":"Master of Puppets (Remastered)","year":"2017","tracks":8,"link":"https://open.spotify.com/album/e2","tracklist":[]}]`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("item misses %s: %s", want, body)
 		}
 	}
-	if status, body := call(t, srv, "GET", "/public/items/album/ride-the-lightning", "", ""); status != http.StatusOK || strings.Contains(body, "editions") {
+	if status, body := call(t, srv, "GET", "/public/items/album/ride-the-lightning", "", ""); status != http.StatusOK || !strings.Contains(body, `"editions":[{"title":"Ride the Lightning"`) {
 		t.Errorf("one edition: %d %s", status, body)
 	}
 	if status, body := call(t, srv, "GET", "/public/items?kind=album&limit=10", "", ""); status != http.StatusOK || strings.Contains(body, "editions") {
