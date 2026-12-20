@@ -22,10 +22,10 @@ the guest artists on a soundtrack.
   edits, merge answers) are not takes but records from the source `ap`
   ([ADR 4](./0004-records-are-lossless.md)). They are just as irreplaceable,
   and backed up the same way.
-- Images in prose are stored next to the database, named by a hash of their
-  content, and copied to R2 at upload. Prose refers to them as
+- Images in prose live in the images bucket, a public R2 bucket apart from
+  the backups, named by a hash of their content. Prose refers to them as
   `/log/images/<name>`, so stored text never names a host. The database
-  backup and the image copies together restore everything.
+  backup and the images bucket together restore everything.
 - An item has at most one entry. An item with an entry is **logged**; one
   without is only **known**. Nothing else tells them apart.
 - **Dismissal** is a take, not a status: "this doesn't belong in my log".

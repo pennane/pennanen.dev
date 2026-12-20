@@ -40,9 +40,15 @@ only what ap heard, so a shelf of records would stay out of the log.
 
 - ap's photos of a record's sleeve, front and back, are ap records on the
   album, set and removed in admin. They are ap's own, so unlike a Discogs
-  cover they are stored and served from the log.
+  cover they are stored, in the images bucket.
+- The VPS stores and serves no image file. Images live only in a public R2
+  bucket, named by a hash of their content and shown from its `r2.dev`
+  address; the log keeps only the records that name them, such as an album's
+  front and back. The browser uploads straight to the bucket with presigned
+  URLs the log gives the admin, and the log does no image work.
 - Each photo is kept in two sizes: the original, and a display size of 800 px
-  turned upright. The public album uses the display size.
+  turned upright, made by the admin's browser (or by the import on ap's Mac)
+  before the upload. The public album uses the display size.
 - An album with both photos shows a sleeve that turns, 10 s a turn, front and
   back as the two faces. An album with only a front shows it still. An album
   with neither shows its cover as before.
@@ -51,7 +57,12 @@ only what ap heard, so a shelf of records would stay out of the log.
 - `log import-sleeves <dir>` puts ap's old photos, named
   `<artist>_<title>_0.jpg` (front) and `_1.jpg` (back), on the owned albums
   they name, matched like Discogs releases. A file with no artist matches on
-  title alone, only when exactly one album does. Running it again changes
+  title alone, only when exactly one album does. It runs on ap's Mac against
+  the live log's admin API and the images bucket, never on the VPS. Running it
+  again changes nothing: it checks the bucket before each upload and skips
+  sides already set to the same names.
+- `log move-images <dir>` runs once on the VPS to copy the old image
+  directory into the bucket. It verifies every copy by size and deletes
   nothing.
 
 ## Consequences

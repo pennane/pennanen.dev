@@ -28,6 +28,7 @@ Vercel, which gives up on a rebuild after ten seconds.
 - About 15 MB resident, one static binary, one unit to deploy and watch.
 - A crash at job time skips that night's run; the next one catches up.
 - Single writer, single box. Fine for one user.
-- Backups hold records, takes and images
+- Backups hold records and takes
   ([ADR 6](./0006-takes-are-irreplaceable.md)), because they are all that
-  can't be derived again.
+  can't be derived again. Images are not on the VPS and not in the backups;
+  they live in their own bucket.

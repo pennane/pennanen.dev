@@ -11,9 +11,10 @@ that may go down. Recording should be quick, often from a phone.
 
 - Admin lives at `/admin` in the Next app, installable as a PWA. Middleware
   guards it with a password and a signed HTTP-only cookie. Server actions
-  call the VPS with a bearer token. The browser talks to the VPS only to
-  upload images, with a short-lived ticket signed with the admin token,
-  because the site's functions can't take a 10 MB body.
+  call the VPS with a bearer token. The browser sends images straight to the
+  images bucket with short-lived presigned URLs the admin asks the VPS for,
+  because the site's functions can't take a 10 MB body and the VPS stores no
+  images.
 - Public pages `/log`, `/log/<kind>` and `/log/<kind>/<slug>` are ISR. They
   fetch unauthenticated public endpoints that return only what may show,
   already resolved for the page ([ADR 10](./0010-presentation-is-a-stored-projection.md)).
@@ -32,4 +33,5 @@ that may go down. Recording should be quick, often from a phone.
 - Visitors never depend on the VPS being up; they get the last cached page.
 - Private data never reaches Next through the public endpoints.
 - Next holds no presentation rules: it lays out and renders what it is given.
-- The VPS serves no frontend, only an API and images.
+- The VPS serves no frontend and no images, only an API; an old image link on
+  it redirects to the images bucket.
