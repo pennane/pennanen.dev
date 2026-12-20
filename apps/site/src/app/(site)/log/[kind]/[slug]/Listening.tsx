@@ -28,7 +28,9 @@ import type { PlayHistory, PublicItem } from '../../../../../lib/log/public-api'
 import type { Presentation } from '../../../../../lib/log/types'
 import { ItemList } from '../../components/ItemRow'
 import { usePresentation } from '../../components/PresentationContext'
+import { EditionTabs } from './EditionTabs'
 import styles from './item.module.css'
+import { everyPartOf, mapTracklists, type Tracklists } from './tracklists'
 
 export type ListenedPart = {
   key: string
@@ -300,31 +302,39 @@ const withPlays = (listed: ListedItem, plays: number, name: string): ListedItem 
   ]
 })
 
-const Parts = ({
-  title,
-  items
-}: {
-  title: string
-  items: { part: ListenedPart; listened: string | undefined }[]
-}) => (
+type ShownPart = { part: ListenedPart; listened: string | undefined }
+
+const Tracklist = ({ items }: { items: ShownPart[] }) => (
+  <ol className={styles.parts}>
+    {items.map(({ part, listened }) => (
+      <li key={part.key} className={part.heard === 'unplayed' ? styles.unplayed : undefined}>
+        {part.title}
+        <MetaLine>
+          {part.facts}
+          {listened && <span>{listened}</span>}
+        </MetaLine>
+      </li>
+    ))}
+  </ol>
+)
+
+const Parts = ({ tracklists }: { tracklists: Tracklists<ShownPart> }) => (
   <section>
     <Stack gap={Gap.large} alignItems="stretch">
       <header>
         <WrapInBox>
-          <h3>{title}</h3>
+          <h3>{tracklists.title}</h3>
         </WrapInBox>
       </header>
-      <ol className={styles.parts}>
-        {items.map(({ part, listened }) => (
-          <li key={part.key} className={part.heard === 'unplayed' ? styles.unplayed : undefined}>
-            {part.title}
-            <MetaLine>
-              {part.facts}
-              {listened && <span>{listened}</span>}
-            </MetaLine>
-          </li>
-        ))}
-      </ol>
+      {tracklists.shape === 'one' ? (
+        <Tracklist items={tracklists.parts} />
+      ) : (
+        <EditionTabs editions={tracklists.editions.map(({ label }) => label)}>
+          {tracklists.editions.map(({ label, parts }) => (
+            <Tracklist key={label.link} items={parts} />
+          ))}
+        </EditionTabs>
+      )}
     </Stack>
   </section>
 )
@@ -388,13 +398,17 @@ export const Listening = ({
 }: {
   history: PlayHistory
   allTime: string
-  parts?: { title: string; items: ListenedPart[] }
+  parts?: Tracklists<ListenedPart>
   works: ListenedWorks[]
 }) => {
   const presentation = usePresentation()
   const byDay = useMemo(() => unpackDays(history.days), [history.days])
   const unpackedParts = useMemo(
-    () => (parts?.items ?? []).map((part) => ({ part, byDay: unpackDays(part.days) })),
+    () =>
+      parts &&
+      mapTracklists(parts, (items) =>
+        items.map((part) => ({ part, byDay: unpackDays(part.days) }))
+      ),
     [parts]
   )
   const unpackedWorks = useMemo(
@@ -415,11 +429,15 @@ export const Listening = ({
     ? allTime
     : `${playsLabel(playsIn(byDay, choice.range))} ${choicePhrase(choice)}`
   const playedIn = (days: DayPlays[]) => playsIn(days, choice.range)
-  const partsShown = unpackedParts.flatMap(({ part, byDay: partDays }) => {
-    if (isAllTime) return [{ part, listened: part.allTime }]
-    const plays = playedIn(partDays)
-    return plays > 0 ? [{ part, listened: playsLabel(plays) }] : []
-  })
+  const partsShown =
+    unpackedParts &&
+    mapTracklists(unpackedParts, (items) =>
+      items.flatMap(({ part, byDay: partDays }): ShownPart[] => {
+        if (isAllTime) return [{ part, listened: part.allTime }]
+        const plays = playedIn(partDays)
+        return plays > 0 ? [{ part, listened: playsLabel(plays) }] : []
+      })
+    )
   const worksShown = unpackedWorks
     .map(({ works: each, items }) => {
       const played = items
@@ -463,7 +481,7 @@ export const Listening = ({
           />
         </Stack>
       </section>
-      {parts && partsShown.length > 0 && <Parts title={parts.title} items={partsShown} />}
+      {partsShown && everyPartOf(partsShown).length > 0 && <Parts tracklists={partsShown} />}
       {worksShown.map(({ works: each, listed, more, unlisted }) => (
         <Works key={each.kind} works={each} listed={listed} more={more} unlisted={unlisted} />
       ))}

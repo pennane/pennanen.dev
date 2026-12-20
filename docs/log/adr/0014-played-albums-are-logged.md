@@ -68,8 +68,9 @@ heard once.
   ap wrote on more than one, they stay apart as an overlap. A play counts
   as a full listen over its own edition's track count, so a long reissue
   does not thin out the plays of the original. The album page
-  lists the longest tracklist, and lists every edition with its own title,
-  year, track count and Spotify link when there are two or more.
+  shows one tracklist per edition, as tabs titled with the edition and its
+  track count, each with its year and Spotify link. The first tab is the
+  edition with the most plays; with none, the earliest, then the shortest.
 - Spotify's `available_markets` is dropped from every response before it is
   stored, and was stripped from stored claims, with the other fields
   nothing reads (ADR 4).

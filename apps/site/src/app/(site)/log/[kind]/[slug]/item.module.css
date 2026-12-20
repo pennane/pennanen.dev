@@ -290,3 +290,35 @@
 .offTheList {
   opacity: 0.6;
 }
+
+.editionTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.editionTabs button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.editionTabs button span {
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.editionTabs button[aria-selected='true'] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--foreground);
+}

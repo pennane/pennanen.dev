@@ -41,24 +41,24 @@ const playHistorySchema = z
   .nullish()
   .transform((history) => history ?? undefined)
 
+const partSchema = z.object({
+  kind: z.string(),
+  slug: z
+    .string()
+    .nullish()
+    .transform((slug) => slug ?? undefined),
+  fields: z
+    .record(z.unknown())
+    .nullish()
+    .transform((fields) => fields ?? {}),
+  scores: scoresSchema,
+  playHistory: playHistorySchema
+})
+
 const partsSchema = z
   .object({
     title: z.string(),
-    items: z.array(
-      z.object({
-        kind: z.string(),
-        slug: z
-          .string()
-          .nullish()
-          .transform((slug) => slug ?? undefined),
-        fields: z
-          .record(z.unknown())
-          .nullish()
-          .transform((fields) => fields ?? {}),
-        scores: scoresSchema,
-        playHistory: playHistorySchema
-      })
-    )
+    items: z.array(partSchema)
   })
   .nullish()
   .transform((parts) => parts ?? undefined)
@@ -79,7 +79,11 @@ const editionSchema = z.object({
   title: z.string(),
   year: z.string().optional(),
   tracks: z.number().optional(),
-  link: z.string()
+  link: z.string(),
+  tracklist: z
+    .array(partSchema)
+    .nullish()
+    .transform((tracklist) => tracklist ?? [])
 })
 
 const publicItemSchema = z.object({

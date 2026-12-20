@@ -7,7 +7,7 @@
 }
 
 .clip {
-  overflow: hidden;
+  overflow-x: clip;
 }
 
 .meta {

@@ -37,9 +37,11 @@ import { Prose } from '../../components/Prose'
 import { ScoreParts } from '../../components/Scores'
 import { Tags } from '../../components/Tags'
 import logStyles from '../../components/log.module.css'
+import { EditionTabs } from './EditionTabs'
 import { KindLink, Neighbours } from './InView'
 import { Listening, type ListenedPart } from './Listening'
 import styles from './item.module.css'
+import { mapTracklists, type EditionLabel, type Tracklists } from './tracklists'
 
 type Params = Promise<{ kind: string; slug: string }>
 
@@ -118,18 +120,28 @@ const Pressings = ({ pressings }: { pressings: Pressing[] }) => (
 
 type Edition = PublicItem['editions'][number]
 
-const Editions = ({ editions }: { editions: Edition[] }) => (
-  <Stack gap={Gap.small} alignItems="stretch">
-    {editions.map((edition) => (
-      <MetaLine key={edition.link}>
-        <span>{edition.title}</span>
-        {edition.year && <span>{edition.year}</span>}
-        {edition.tracks !== undefined && <span>{edition.tracks} tracks</span>}
-        <MetaLink href={edition.link} icon={Link2} />
-      </MetaLine>
-    ))}
-  </Stack>
-)
+const TRACKS_TITLE = 'tracks'
+
+const labelOf = (edition: Edition): EditionLabel => ({
+  title: edition.title,
+  year: edition.year,
+  tracks: edition.tracklist.length,
+  link: edition.link
+})
+
+const tracklistsOf = (item: PublicItem): Tracklists<Part> | undefined => {
+  const title = item.parts?.title ?? TRACKS_TITLE
+  const listed = item.editions.filter((edition) => edition.tracklist.length > 0)
+  if (listed.length > 1)
+    return {
+      title,
+      shape: 'editions',
+      editions: listed.map((edition) => ({ label: labelOf(edition), parts: edition.tracklist }))
+    }
+  if (listed.length === 1) return { title, shape: 'one', parts: listed[0].tracklist }
+  if (item.parts) return { title, shape: 'one', parts: item.parts.items }
+  return undefined
+}
 
 const PARAGRAPH_BREAK = /\n\s*\n/
 
@@ -177,9 +189,8 @@ const PartFacts = ({ part }: { part: Part }) => (
   </>
 )
 
-const listenedParts = (parts: PublicParts): { title: string; items: ListenedPart[] } => ({
-  title: parts.title,
-  items: parts.items.map((part, i) => ({
+const listenedParts = (parts: Part[]): ListenedPart[] =>
+  parts.map((part, i) => ({
     key: String(i),
     title: <PartTitle part={part} />,
     facts: <PartFacts part={part} />,
@@ -187,7 +198,6 @@ const listenedParts = (parts: PublicParts): { title: string; items: ListenedPart
     allTime: trackListeningOf(part.fields, part.playHistory),
     heard: part.playHistory ? 'played' : 'unplayed'
   }))
-})
 
 const listenedWorks = (works: PublicWorks, presentation: Presentation) => ({
   kind: works.kind,
@@ -200,27 +210,39 @@ const listenedWorks = (works: PublicWorks, presentation: Presentation) => ({
   }))
 })
 
-const Parts = ({ parts }: { parts: PublicParts }) => (
+const Tracklist = ({ parts }: { parts: Part[] }) => (
+  <ol className={styles.parts}>
+    {parts.map((part, i) => (
+      <li key={i}>
+        <PartTitle part={part} />
+        <MetaLine>
+          <PartFacts part={part} />
+          {trackListeningOf(part.fields, part.playHistory) && (
+            <span>{trackListeningOf(part.fields, part.playHistory)}</span>
+          )}
+        </MetaLine>
+      </li>
+    ))}
+  </ol>
+)
+
+const Parts = ({ tracklists }: { tracklists: Tracklists<Part> }) => (
   <section>
     <Stack gap={Gap.large} alignItems="stretch">
       <header>
         <WrapInBox>
-          <h3>{parts.title}</h3>
+          <h3>{tracklists.title}</h3>
         </WrapInBox>
       </header>
-      <ol className={styles.parts}>
-        {parts.items.map((part, i) => (
-          <li key={i}>
-            <PartTitle part={part} />
-            <MetaLine>
-              <PartFacts part={part} />
-              {trackListeningOf(part.fields, part.playHistory) && (
-                <span>{trackListeningOf(part.fields, part.playHistory)}</span>
-              )}
-            </MetaLine>
-          </li>
-        ))}
-      </ol>
+      {tracklists.shape === 'one' ? (
+        <Tracklist parts={tracklists.parts} />
+      ) : (
+        <EditionTabs editions={tracklists.editions.map(({ label }) => label)}>
+          {tracklists.editions.map(({ label, parts }) => (
+            <Tracklist key={label.link} parts={parts} />
+          ))}
+        </EditionTabs>
+      )}
     </Stack>
   </section>
 )
@@ -276,6 +298,7 @@ export default async function ItemPage({ params }: { params: Params }) {
     items: listed.map((other) => toListed(other, presentation))
   }
   const extras = pageFieldsOf(item, presentation)
+  const tracklists = tracklistsOf(item)
 
   return (
     <article>
@@ -334,7 +357,6 @@ export default async function ItemPage({ params }: { params: Params }) {
               {item.blurb && <Lede>{item.blurb}</Lede>}
               <Facts item={item} presentation={presentation} />
               {item.pressings.length > 0 && <Pressings pressings={item.pressings} />}
-              {item.editions.length > 0 && <Editions editions={item.editions} />}
             </Stack>
           </div>
         </Stack>
@@ -354,12 +376,12 @@ export default async function ItemPage({ params }: { params: Params }) {
         <Listening
           history={item.playHistory}
           allTime={playHistoryLine(item.playHistory, item.fields, presentation.kinds[item.kind])}
-          parts={item.parts && listenedParts(item.parts)}
+          parts={tracklists && mapTracklists(tracklists, listenedParts)}
           works={item.works.map((works) => listenedWorks(works, presentation))}
         />
       ) : (
         <>
-          {item.parts && <Parts parts={item.parts} />}
+          {tracklists && <Parts tracklists={tracklists} />}
           {item.works.map((works) => (
             <Works key={works.kind} works={works} presentation={presentation} />
           ))}
