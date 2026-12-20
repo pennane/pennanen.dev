@@ -22,8 +22,15 @@ import (
 const wildFrontierCover = "https://i.discogs.com/wild-frontier.jpg"
 
 type fakeCollection struct {
-	copies         []discogs.Copy
-	masterRequests int
+	copies            []discogs.Copy
+	masterRequests    int
+	nameVariations    map[int64][]string
+	variationRequests int
+}
+
+func (f *fakeCollection) NameVariations(_ context.Context, artistID int64) ([]string, error) {
+	f.variationRequests++
+	return f.nameVariations[artistID], nil
 }
 
 func (f *fakeCollection) Collection(context.Context) ([]discogs.Copy, error) {
@@ -242,5 +249,46 @@ func TestALaterSpotifyAlbumAbsorbsTheDiscogsOnlyAlbum(t *testing.T) {
 	}
 	if got := h.itemOf(t, takeIdentity(100)); got != h.itemOf(t, releaseIdentity(21)) {
 		t.Errorf("take on item %d, release elsewhere", got)
+	}
+}
+
+func TestAnArtistsNameVariationsAreLookedUpOnce(t *testing.T) {
+	h := newHarness(t, wildFrontierCopy(100))
+	h.collection.nameVariations = map[int64][]string{3: {"G. Moore"}}
+	h.run(t)
+	h.run(t)
+	if h.collection.variationRequests != 1 {
+		t.Errorf("variation requests = %d, want 1", h.collection.variationRequests)
+	}
+}
+
+func TestARecordInAnotherScriptLandsOnItsAlbum(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t, discogs.Copy{
+		InstanceID: 200, DateAdded: "2026-12-01T10:00:00-08:00",
+		Release: reading.DiscogsRelease{
+			ID: 6940610, Title: "Funky Stuff = ファンキー・スタッフ",
+			Artists: []reading.DiscogsCredit{{ID: 3046567, Name: "Jiro Inagaki & Soul Media"}},
+			Formats: []reading.DiscogsFormat{{Name: "Vinyl", Quantity: "1", Descriptions: []string{"LP", "Album"}}},
+		},
+	})
+	h.collection.nameVariations = map[int64][]string{3046567: {"稲垣次郎とソウル・メディア"}}
+	artist := record.Identity{Source: record.SourceSpotifyArtist, ExternalID: "ji"}
+	if err := h.store.PutClaim(ctx, artist, map[string]any{"id": "ji", "name": "稲垣次郎とソウル・メディア"}); err != nil {
+		t.Fatal(err)
+	}
+	album := record.Identity{Source: record.SourceSpotifyAlbum, ExternalID: "fs"}
+	if err := h.store.PutClaim(ctx, album, map[string]any{
+		"id": "fs", "name": "ファンキー・スタッフ", "album_type": "album",
+		"artists": []map[string]string{{"id": "ji", "name": "稲垣次郎とソウル・メディア"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.run(t)
+	if got, want := h.itemOf(t, releaseIdentity(6940610)), h.itemOf(t, album); got != want {
+		t.Errorf("release on item %d, want %d", got, want)
+	}
+	if got, want := h.itemOf(t, record.Identity{Source: record.SourceDiscogsArtist, ExternalID: "3046567"}), h.itemOf(t, artist); got != want {
+		t.Errorf("discogs artist on item %d, want %d", got, want)
 	}
 }

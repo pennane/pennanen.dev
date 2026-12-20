@@ -107,7 +107,12 @@ func artistLinks(credited record.Identity, reading map[string]any) []AssertedLin
 
 func discogsArtistLinks(release record.Identity, reading map[string]any) []AssertedLink {
 	links := []AssertedLink{}
+	linked := map[string]struct{}{}
 	for i, artistID := range stringsOf(reading["artist_ids"]) {
+		if _, already := linked[artistID]; already {
+			continue
+		}
+		linked[artistID] = struct{}{}
 		linkType := kind.LinkWith
 		if i == 0 && artistID != kind.DiscogsVariousArtists {
 			linkType = kind.LinkBy

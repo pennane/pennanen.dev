@@ -28,6 +28,7 @@ const (
 type Collection interface {
 	Collection(ctx context.Context) ([]Copy, error)
 	OriginalYear(ctx context.Context, masterID int64) (int, error)
+	NameVariations(ctx context.Context, artistID int64) ([]string, error)
 }
 
 type Syncer struct {
@@ -69,10 +70,13 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 		return err
 	}
 	releases := releasesOf(copies)
+	credited := map[int64]reading.DiscogsArtist{}
 	for _, artist := range artistsOf(releases) {
-		if err := s.putArtist(ctx, p, stored, artists, artist); err != nil {
+		artist, err := s.putArtist(ctx, p, stored, artists, artist)
+		if err != nil {
 			p.Problem("artist %s: %v", artist.Name, err)
 		}
+		credited[artist.ID] = artist
 	}
 	for _, c := range releases {
 		if err := s.putRelease(ctx, p, stored, c); err != nil {
@@ -80,7 +84,7 @@ func (s *Syncer) Work(ctx context.Context, p *syncs.Progress) error {
 		}
 	}
 	for _, c := range releases {
-		if err := s.matchAlbum(ctx, p, albums, c.Release); err != nil {
+		if err := s.matchAlbum(ctx, p, albums, credited, c.Release); err != nil {
 			p.Problem("%s: %v", c.Release.Title, err)
 		}
 	}
@@ -148,14 +152,38 @@ func discogsIdentity(source string, id int64) record.Identity {
 	return record.Identity{Source: source, ExternalID: strconv.FormatInt(id, 10)}
 }
 
-func (s *Syncer) putArtist(ctx context.Context, p *syncs.Progress, stored recorded, artists *knownItems, artist reading.DiscogsArtist) error {
+func (s *Syncer) putArtist(ctx context.Context, p *syncs.Progress, stored recorded, artists *knownItems, artist reading.DiscogsArtist) (reading.DiscogsArtist, error) {
 	id := discogsIdentity(record.SourceDiscogsArtist, artist.ID)
+	artist, err := s.withNameVariations(ctx, p, stored.artists[id.ExternalID], artist)
+	if err != nil {
+		return artist, err
+	}
 	if _, err := putUnlessRecorded(p, stored.artists, id, artist, func(raw json.RawMessage) error {
 		return s.Store.PutClaim(ctx, id, raw)
 	}); err != nil {
-		return err
+		return artist, err
 	}
-	return s.matchOnto(ctx, p, artists, id, func(c Candidates) (int64, Match) { return c.Artist(artist.Name) })
+	return artist, s.matchOnto(ctx, p, artists, id, func(c Candidates) (int64, Match) { return c.Artist(artist) })
+}
+
+func (s *Syncer) withNameVariations(ctx context.Context, p *syncs.Progress, raw json.RawMessage, artist reading.DiscogsArtist) (reading.DiscogsArtist, error) {
+	if raw != nil {
+		var before reading.DiscogsArtist
+		if err := json.Unmarshal(raw, &before); err != nil {
+			return artist, err
+		}
+		if before.VariationsLookup == reading.NameVariationsLookedUp {
+			artist.VariationsLookup, artist.NameVariations = before.VariationsLookup, before.NameVariations
+			return artist, nil
+		}
+	}
+	variations, err := s.Collection.NameVariations(ctx, artist.ID)
+	if err != nil {
+		p.Problem("artist %s: %v", artist.Name, err)
+		return artist, nil
+	}
+	artist.VariationsLookup, artist.NameVariations = reading.NameVariationsLookedUp, variations
+	return artist, nil
 }
 
 func (s *Syncer) putRelease(ctx context.Context, p *syncs.Progress, stored recorded, c Copy) error {
@@ -185,13 +213,17 @@ func recordedRelease(raw json.RawMessage) (reading.DiscogsRelease, error) {
 	return release, json.Unmarshal(raw, &release)
 }
 
-func (s *Syncer) matchAlbum(ctx context.Context, p *syncs.Progress, albums *knownItems, release reading.DiscogsRelease) error {
+func (s *Syncer) matchAlbum(ctx context.Context, p *syncs.Progress, albums *knownItems, credited map[int64]reading.DiscogsArtist, release reading.DiscogsRelease) error {
 	if len(release.Artists) == 0 {
 		return nil
 	}
+	mainArtist, known := credited[release.Artists[0].ID]
+	if !known {
+		mainArtist = reading.DiscogsArtist{ID: release.Artists[0].ID, Name: release.Artists[0].Name}
+	}
 	id := discogsIdentity(record.SourceDiscogsRelease, release.ID)
 	return s.matchOnto(ctx, p, albums, id, func(c Candidates) (int64, Match) {
-		return c.Album(release.Artists[0].Name, release.Title)
+		return c.Album(mainArtist, release.Title)
 	})
 }
 

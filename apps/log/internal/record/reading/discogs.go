@@ -37,9 +37,18 @@ type DiscogsRelease struct {
 	CoverURL     string          `json:"coverUrl,omitempty"`
 }
 
+type NameVariationsLookup string
+
+const (
+	NameVariationsNotLookedUp NameVariationsLookup = ""
+	NameVariationsLookedUp    NameVariationsLookup = "looked-up"
+)
+
 type DiscogsArtist struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID               int64                `json:"id"`
+	Name             string               `json:"name"`
+	VariationsLookup NameVariationsLookup `json:"nameVariationsLookup,omitempty"`
+	NameVariations   []string             `json:"nameVariations,omitempty"`
 }
 
 type DiscogsTake struct {

@@ -285,3 +285,14 @@ func TestADiscogsReleaseIsAnAlbumByItsFirstArtist(t *testing.T) {
 		t.Errorf("derivation = %+v", got)
 	}
 }
+
+func TestAnArtistCreditedTwiceOnAReleaseIsOnlyItsMainArtist(t *testing.T) {
+	got := world.Derive(identity(t, "discogs-release:6940610"), map[string]any{"artist_ids": []any{"41", "42", "41"}})
+	want := []world.AssertedLink{
+		link(t, "discogs-release:6940610", kind.LinkBy, "discogs-artist:41", 0),
+		link(t, "discogs-release:6940610", kind.LinkWith, "discogs-artist:42", 0),
+	}
+	if !slices.Equal(got.Links, want) {
+		t.Errorf("links = %+v", got.Links)
+	}
+}

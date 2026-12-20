@@ -140,6 +140,16 @@ func (c *Client) OriginalYear(ctx context.Context, masterID int64) (int, error) 
 	return body.Year, nil
 }
 
+func (c *Client) NameVariations(ctx context.Context, artistID int64) ([]string, error) {
+	var body struct {
+		NameVariations []string `json:"namevariations"`
+	}
+	if err := c.getJSON(ctx, fmt.Sprintf("%s/artists/%d", c.BaseURL, artistID), &body); err != nil {
+		return nil, fmt.Errorf("artist %d: %w", artistID, err)
+	}
+	return body.NameVariations, nil
+}
+
 func (c *Client) getJSON(ctx context.Context, address string, into any) error {
 	body, err := c.get(ctx, address)
 	if err != nil {

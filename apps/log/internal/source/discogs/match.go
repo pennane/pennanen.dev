@@ -96,14 +96,39 @@ func onlyOne(itemIDs []int64) (int64, Match) {
 	return itemIDs[0], OneMatch
 }
 
-func (c Candidates) Album(artist, title string) (int64, Match) {
-	candidates := c.albums[albumKey{by: normalizedArtist(artist), title: normalizedAlbumTitle(title)}]
+const parallelTitleSeparator = " = "
+
+func underNameElseVariations[C any](artist reading.DiscogsArtist, found func(name string) []C, with func([]C, C) []C) []C {
+	if byName := found(artist.Name); len(byName) > 0 {
+		return byName
+	}
+	var byVariations []C
+	for _, variation := range artist.NameVariations {
+		for _, candidate := range found(variation) {
+			byVariations = with(byVariations, candidate)
+		}
+	}
+	return byVariations
+}
+
+func (c Candidates) Album(artist reading.DiscogsArtist, title string) (int64, Match) {
+	candidates := underNameElseVariations(artist, func(name string) []albumCandidate {
+		var found []albumCandidate
+		for _, parallelTitle := range strings.Split(title, parallelTitleSeparator) {
+			for _, candidate := range c.albums[albumKey{by: normalizedArtist(name), title: normalizedAlbumTitle(parallelTitle)}] {
+				found = withAlbum(found, candidate)
+			}
+		}
+		return found
+	}, withAlbum)
 	if itemID, match := onlyOne(itemsOf(candidates)); match == OneMatch {
 		return itemID, match
 	}
 	return onlyOne(itemsOf(theAlbumAmongItsSingles(candidates)))
 }
 
-func (c Candidates) Artist(name string) (int64, Match) {
-	return onlyOne(c.artists[normalizedArtist(name)])
+func (c Candidates) Artist(artist reading.DiscogsArtist) (int64, Match) {
+	return onlyOne(underNameElseVariations(artist, func(name string) []int64 {
+		return c.artists[normalizedArtist(name)]
+	}, withItem))
 }

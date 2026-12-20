@@ -162,6 +162,23 @@ func TestOriginalYearReadsTheMaster(t *testing.T) {
 	}
 }
 
+func TestNameVariationsReadTheArtist(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/artists/3046567" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		fmt.Fprint(w, `{"name": "Jiro Inagaki & Soul Media", "namevariations": ["稲垣次郎とソウル・メディア"]}`)
+	}))
+	defer server.Close()
+	variations, err := newClient(server).NameVariations(context.Background(), 3046567)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(variations) != 1 || variations[0] != "稲垣次郎とソウル・メディア" {
+		t.Errorf("variations = %q", variations)
+	}
+}
+
 func TestARateLimitedRequestIsAnError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
