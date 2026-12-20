@@ -273,7 +273,7 @@ func TestAnArtistPageSumsTheirTracksPlays(t *testing.T) {
 	}
 }
 
-func TestEachEditionCarriesItsOwnTracklistAndTheMostPlayedComesFirst(t *testing.T) {
+func TestEachEditionCarriesItsOwnTracklistInReleaseOrderAndTheMostPlayedIsTheDefault(t *testing.T) {
 	var st *store.Store
 	srv := spotifyServer(t, func(s *store.Store) *spotify.Client { st = s; return nil })
 	ctx := context.Background()
@@ -302,6 +302,7 @@ func TestEachEditionCarriesItsOwnTracklistAndTheMostPlayedComesFirst(t *testing.
 	var item struct {
 		Editions []struct {
 			Title     string `json:"title"`
+			Standing  string `json:"standing"`
 			Tracklist []struct {
 				Slug        string           `json:"slug"`
 				Fields      map[string]any   `json:"fields"`
@@ -312,13 +313,16 @@ func TestEachEditionCarriesItsOwnTracklistAndTheMostPlayedComesFirst(t *testing.
 	if err := json.Unmarshal([]byte(body), &item); status != http.StatusOK || err != nil {
 		t.Fatalf("%d %s %v", status, body, err)
 	}
-	if len(item.Editions) != 2 || item.Editions[0].Title != "Homework (25th Anniversary Edition)" || item.Editions[1].Title != "Homework" {
+	if len(item.Editions) != 2 || item.Editions[0].Title != "Homework" || item.Editions[1].Title != "Homework (25th Anniversary Edition)" {
 		t.Fatalf("editions = %+v", item.Editions)
 	}
-	if anniversary := item.Editions[0].Tracklist; len(anniversary) != 3 || anniversary[2].Fields["title"] != "Musique" || anniversary[0].Slug != "" {
+	if item.Editions[0].Standing != "other" || item.Editions[1].Standing != "default" {
+		t.Errorf("standings = %s, %s, want the played anniversary edition as the default", item.Editions[0].Standing, item.Editions[1].Standing)
+	}
+	if anniversary := item.Editions[1].Tracklist; len(anniversary) != 3 || anniversary[2].Fields["title"] != "Musique" || anniversary[0].Slug != "" {
 		t.Errorf("anniversary tracklist = %+v", anniversary)
 	}
-	original := item.Editions[1].Tracklist
+	original := item.Editions[0].Tracklist
 	if len(original) != 2 || original[0].Slug == "" || original[0].Fields["title"] != "Daftendirek" || original[1].Slug != "" || original[1].Fields["duration"] != nil {
 		t.Errorf("original tracklist = %+v", original)
 	}

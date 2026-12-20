@@ -981,7 +981,7 @@ func TestThePublicAlbumListsItsEditions(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"title":"Master of Puppets"`,
-		`"editions":[{"title":"Master of Puppets","year":"1986","tracks":8,"link":"https://open.spotify.com/album/e1","tracklist":[]},{"title":"Master of Puppets (Remastered)","year":"2017","tracks":8,"link":"https://open.spotify.com/album/e2","tracklist":[]}]`,
+		`"editions":[{"title":"Master of Puppets","year":"1986","tracks":8,"link":"https://open.spotify.com/album/e1","standing":"default","tracklist":[]},{"title":"Master of Puppets (Remastered)","year":"2017","tracks":8,"link":"https://open.spotify.com/album/e2","standing":"other","tracklist":[]}]`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("item misses %s: %s", want, body)

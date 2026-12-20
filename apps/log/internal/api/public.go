@@ -42,11 +42,12 @@ type PublicItem struct {
 }
 
 type PublicEdition struct {
-	Title     string       `json:"title"`
-	Year      string       `json:"year,omitempty"`
-	Tracks    int64        `json:"tracks,omitempty"`
-	Link      string       `json:"link"`
-	Tracklist []PublicPart `json:"tracklist"`
+	Title     string                `json:"title"`
+	Year      string                `json:"year,omitempty"`
+	Tracks    int64                 `json:"tracks,omitempty"`
+	Link      string                `json:"link"`
+	Standing  store.EditionStanding `json:"standing"`
+	Tracklist []PublicPart          `json:"tracklist"`
 }
 
 type PublicWorks struct {
@@ -390,15 +391,11 @@ func (s *Server) publicEditionsOf(r *http.Request, itemID int64, isPublic public
 	if err != nil || len(editions) == 0 {
 		return nil, err
 	}
-	var trackIDs []int64
-	for _, edition := range editions {
-		for _, entry := range edition.Tracklist {
-			if entry.ItemID != nil {
-				trackIDs = append(trackIDs, *entry.ItemID)
-			}
-		}
+	partIDs, err := s.Store.PartsOf(r.Context(), itemID)
+	if err != nil {
+		return nil, err
 	}
-	tracks, err := s.partViewsOf(r, trackIDs, isPublic)
+	tracks, err := s.partViewsOf(r, partIDs, isPublic)
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +405,7 @@ func (s *Server) publicEditionsOf(r *http.Request, itemID int64, isPublic public
 		for _, entry := range edition.Tracklist {
 			tracklist = append(tracklist, tracks.listed(entry))
 		}
-		public = append(public, PublicEdition{Title: edition.Title, Year: edition.Year, Tracks: edition.Tracks, Link: edition.Link, Tracklist: tracklist})
+		public = append(public, PublicEdition{Title: edition.Title, Year: edition.Year, Tracks: edition.Tracks, Link: edition.Link, Standing: edition.Standing, Tracklist: tracklist})
 	}
 	return public, nil
 }
