@@ -109,7 +109,6 @@ h3,
 h4,
 h5,
 h6 {
-  text-box: trim-both cap alphabetic;
   font-family: var(--font-inter);
   letter-spacing: -0.05rem;
   color: var(--foreground-secondary);
@@ -119,6 +118,20 @@ h6 {
   padding-block: var(--glyph-overhang);
   margin-block: calc(-1 * var(--glyph-overhang));
   line-height: 1;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+a,
+time,
+code,
+footer {
+  /** Most goated css property **/
+  text-box: trim-both cap alphabetic;
 }
 
 img {
