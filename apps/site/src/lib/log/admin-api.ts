@@ -15,6 +15,7 @@ import type {
   Presentation,
   SpotifyConnection,
   SpotifyHistoryRow,
+  SleeveSide,
   SyncReport,
   TakeFieldVisibility,
   UploadTicket
@@ -117,6 +118,10 @@ export const logAdmin = {
       `/admin/items/${itemId}/takes/${encodeURIComponent(source)}/${encodeURIComponent(field)}`,
       send('PUT', { visibility })
     ),
+  setSleevePhoto: (itemId: number, side: SleeveSide, image: string) =>
+    call<ItemView>(`/admin/items/${itemId}/sleeve/${side}`, send('PUT', { image })),
+  removeSleevePhoto: (itemId: number, side: SleeveSide) =>
+    call<ItemView>(`/admin/items/${itemId}/sleeve/${side}`, { method: 'DELETE' }),
   changeFields: (itemId: number, changes: Record<string, unknown>) =>
     call<ItemView>(`/admin/items/${itemId}/fields`, send('PATCH', changes)),
   changeEntries: (itemIds: number[], change: EntryChange) =>

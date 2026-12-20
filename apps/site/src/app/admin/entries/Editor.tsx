@@ -13,6 +13,7 @@ import {
   TIME_SPENT_LABELS,
   type TimeSpent
 } from '../../../lib/log/present'
+import { UPLOADED_IMAGE_PREFIX } from '../../../lib/log/images'
 import type {
   Axis,
   Division,
@@ -22,6 +23,7 @@ import type {
   FieldValue,
   InheritedValue,
   Kind,
+  SleeveThumbs,
   StatusChoice,
   Visibility
 } from '../../../lib/log/types'
@@ -54,13 +56,14 @@ import {
   changeEntry,
   changeLastPlayed,
   findItemLinks,
-  imageUploadTicket,
   matchTMDB,
   matchTMDBNone,
   placeEntry,
   setTakeFieldVisibility
 } from '../actions'
 import styles from './editor.module.css'
+import { SleeveEditor } from './SleeveEditor'
+import { MAX_IMAGE_BYTES, uploadedImageName } from './upload'
 
 const VISIBILITY_CHOICES: { value: Visibility; label: string }[] = [
   { value: 'auto', label: 'auto, by status' },
@@ -68,10 +71,9 @@ const VISIBILITY_CHOICES: { value: Visibility; label: string }[] = [
   { value: 'private', label: 'never shown' }
 ]
 const UNTRIAGED = 'untriaged'
+const ALBUM = 'album'
 const UNSAID = ''
 const NO_SCORE = '–'
-
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 const ProseEditor = dynamic(() => import('./ProseEditor').then((m) => m.ProseEditor), {
   ssr: false
@@ -79,17 +81,7 @@ const ProseEditor = dynamic(() => import('./ProseEditor').then((m) => m.ProseEdi
 
 type Writing = 'reading' | 'writing'
 
-const uploadImage = async (file: File) => {
-  const { ticket, url } = await imageUploadTicket()
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { Authorization: `Ticket ${ticket}`, 'Content-Type': file.type },
-    body: file
-  })
-  const body = (await response.json().catch(() => ({}))) as { name?: string; error?: string }
-  if (!response.ok || !body.name) throw new Error(body.error ?? `upload failed: ${response.status}`)
-  return `/log/images/${body.name}`
-}
+const uploadImage = async (file: File) => `${UPLOADED_IMAGE_PREFIX}${await uploadedImageName(file)}`
 
 export type EntrySubject = {
   itemId: number
@@ -103,6 +95,7 @@ export type EntrySubject = {
   kind: string
   tmdb: TMDBLink | undefined
   inherited: InheritedValue[]
+  sleeve: SleeveThumbs
 }
 
 export const Editor = ({
@@ -116,7 +109,8 @@ export const Editor = ({
     lastPlayed,
     takes,
     tmdb,
-    inherited
+    inherited,
+    sleeve
   },
   kind,
   knownTags,
@@ -285,6 +279,12 @@ export const Editor = ({
           }}
         />
       </Section>
+
+      {kind.name === ALBUM && (
+        <Section label="sleeve">
+          <SleeveEditor itemId={itemId} initial={sleeve} enqueue={saves.enqueue} />
+        </Section>
+      )}
 
       {takes.length > 0 && <Takes itemId={itemId} kind={kind} initial={takes} />}
 

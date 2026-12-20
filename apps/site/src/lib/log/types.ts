@@ -222,7 +222,18 @@ export type ItemView = {
   suggestions: Suggestion[]
   takes: TakeView[]
   relations?: Relation[]
+  sleeve?: Sleeve
 }
+
+export const SLEEVE_SIDES = ['front', 'back'] as const
+
+export type SleeveSide = (typeof SLEEVE_SIDES)[number]
+
+export type SleevePhoto = { original: string; display: string }
+
+export type Sleeve = Partial<Record<SleeveSide, SleevePhoto>>
+
+export type SleeveThumbs = Partial<Record<SleeveSide, string>>
 
 export type UploadTicket = { ticket: string; url: string }
 

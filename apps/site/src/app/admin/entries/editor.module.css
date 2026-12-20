@@ -330,3 +330,31 @@
   margin: 0;
   white-space: pre-wrap;
 }
+
+.sleeve {
+  display: flex;
+  gap: 1rem;
+}
+
+.sleeveSide {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.sleeveSide img,
+.sleeveEmpty {
+  width: 6rem;
+  height: 6rem;
+  object-fit: cover;
+  border-radius: 0.25rem;
+}
+
+.sleeveEmpty {
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  color: var(--foreground-secondary);
+  border: 1px dashed var(--foreground-secondary);
+}

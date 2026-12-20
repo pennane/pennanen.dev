@@ -3,7 +3,7 @@
 import { revalidateTag } from 'next/cache'
 import { requireAdmin } from '../../lib/admin/require-admin'
 import { LogApiError, logAdmin } from '../../lib/log/admin-api'
-import { publicImageURL } from '../../lib/log/images'
+import { publicImageURL, storedImageURL } from '../../lib/log/images'
 import { LOG_CACHE_TAG } from '../../lib/log/public-api'
 import { itemPath, textField } from '../../lib/log/present'
 import { LETTERBOXD_EXPORT_FIELD } from '../../lib/log/syncs'
@@ -15,6 +15,8 @@ import type {
   ItemLink,
   ItemView,
   KindSettings,
+  SleeveSide,
+  SleeveThumbs,
   SpotifyHistoryRow,
   TakeFieldVisibility,
   TMDBLink,
@@ -79,6 +81,21 @@ const coverOf = (item: ItemView) => {
   return cover && publicImageURL(cover)
 }
 
+const sleeveThumbsOf = ({ sleeve }: ItemView): SleeveThumbs => ({
+  front: sleeve?.front && storedImageURL(sleeve.front.display),
+  back: sleeve?.back && storedImageURL(sleeve.back.display)
+})
+
+export async function setSleevePhoto(itemId: number, side: SleeveSide, image: string) {
+  await requireAdmin()
+  return sleeveThumbsOf(await logAdmin.setSleevePhoto(itemId, side, image))
+}
+
+export async function removeSleevePhoto(itemId: number, side: SleeveSide) {
+  await requireAdmin()
+  return sleeveThumbsOf(await logAdmin.removeSleevePhoto(itemId, side))
+}
+
 const subjectOf = async (item: ItemView): Promise<EntrySubject> => {
   if (!item.entry) throw new Error(`item ${item.id} has no entry`)
   return {
@@ -92,7 +109,8 @@ const subjectOf = async (item: ItemView): Promise<EntrySubject> => {
     takes: item.takes,
     kind: item.kind,
     tmdb: tmdbLinkOf(item),
-    inherited: await inheritedOf(item)
+    inherited: await inheritedOf(item),
+    sleeve: sleeveThumbsOf(item)
   }
 }
 
