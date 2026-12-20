@@ -317,7 +317,7 @@
   white-space: nowrap;
 }
 
-.editionTabs button[aria-selected='true'] {
+.editionTabs button[aria-pressed='true'] {
   border-color: transparent;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--foreground);

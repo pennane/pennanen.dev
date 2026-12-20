@@ -1,8 +1,12 @@
+import type { EditionStanding } from '../../../../../lib/log/public-api'
+
 export type EditionLabel = {
+  position: number
   title: string
   year: string | undefined
   tracks: number
   link: string
+  standing: EditionStanding
 }
 
 export type Tracklists<Part> = { title: string } & (
@@ -24,3 +28,8 @@ export const mapTracklists = <Part, Shown>(
 
 export const everyPartOf = <Part>(tracklists: Tracklists<Part>): Part[] =>
   tracklists.shape === 'one' ? tracklists.parts : tracklists.editions.flatMap(({ parts }) => parts)
+
+export const withoutEmptyEditions = <Part>(tracklists: Tracklists<Part>): Tracklists<Part> =>
+  tracklists.shape === 'one'
+    ? tracklists
+    : { ...tracklists, editions: tracklists.editions.filter(({ parts }) => parts.length > 0) }

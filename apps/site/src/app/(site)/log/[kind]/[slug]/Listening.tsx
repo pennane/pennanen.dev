@@ -30,7 +30,7 @@ import { ItemList } from '../../components/ItemRow'
 import { usePresentation } from '../../components/PresentationContext'
 import { EditionTabs } from './EditionTabs'
 import styles from './item.module.css'
-import { everyPartOf, mapTracklists, type Tracklists } from './tracklists'
+import { everyPartOf, mapTracklists, withoutEmptyEditions, type Tracklists } from './tracklists'
 
 export type ListenedPart = {
   key: string
@@ -331,7 +331,7 @@ const Parts = ({ tracklists }: { tracklists: Tracklists<ShownPart> }) => (
       ) : (
         <EditionTabs editions={tracklists.editions.map(({ label }) => label)}>
           {tracklists.editions.map(({ label, parts }) => (
-            <Tracklist key={label.link} items={parts} />
+            <Tracklist key={label.position} items={parts} />
           ))}
         </EditionTabs>
       )}
@@ -431,12 +431,14 @@ export const Listening = ({
   const playedIn = (days: DayPlays[]) => playsIn(days, choice.range)
   const partsShown =
     unpackedParts &&
-    mapTracklists(unpackedParts, (items) =>
-      items.flatMap(({ part, byDay: partDays }): ShownPart[] => {
-        if (isAllTime) return [{ part, listened: part.allTime }]
-        const plays = playedIn(partDays)
-        return plays > 0 ? [{ part, listened: playsLabel(plays) }] : []
-      })
+    withoutEmptyEditions(
+      mapTracklists(unpackedParts, (items) =>
+        items.flatMap(({ part, byDay: partDays }): ShownPart[] => {
+          if (isAllTime) return [{ part, listened: part.allTime }]
+          const plays = playedIn(partDays)
+          return plays > 0 ? [{ part, listened: playsLabel(plays) }] : []
+        })
+      )
     )
   const worksShown = unpackedWorks
     .map(({ works: each, items }) => {

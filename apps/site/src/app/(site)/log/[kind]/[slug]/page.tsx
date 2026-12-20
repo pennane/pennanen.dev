@@ -122,11 +122,13 @@ type Edition = PublicItem['editions'][number]
 
 const TRACKS_TITLE = 'tracks'
 
-const labelOf = (edition: Edition): EditionLabel => ({
+const labelOf = (edition: Edition, position: number): EditionLabel => ({
+  position,
   title: edition.title,
   year: edition.year,
   tracks: edition.tracklist.length,
-  link: edition.link
+  link: edition.link,
+  standing: edition.standing
 })
 
 const tracklistsOf = (item: PublicItem): Tracklists<Part> | undefined => {
@@ -136,7 +138,10 @@ const tracklistsOf = (item: PublicItem): Tracklists<Part> | undefined => {
     return {
       title,
       shape: 'editions',
-      editions: listed.map((edition) => ({ label: labelOf(edition), parts: edition.tracklist }))
+      editions: listed.map((edition, position) => ({
+        label: labelOf(edition, position),
+        parts: edition.tracklist
+      }))
     }
   if (listed.length === 1) return { title, shape: 'one', parts: listed[0].tracklist }
   if (item.parts) return { title, shape: 'one', parts: item.parts.items }
@@ -239,7 +244,7 @@ const Parts = ({ tracklists }: { tracklists: Tracklists<Part> }) => (
       ) : (
         <EditionTabs editions={tracklists.editions.map(({ label }) => label)}>
           {tracklists.editions.map(({ label, parts }) => (
-            <Tracklist key={label.link} parts={parts} />
+            <Tracklist key={label.position} parts={parts} />
           ))}
         </EditionTabs>
       )}

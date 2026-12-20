@@ -18,6 +18,10 @@ import {
 
 export const LOG_CACHE_TAG = 'log'
 
+export const EDITION_STANDINGS = ['default', 'other'] as const
+
+export type EditionStanding = (typeof EDITION_STANDINGS)[number]
+
 const scoresSchema = z
   .record(z.string())
   .nullish()
@@ -80,6 +84,7 @@ const editionSchema = z.object({
   year: z.string().optional(),
   tracks: z.number().optional(),
   link: z.string(),
+  standing: z.enum(EDITION_STANDINGS).catch('other'),
   tracklist: z
     .array(partSchema)
     .nullish()

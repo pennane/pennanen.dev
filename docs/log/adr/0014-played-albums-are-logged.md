@@ -68,9 +68,10 @@ heard once.
   ap wrote on more than one, they stay apart as an overlap. Full listens are
   the plays that 80% of an edition's songs reach, a song's plays counted
   across every edition, and the album takes its best edition's. The album page
-  shows one tracklist per edition, as tabs titled with the edition and its
-  track count, each with its year and Spotify link. The first tab is the
-  edition with the most plays; with none, the earliest, then the shortest.
+  shows one tracklist per edition, as tabs in release order titled with the
+  edition and its track count, each with its year and Spotify link. The tab
+  shown first is the edition with the most plays; with none, the earliest,
+  then the shortest.
 - Spotify's `available_markets` is dropped from every response before it is
   stored, and was stripped from stored claims, with the other fields
   nothing reads (ADR 4).
