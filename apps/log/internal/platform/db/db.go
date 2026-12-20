@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,22 +27,6 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 	}
 	d.SetMaxOpenConns(singleWriter)
 	if err := migrate(ctx, d); err != nil {
-		d.Close()
-		return nil, err
-	}
-	return d, nil
-}
-
-func OpenReadOnly(path string) (*sql.DB, error) {
-	if _, err := os.Stat(path); err != nil {
-		return nil, err
-	}
-	d, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(5000)")
-	if err != nil {
-		return nil, err
-	}
-	d.SetMaxOpenConns(singleWriter)
-	if err := d.Ping(); err != nil {
 		d.Close()
 		return nil, err
 	}

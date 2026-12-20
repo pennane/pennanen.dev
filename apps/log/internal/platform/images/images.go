@@ -15,7 +15,6 @@ import (
 )
 
 const (
-	MaxBytes     = 10 << 20
 	uploadWindow = 10 * time.Minute
 )
 
@@ -149,6 +148,5 @@ func (b *Bucket) Redirect(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	http.Redirect(w, r, strings.TrimRight(b.PublicURL, "/")+"/"+name, http.StatusMovedPermanently)
 }
