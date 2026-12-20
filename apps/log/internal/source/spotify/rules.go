@@ -74,9 +74,8 @@ type editionTrack struct {
 }
 
 type edition struct {
-	albumID   int64
-	spotifyID string
-	tracks    []editionTrack
+	albumID int64
+	tracks  []editionTrack
 }
 
 type heardTimes struct {
@@ -328,6 +327,10 @@ func songTalliesOf(editions []edition, r records, markedListened []int64) songTa
 		return id
 	}
 	for _, e := range editions {
+		ownTracks := map[string]struct{}{}
+		for _, t := range e.tracks {
+			ownTracks[t.spotifyID] = struct{}{}
+		}
 		var songs []countedSong
 		for _, t := range tracksThatCount(e) {
 			song := countedSong{marking: heardByPlays}
@@ -341,7 +344,7 @@ func songTalliesOf(editions []edition, r records, markedListened []int64) songTa
 			}
 			if t.title != "" {
 				for _, as := range byTitle[titleOnAlbum{e.albumID, songOf(t.title)}] {
-					if as.track != t.spotifyID && as.album != e.spotifyID {
+					if _, onThisEdition := ownTracks[as.track]; !onThisEdition {
 						song.tallies = append(song.tallies, tally(as))
 					}
 				}
@@ -552,7 +555,7 @@ func editionsOfAlbums(ctx context.Context, q record.Queryer) ([]edition, error) 
 			return nil, err
 		}
 		if editionID != lastEdition || len(editions) == 0 {
-			editions = append(editions, edition{albumID: albumID, spotifyID: editionID})
+			editions = append(editions, edition{albumID: albumID})
 			lastEdition = editionID
 		}
 		last := &editions[len(editions)-1]

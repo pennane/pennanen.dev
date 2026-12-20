@@ -183,7 +183,7 @@ func playTitled(track, title string, album int64, at string) play {
 }
 
 func wholeAlbum(albumID int64, titles ...string) edition {
-	e := edition{albumID: albumID, spotifyID: externalID(albumID)}
+	e := edition{albumID: albumID}
 	for _, title := range titles {
 		e.tracks = append(e.tracks, editionTrack{spotifyID: title, title: title, seconds: 200})
 	}
@@ -223,6 +223,17 @@ func TestLessThanEightyPercentHasNoBackToBackPlays(t *testing.T) {
 func TestAPlayUnderAnotherCopysTrackIDIsHeardByTitle(t *testing.T) {
 	e := edition{albumID: discovery, tracks: []editionTrack{{spotifyID: "blue-rondo", title: "Blue Rondo à la Turk", seconds: 200}}}
 	got := heardOf(e, []play{playTitled("other-copy", "BLUE RONDO À LA TURK", discovery, at1)}, nil)
+	if got != (wholeListening{heardShare: 1000, backToBack: 1}) {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestARelinkedPlayOnTheSameAlbumIsHeardNextToATitleTwin(t *testing.T) {
+	e := edition{albumID: discovery, tracks: []editionTrack{
+		{spotifyID: "intro", title: "Intro", seconds: 200}, {spotifyID: "intro-reprise", title: "Intro", seconds: 200},
+	}}
+	plays := []play{playTitled("intro-relinked", "Intro", discovery, at1), playTitled("intro", "Intro", discovery, at1)}
+	got := heardOf(e, plays, nil)
 	if got != (wholeListening{heardShare: 1000, backToBack: 1}) {
 		t.Fatalf("%+v", got)
 	}
@@ -521,8 +532,8 @@ func TestAFullListenIsThePlaysThatFourInFiveSongsReach(t *testing.T) {
 
 func TestPlaysOfASongSplitOverEditionsAddUp(t *testing.T) {
 	at := weighingNow.Format(time.RFC3339)
-	original := edition{albumID: homework, spotifyID: "h1", tracks: []editionTrack{{spotifyID: "h1-one", title: "One", seconds: 200}, {spotifyID: "h1-two", title: "Two", seconds: 200}}}
-	anniversary := edition{albumID: homework, spotifyID: "h2", tracks: []editionTrack{{spotifyID: "h2-one", title: "One", seconds: 200}, {spotifyID: "h2-two", title: "Two", seconds: 200}}}
+	original := edition{albumID: homework, tracks: []editionTrack{{spotifyID: "h1-one", title: "One", seconds: 200}, {spotifyID: "h1-two", title: "Two", seconds: 200}}}
+	anniversary := edition{albumID: homework, tracks: []editionTrack{{spotifyID: "h2-one", title: "One", seconds: 200}, {spotifyID: "h2-two", title: "Two", seconds: 200}}}
 	r := records{items: knownItems(), plays: []play{
 		{track: "h1-one", album: "h1", title: "One", at: at}, {track: "h2-one", album: "h2", title: "One", at: at},
 		{track: "h1-two", album: "h1", title: "Two", at: at}, {track: "h2-two", album: "h2", title: "Two", at: at},
@@ -533,7 +544,7 @@ func TestPlaysOfASongSplitOverEditionsAddUp(t *testing.T) {
 
 func TestTwoTracksOfOneEditionTitledAlikeKeepTheirOwnPlays(t *testing.T) {
 	at := weighingNow.Format(time.RFC3339)
-	album := edition{albumID: homework, spotifyID: externalID(homework), tracks: []editionTrack{
+	album := edition{albumID: homework, tracks: []editionTrack{
 		{spotifyID: "intro", title: "Intro", seconds: 200}, {spotifyID: "intro-again", title: "Intro", seconds: 200},
 	}}
 	r := records{items: knownItems(), plays: []play{playTitled("intro", "Intro", homework, at), playTitled("intro", "Intro", homework, at)}}
