@@ -110,11 +110,12 @@ func (k Kind) Take(source string) (Take, bool) {
 func (t Take) IsPrivate(field string) bool { return slices.Contains(t.PrivateFields, field) }
 
 const (
-	Untriaged  = "untriaged"
-	Dismissed  = "dismissed"
-	Prestige   = "prestige"
-	Quality    = "quality"
-	FieldTitle = "title"
+	Untriaged   = "untriaged"
+	Dismissed   = "dismissed"
+	Prestige    = "prestige"
+	Quality     = "quality"
+	FieldTitle  = "title"
+	FieldGenres = "genres"
 )
 
 func (k Kind) Field(name string) (Field, bool) {

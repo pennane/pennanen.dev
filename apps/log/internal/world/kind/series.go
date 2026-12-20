@@ -29,7 +29,7 @@ func init() {
 			{Name: "poster", Type: Picture, Shape: Tall, SourcesBestFirstAfterAP: []string{record.SourceTMDBSeries}},
 			{Name: "cover", Type: Picture, Shape: Wide, SourcesBestFirstAfterAP: []string{record.SourceTMDBSeries}},
 			{Name: "creators", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceTMDBSeries}},
-			{Name: "genres", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceTMDBSeries}},
+			{Name: FieldGenres, Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceTMDBSeries}},
 			{Name: "countries", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceTMDBSeries}},
 			{Name: "seasons", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceTMDBSeries}},
 			{Name: "episodes", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceTMDBSeries}},

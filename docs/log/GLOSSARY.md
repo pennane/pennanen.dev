@@ -328,6 +328,13 @@ set per kind in admin. The names are the band axis's division names.
 at the end of every month in UTC, with now as the last point. It sends
 ranks and plays, never the listening itself.
 
+**Genre tree** — artists' Spotify genres, each under its **parent**: the
+longest ending of its name that is a genre ("finnish pop" under "pop"), or
+a **parent link** written in code where endings miss (bebop under jazz). A
+genre's share is the plays of listed artists in it or under it; its
+**itself** is the artists tagged with it and none of its subgenres. Genres
+under 1% of plays are left out ([ADR 18](./adr/0018-genres-form-a-tree.md)).
+
 **Quiet month**: a month with fewer than 30 plays, counting every play. It
 keeps the ranking of the month before it, and the timeline starts at the
 first month that is not quiet.

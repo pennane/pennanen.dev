@@ -133,9 +133,14 @@ type PublicKind struct {
 	Every     int                 `json:"every"`
 	Untriaged int                 `json:"untriaged"`
 	Timeline  *store.KindTimeline `json:"timeline,omitempty"`
+	Genres    *store.ArtistGenres `json:"genres,omitempty"`
 }
 
 const withTimeline = "timeline"
+
+const withGenres = "genres"
+
+const withSeparator = ","
 
 func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 	k, known := kind.Get(r.PathValue("kind"))
@@ -158,11 +163,20 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
+	asked := strings.Split(r.URL.Query().Get("with"), withSeparator)
 	var listened *store.KindTimeline
-	if r.URL.Query().Get("with") == withTimeline {
+	if slices.Contains(asked, withTimeline) {
 		listened, err = s.Store.Timeline(r.Context(), k.Name)
+		if err != nil {
+			respond(w, 0, nil, err)
+			return
+		}
 	}
-	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Every: every, Untriaged: untriaged, Timeline: listened}, err)
+	var genres *store.ArtistGenres
+	if slices.Contains(asked, withGenres) && k.Name == kind.Artist {
+		genres, err = s.Store.ArtistGenres(r.Context())
+	}
+	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Every: every, Untriaged: untriaged, Timeline: listened, Genres: genres}, err)
 }
 
 type Presentation struct {

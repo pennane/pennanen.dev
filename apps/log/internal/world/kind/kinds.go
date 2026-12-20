@@ -36,7 +36,7 @@ func init() {
 			{Name: "poster", Type: Picture, Shape: Tall, SourcesBestFirstAfterAP: []string{record.SourceIGDB}},
 			{Name: "released", Type: PartialDate, SourcesBestFirstAfterAP: []string{record.SourceIGDB, record.SourceSteamStore}},
 			{Name: "developers", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceIGDB, record.SourceSteamStore}},
-			{Name: "genres", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceIGDB, record.SourceSteamStore}},
+			{Name: FieldGenres, Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceIGDB, record.SourceSteamStore}},
 			{Name: "steam_categories", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSteamStore}},
 			{Name: "platform", Type: Text},
 			{Name: "platforms", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceIGDB}},

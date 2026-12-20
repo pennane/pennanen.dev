@@ -104,7 +104,7 @@ func init() {
 		DefaultListening: &ListeningSettings{HalfLifeDays: 91, BandFloors: BandFloors{20, 300, 3, 30, 5}},
 		Fields: []Field{
 			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist, record.SourceDiscogsArtist}},
-			{Name: "genres", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
+			{Name: FieldGenres, Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 			{Name: "image", Type: Picture, Shape: Square, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
 			{Name: "followers", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyArtist}},
@@ -135,7 +135,7 @@ func init() {
 			{Name: FieldAlbumType, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
 			{Name: "tracks", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}, Buckets: []int64{1, 2, 4, 7, 11, 15}},
 			{Name: "label", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum, record.SourceDiscogsRelease}},
-			{Name: "genres", Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}, InheritedThrough: LinkBy},
+			{Name: FieldGenres, Type: StringList, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}, InheritedThrough: LinkBy},
 			{Name: "popularity", Type: Int, SourcesBestFirstAfterAP: []string{record.SourceSpotifyAlbum}},
 			listeningField,
 			measuredBySpotify(FieldPlays),

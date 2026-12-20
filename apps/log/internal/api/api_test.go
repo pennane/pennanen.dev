@@ -917,6 +917,37 @@ func TestPublicKindSendsTheTimelineOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+func TestPublicKindSendsArtistGenresOnlyWhenAsked(t *testing.T) {
+	srv := newServer(t)
+	type asked struct {
+		Timeline *json.RawMessage `json:"timeline"`
+		Genres   *struct {
+			Genres *[]json.RawMessage `json:"genres"`
+		} `json:"genres"`
+	}
+	read := func(path string) asked {
+		t.Helper()
+		status, body := call(t, srv, "GET", path, "", "")
+		var got asked
+		if err := json.Unmarshal([]byte(body), &got); status != http.StatusOK || err != nil {
+			t.Fatalf("%s: %d %s", path, status, body)
+		}
+		return got
+	}
+	if got := read("/public/kinds/artist"); got.Genres != nil {
+		t.Errorf("plain artist kind sent genres")
+	}
+	if got := read("/public/kinds/artist?with=genres"); got.Genres == nil || got.Genres.Genres == nil || got.Timeline != nil {
+		t.Errorf("artist kind with genres: %+v", got)
+	}
+	if got := read("/public/kinds/artist?with=timeline,genres"); got.Genres == nil || got.Timeline == nil {
+		t.Errorf("artist kind with both: %+v", got)
+	}
+	if got := read("/public/kinds/album?with=genres"); got.Genres != nil {
+		t.Errorf("album kind sent genres")
+	}
+}
+
 func TestThePublicAlbumCarriesItsPressings(t *testing.T) {
 	ctx := context.Background()
 	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "log.db"))
