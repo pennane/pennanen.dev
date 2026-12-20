@@ -44,7 +44,7 @@ func newServerWithDB(t *testing.T) (*httptest.Server, *sql.DB) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	pictures := imagesBucket(t, nil)
+	pictures := imagesBucket(t, nil, nil)
 	srv := httptest.NewServer((&api.Server{Store: openStore(t, d), AdminToken: token, Images: pictures}).Handler())
 	t.Cleanup(srv.Close)
 	return srv, d
@@ -385,17 +385,20 @@ func TestPublicRankCountsOnlyPublicEntries(t *testing.T) {
 	}
 }
 
-func imagesBucket(t *testing.T, stored map[string][]byte) *images.Bucket {
+func imagesBucket(t *testing.T, shown, originals map[string][]byte) *images.Bucket {
 	t.Helper()
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(r.URL.Path, "/images-bucket/")
-		if _, found := stored[name]; !found {
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(fake.Close)
+	fake := func(stored map[string][]byte, bucket string) backup.R2 {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, found := stored[strings.TrimPrefix(r.URL.Path, "/"+bucket+"/")]; !found {
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		return backup.R2{AccessKeyID: "id", SecretAccessKey: "secret", Bucket: bucket, Endpoint: srv.URL}
+	}
 	return &images.Bucket{
-		R2:        backup.R2{AccessKeyID: "id", SecretAccessKey: "secret", Bucket: "images-bucket", Endpoint: fake.URL},
+		R2:        fake(shown, "images-bucket"),
+		Originals: fake(originals, "originals-bucket"),
 		PublicURL: "https://pub-x.r2.dev",
 	}
 }
@@ -403,7 +406,7 @@ func imagesBucket(t *testing.T, stored map[string][]byte) *images.Bucket {
 func TestOnlyAnAdminGetsPresignedUploads(t *testing.T) {
 	srv := newServer(t)
 	name := strings.Repeat("a", 64) + ".png"
-	request := `{"names":["` + name + `"]}`
+	request := `{"images":[{"name":"` + name + `","destination":"shown"},{"name":"` + name + `","destination":"original"}]}`
 
 	if status, _ := call(t, srv, "POST", "/admin/images/presign", "", request); status != http.StatusUnauthorized {
 		t.Errorf("anonymous: %d", status)
@@ -414,12 +417,18 @@ func TestOnlyAnAdminGetsPresignedUploads(t *testing.T) {
 	status, body := call(t, srv, "POST", "/admin/images/presign", token, request)
 	var presigned []images.Presigned
 	json.Unmarshal([]byte(body), &presigned)
-	if status != http.StatusOK || len(presigned) != 1 || presigned[0].Name != name || presigned[0].ContentType != "image/png" ||
-		!strings.Contains(presigned[0].URL, "/images-bucket/"+name+"?") {
+	if status != http.StatusOK || len(presigned) != 2 ||
+		presigned[0].Destination != images.Shown || !strings.Contains(presigned[0].URL, "/images-bucket/"+name+"?") ||
+		presigned[1].Destination != images.Original || !strings.Contains(presigned[1].URL, "/originals-bucket/"+name+"?") {
 		t.Errorf("presign: %d %s", status, body)
 	}
-	if status, _ := call(t, srv, "POST", "/admin/images/presign", token, `{"names":["backups/log.db.gz"]}`); status != http.StatusUnprocessableEntity {
-		t.Errorf("foreign key: %d", status)
+	for _, bad := range []string{
+		`{"images":[{"name":"backups/log.db.gz","destination":"shown"}]}`,
+		`{"images":[{"name":"` + name + `","destination":"backups"}]}`,
+	} {
+		if status, _ := call(t, srv, "POST", "/admin/images/presign", token, bad); status != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d", bad, status)
+		}
 	}
 }
 
@@ -509,7 +518,7 @@ func TestKnownItemsStayOutOfEntriesAndPublic(t *testing.T) {
 	}
 	t.Cleanup(func() { d.Close() })
 	st := openStore(t, d)
-	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil)}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil, nil)}).Handler())
 	t.Cleanup(srv.Close)
 
 	if _, err := knowItem(ctx, st, record.Identity{Source: record.SourceTMDB, ExternalID: "949"}, json.RawMessage(`{"id":949,"title":"Heat"}`)); err != nil {
@@ -920,7 +929,7 @@ func TestThePublicAlbumCarriesItsPressings(t *testing.T) {
 	}
 	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
 	st := store.New(d, records, world.New(d, records), []rule.Proposer{discogs.Proposer})
-	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil)}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil, nil)}).Handler())
 	t.Cleanup(srv.Close)
 
 	release := record.Identity{Source: record.SourceDiscogsRelease, ExternalID: "21"}
@@ -968,7 +977,7 @@ func TestThePublicAlbumListsItsEditions(t *testing.T) {
 	}
 	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
 	st := store.New(d, records, world.New(d, records), nil)
-	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil)}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil, nil)}).Handler())
 	t.Cleanup(srv.Close)
 
 	for id, album := range map[string]string{

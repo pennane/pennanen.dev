@@ -235,7 +235,11 @@ export type Sleeve = Partial<Record<SleeveSide, SleevePhoto>>
 
 export type SleeveThumbs = Partial<Record<SleeveSide, string>>
 
-export type PresignedImage = { name: string; url: string; contentType: string }
+export type ImageDestination = 'shown' | 'original'
+
+export type WantedImage = { name: string; destination: ImageDestination }
+
+export type PresignedImage = WantedImage & { url: string; contentType: string }
 
 export type SleevePhotoNames = { original: string; display: string }
 

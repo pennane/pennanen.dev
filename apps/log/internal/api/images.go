@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
 	"net/http"
 	"time"
 )
@@ -8,7 +9,7 @@ import (
 const mostImagesPerPresign = 8
 
 type PresignRequest struct {
-	Names []string `json:"names"`
+	Images []images.Wanted `json:"images"`
 }
 
 func (s *Server) presignImages(w http.ResponseWriter, r *http.Request) {
@@ -20,11 +21,11 @@ func (s *Server) presignImages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "images are not configured")
 		return
 	}
-	if len(request.Names) == 0 || len(request.Names) > mostImagesPerPresign {
-		writeError(w, http.StatusBadRequest, "name between one and eight images")
+	if len(request.Images) == 0 || len(request.Images) > mostImagesPerPresign {
+		writeError(w, http.StatusBadRequest, "name between one and eight images and where each goes")
 		return
 	}
-	presigned, err := s.Images.Presign(request.Names, time.Now())
+	presigned, err := s.Images.Presign(request.Images, time.Now())
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return

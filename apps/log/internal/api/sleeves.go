@@ -56,12 +56,16 @@ func (s *Server) setSleevePhoto(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "images are not configured")
 		return
 	}
-	for _, name := range []string{photo.Original, photo.Display} {
+	for _, held := range []images.Wanted{
+		{Name: photo.Original, Destination: images.Original},
+		{Name: photo.Display, Destination: images.Shown},
+	} {
+		name := held.Name
 		if !images.IsName(name) {
 			writeError(w, http.StatusUnprocessableEntity, name+" is not an image name")
 			return
 		}
-		stored, err := s.Images.Has(r.Context(), name)
+		stored, err := s.Images.Has(r.Context(), held.Destination, name)
 		if err != nil {
 			respond(w, 0, nil, err)
 			return

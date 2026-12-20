@@ -92,29 +92,68 @@ const (
 	jpegScanStart   = 0xDA
 	exifSegment     = 0xE1
 	orientationTag  = 0x0112
+	gpsInfoTag      = 0x8825
 	ifdEntryLength  = 12
 	tiffHeaderBytes = 8
 )
 
 var exifHeader = []byte("Exif\x00\x00")
 
-func orientationOf(body []byte) orientation {
+func exifTIFF(body []byte) []byte {
 	if len(body) < 4 || body[0] != 0xFF || body[1] != jpegStart {
-		return upright
+		return nil
 	}
 	for at := 2; at+4 <= len(body) && body[at] == 0xFF; {
 		marker := body[at+1]
 		length := int(binary.BigEndian.Uint16(body[at+2:]))
 		if marker == jpegScanStart || at+2+length > len(body) {
-			return upright
+			return nil
 		}
 		segment := body[at+4 : at+2+length]
 		if marker == exifSegment && bytes.HasPrefix(segment, exifHeader) {
-			return orientationInTIFF(segment[len(exifHeader):])
+			return segment[len(exifHeader):]
 		}
 		at += 2 + length
 	}
-	return upright
+	return nil
+}
+
+func orientationOf(body []byte) orientation {
+	tiff := exifTIFF(body)
+	if tiff == nil {
+		return upright
+	}
+	return orientationInTIFF(tiff)
+}
+
+func HasGPS(body []byte) bool {
+	tiff := exifTIFF(body)
+	if len(tiff) < tiffHeaderBytes {
+		return false
+	}
+	var order binary.ByteOrder
+	switch string(tiff[:2]) {
+	case "II":
+		order = binary.LittleEndian
+	case "MM":
+		order = binary.BigEndian
+	default:
+		return false
+	}
+	ifd := int(order.Uint32(tiff[4:]))
+	if ifd+2 > len(tiff) {
+		return false
+	}
+	for i := range int(order.Uint16(tiff[ifd:])) {
+		entry := ifd + 2 + i*ifdEntryLength
+		if entry+ifdEntryLength > len(tiff) {
+			return false
+		}
+		if order.Uint16(tiff[entry:]) == gpsInfoTag {
+			return true
+		}
+	}
+	return false
 }
 
 func orientationInTIFF(tiff []byte) orientation {

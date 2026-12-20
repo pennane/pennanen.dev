@@ -1,10 +1,11 @@
-import type { PresignedImage, SleevePhotoNames } from '../../../lib/log/types'
+import type { ImageDestination, PresignedImage, SleevePhotoNames } from '../../../lib/log/types'
 import { presignImages } from '../actions'
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 const DISPLAY_LONGEST_SIDE = 800
 const DISPLAY_QUALITY = 0.85
+const SHOWN_JPEG_QUALITY = 0.92
 const DISPLAY_TYPE = 'image/jpeg'
 
 const EXTENSIONS: Record<string, string> = {
@@ -23,24 +24,31 @@ const nameOf = async (blob: Blob) => {
   return `${hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))}.${extension}`
 }
 
-const displayCopyOf = async (file: Blob) => {
+const redrawn = async (file: Blob, longestSide: number, quality: number) => {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-  const scale = Math.min(1, DISPLAY_LONGEST_SIDE / Math.max(bitmap.width, bitmap.height))
+  const scale = Math.min(1, longestSide / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(bitmap.width * scale))
   canvas.height = Math.max(1, Math.round(bitmap.height * scale))
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('no canvas to make the display size with')
+  if (!context) throw new Error('no canvas to redraw the image with')
   context.fillStyle = '#fff'
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
   const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, DISPLAY_TYPE, DISPLAY_QUALITY)
+    canvas.toBlob(resolve, DISPLAY_TYPE, quality)
   )
-  if (!blob) throw new Error('could not make the display size')
+  if (!blob) throw new Error('could not redraw the image')
   return blob
 }
+
+const displayCopyOf = (file: Blob) => redrawn(file, DISPLAY_LONGEST_SIDE, DISPLAY_QUALITY)
+
+const withoutMetadata = (file: File) =>
+  file.type === DISPLAY_TYPE
+    ? redrawn(file, Number.POSITIVE_INFINITY, SHOWN_JPEG_QUALITY)
+    : Promise.resolve(file)
 
 const put = async ({ url, contentType }: PresignedImage, blob: Blob) => {
   const response = await fetch(url, {
@@ -51,16 +59,24 @@ const put = async ({ url, contentType }: PresignedImage, blob: Blob) => {
   if (!response.ok) throw new Error(`upload failed: ${response.status}`)
 }
 
-const putAll = async (blobs: Blob[]) => {
-  const names = await Promise.all(blobs.map(nameOf))
-  const presigned = await presignImages(names)
-  await Promise.all(presigned.map((target) => put(target, blobs[names.indexOf(target.name)])))
+type Upload = { blob: Blob; destination: ImageDestination }
+
+const putAll = async (uploads: Upload[]) => {
+  const names = await Promise.all(uploads.map(({ blob }) => nameOf(blob)))
+  const presigned = await presignImages(
+    uploads.map(({ destination }, i) => ({ name: names[i], destination }))
+  )
+  await Promise.all(presigned.map((target, i) => put(target, uploads[i].blob)))
   return names
 }
 
-export const uploadedImageName = async (file: File) => (await putAll([file]))[0]
+export const uploadedImageName = async (file: File) =>
+  (await putAll([{ blob: await withoutMetadata(file), destination: 'shown' }]))[0]
 
 export const uploadedSleevePhoto = async (file: File): Promise<SleevePhotoNames> => {
-  const [original, display] = await putAll([file, await displayCopyOf(file)])
+  const [original, display] = await putAll([
+    { blob: file, destination: 'original' },
+    { blob: await displayCopyOf(file), destination: 'shown' }
+  ])
   return { original, display }
 }

@@ -122,7 +122,7 @@ type Log interface {
 }
 
 type Pictures interface {
-	Upload(ctx context.Context, name string, body []byte) (images.Upload, error)
+	Upload(ctx context.Context, destination images.Destination, name string, body []byte) (images.Upload, error)
 }
 
 func Import(ctx context.Context, log Log, pictures Pictures, dir string, mode Mode) (Report, error) {
@@ -182,10 +182,10 @@ func importOne(ctx context.Context, log Log, pictures Pictures, path string, own
 	if line.Outcome != Set {
 		return line, nil
 	}
-	if _, err := pictures.Upload(ctx, originalName, body); err != nil {
+	if _, err := pictures.Upload(ctx, images.Original, originalName, body); err != nil {
 		return line, err
 	}
-	if _, err := pictures.Upload(ctx, displayName, display); err != nil {
+	if _, err := pictures.Upload(ctx, images.Shown, displayName, display); err != nil {
 		return line, err
 	}
 	return line, log.SetSleevePhoto(ctx, line.ItemID, name.side, store.SleevePhoto{Original: originalName, Display: displayName})

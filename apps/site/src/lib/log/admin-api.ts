@@ -19,7 +19,8 @@ import type {
   SyncReport,
   TakeFieldVisibility,
   PresignedImage,
-  SleevePhotoNames
+  SleevePhotoNames,
+  WantedImage
 } from './types'
 
 export class LogApiError extends Error {
@@ -101,8 +102,8 @@ export const logAdmin = {
   matchIGDBNone: (itemId: number) =>
     call<ItemView>(`/admin/items/${itemId}/igdb/none`, { method: 'PUT' }),
   item: (itemId: number) => call<ItemView>(`/admin/items/${itemId}`),
-  presignImages: (names: string[]) =>
-    call<PresignedImage[]>('/admin/images/presign', send('POST', { names })),
+  presignImages: (images: WantedImage[]) =>
+    call<PresignedImage[]>('/admin/images/presign', send('POST', { images })),
   changeEntry: (itemId: number, change: EntryChange) =>
     call<ItemView>(`/admin/items/${itemId}/entry`, send('PATCH', change)),
   setTakeFieldVisibility: (

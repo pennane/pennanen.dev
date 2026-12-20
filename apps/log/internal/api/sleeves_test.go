@@ -22,7 +22,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
-func newServerWithAnOwnedAlbum(t *testing.T, stored map[string][]byte) (*httptest.Server, int64) {
+func newServerWithAnOwnedAlbum(t *testing.T, shown, originals map[string][]byte) (*httptest.Server, int64) {
 	t.Helper()
 	ctx := context.Background()
 	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "log.db"))
@@ -35,7 +35,7 @@ func newServerWithAnOwnedAlbum(t *testing.T, stored map[string][]byte) (*httptes
 	}
 	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
 	st := store.New(d, records, world.New(d, records), []rule.Proposer{discogs.Proposer})
-	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, stored)}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, shown, originals)}).Handler())
 	t.Cleanup(srv.Close)
 	release := record.Identity{Source: record.SourceDiscogsRelease, ExternalID: "21"}
 	if err := st.PutClaim(ctx, release, reading.DiscogsRelease{
@@ -72,11 +72,14 @@ func publicSleeve(t *testing.T, srv *httptest.Server) *api.PublicSleeve {
 }
 
 func TestAdminSetsAndRemovesSleevePhotosAndThePublicAlbumShowsTheirDisplaySize(t *testing.T) {
-	stored := map[string][]byte{}
-	for _, name := range []string{"a", "b", "c", "d"} {
-		stored[strings.Repeat(name, 64)+".jpg"] = []byte(name)
+	shown, originals := map[string][]byte{}, map[string][]byte{}
+	for _, name := range []string{"a", "c"} {
+		originals[strings.Repeat(name, 64)+".jpg"] = []byte(name)
 	}
-	srv, albumID := newServerWithAnOwnedAlbum(t, stored)
+	for _, name := range []string{"b", "d"} {
+		shown[strings.Repeat(name, 64)+".jpg"] = []byte(name)
+	}
+	srv, albumID := newServerWithAnOwnedAlbum(t, shown, originals)
 	path := "/admin/items/" + strconv.FormatInt(albumID, 10) + "/sleeve/"
 	photo := func(original, display string) string {
 		return `{"original":"` + strings.Repeat(original, 64) + `.jpg","display":"` + strings.Repeat(display, 64) + `.jpg"}`
@@ -97,6 +100,9 @@ func TestAdminSetsAndRemovesSleevePhotosAndThePublicAlbumShowsTheirDisplaySize(t
 	}
 	if status, _ := call(t, srv, "PUT", path+"back", token, photo("a", "e")); status != http.StatusUnprocessableEntity {
 		t.Errorf("a display size the bucket lacks: %d", status)
+	}
+	if status, _ := call(t, srv, "PUT", path+"back", token, photo("b", "d")); status != http.StatusUnprocessableEntity {
+		t.Errorf("an original that is only in the public bucket: %d", status)
 	}
 	if status, _ := call(t, srv, "PUT", path+"back", token, `{"original":"../x","display":"../y"}`); status != http.StatusUnprocessableEntity {
 		t.Errorf("a name that is no image: %d", status)
@@ -129,7 +135,7 @@ func TestAdminSetsAndRemovesSleevePhotosAndThePublicAlbumShowsTheirDisplaySize(t
 
 func TestASleevePhotoMustBeUploadedFirstAndOnASide(t *testing.T) {
 	present := strings.Repeat("1", 64) + ".jpg"
-	srv, albumID := newServerWithAnOwnedAlbum(t, map[string][]byte{present: []byte("x")})
+	srv, albumID := newServerWithAnOwnedAlbum(t, map[string][]byte{present: []byte("x")}, map[string][]byte{present: []byte("x")})
 	path := "/admin/items/" + strconv.FormatInt(albumID, 10) + "/sleeve/"
 	missing := strings.Repeat("0", 64) + ".jpg"
 	if status, _ := call(t, srv, "PUT", path+"front", token, `{"original":"`+missing+`","display":"`+present+`"}`); status != http.StatusUnprocessableEntity {

@@ -48,17 +48,19 @@ func (f *fakeLog) SetSleevePhoto(_ context.Context, itemID int64, side store.Sle
 
 type fakeBucket struct {
 	objects map[string][]byte
+	where   map[string]images.Destination
 	puts    int
 	heads   int
 }
 
-func (f *fakeBucket) Upload(_ context.Context, name string, body []byte) (images.Upload, error) {
+func (f *fakeBucket) Upload(_ context.Context, destination images.Destination, name string, body []byte) (images.Upload, error) {
 	f.heads++
 	if _, found := f.objects[name]; found {
 		return images.AlreadyThere, nil
 	}
 	f.puts++
 	f.objects[name] = body
+	f.where[name] = destination
 	return images.Uploaded, nil
 }
 
@@ -72,7 +74,7 @@ type shelf struct {
 
 func newShelf(t *testing.T) *shelf {
 	t.Helper()
-	return &shelf{t: t, ctx: context.Background(), log: &fakeLog{}, bucket: &fakeBucket{objects: map[string][]byte{}}, photos: t.TempDir()}
+	return &shelf{t: t, ctx: context.Background(), log: &fakeLog{}, bucket: &fakeBucket{objects: map[string][]byte{}, where: map[string]images.Destination{}}, photos: t.TempDir()}
 }
 
 func (s *shelf) own(itemID int64, title string, artists ...string) int64 {
@@ -170,6 +172,9 @@ func TestOldPhotosFindTheirOwnedAlbums(t *testing.T) {
 	}
 	if _, stored := s.bucket.objects[s.sleeveOf(rock).Front.Display]; !stored {
 		t.Error("display size not uploaded")
+	}
+	if s.bucket.where[s.sleeveOf(rock).Front.Original] != images.Original || s.bucket.where[s.sleeveOf(rock).Front.Display] != images.Shown {
+		t.Errorf("destinations %v", s.bucket.where)
 	}
 	putsAfterFirstRun, setsAfterFirstRun := s.bucket.puts, s.log.sets
 

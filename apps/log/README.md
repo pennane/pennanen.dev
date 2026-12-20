@@ -25,7 +25,7 @@ Once per VPS:
    then `systemctl reload caddy`.
 3. Netlify DNS: `A api.log 134.209.254.153`.
 4. This repo's GitHub settings: secret `VPS_SSH_KEY`, variables `VPS_HOST` and `VPS_HOST_KEY` (same values as the chess repo).
-5. R2: a backups bucket with a lifecycle rule expiring `backups/` after 30 days, and a separate public images bucket (`IMAGES_R2_*`, `IMAGES_PUBLIC_URL`) with `r2.dev` access and a CORS rule allowing `PUT` from the admin.
+5. R2: a backups bucket with a lifecycle rule expiring `backups/` after 30 days, a public images bucket (`IMAGES_R2_*`, `IMAGES_PUBLIC_URL`) with `r2.dev` access, and a private originals bucket (`IMAGES_R2_ORIGINALS_BUCKET`) with no public access; both need a CORS rule allowing `PUT` from the admin.
 
 ## API
 
@@ -58,8 +58,8 @@ Admin routes need `Authorization: Bearer $LOG_ADMIN_TOKEN`.
 | `GET /admin/spotify/authorize?redirect_uri=&state=` | `{url}` to send the browser to on Spotify |
 | `POST /admin/spotify/connect` | `{code, redirectUri}`; 204 once connected, 400 with Spotify's text when it refuses the code |
 | `POST /admin/backup` | back up now |
-| `POST /admin/images/presign` | `{names}` (one to eight content-addressed names, `<sha256>.<jpg\|png\|webp\|gif>`); `[{name, url, contentType}]`: presigned `PUT` URLs into the images bucket, good for 10 minutes; the browser must send that `Content-Type` |
-| `PUT /admin/items/{id}/sleeve/{side}` | `{original, display}`: names already in the images bucket; `DELETE` removes the side |
+| `POST /admin/images/presign` | `{images: [{name, destination}]}` (one to eight content-addressed names, `<sha256>.<jpg\|png\|webp\|gif>`, going to `shown` or `original`); `[{name, destination, url, contentType}]`: presigned `PUT` URLs into the images bucket, good for 10 minutes; the browser must send that `Content-Type` |
+| `PUT /admin/items/{id}/sleeve/{side}` | `{original, display}`: `original` in the originals bucket, `display` in the images bucket; `DELETE` removes the side |
 | `GET /admin/albums/owned` | owned albums with their Discogs artists and titles and their sleeve |
 | `GET /images/{name}` | 301 to the image in the images bucket |
 | `GET /public/items?kind=` | public entries; ranked ones carry `rank: {place, of}` counted among public entries; each carries `proseWords`, not the prose |

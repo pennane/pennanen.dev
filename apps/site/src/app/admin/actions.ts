@@ -16,6 +16,7 @@ import type {
   ItemView,
   KindSettings,
   SleevePhotoNames,
+  WantedImage,
   SleeveSide,
   SleeveThumbs,
   SpotifyHistoryRow,
@@ -166,9 +167,9 @@ export async function changeEntries(itemIds: number[], change: EntryChange) {
   await logAdmin.changeEntries(itemIds, change)
 }
 
-export async function presignImages(names: string[]) {
+export async function presignImages(images: WantedImage[]) {
   await requireAdmin()
-  return logAdmin.presignImages(names)
+  return logAdmin.presignImages(images)
 }
 
 const ITEM_LINKS_SHOWN = 8

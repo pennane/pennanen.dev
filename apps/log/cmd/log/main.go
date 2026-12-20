@@ -86,8 +86,8 @@ func importSleeves(args []string) error {
 	var bucket *images.Bucket
 	if mode == sleeves.Writing {
 		var configured bool
-		if bucket, configured = imagesFromEnv(); !configured {
-			return errors.New("R2_ACCOUNT_ID and IMAGES_R2_BUCKET, IMAGES_R2_ACCESS_KEY_ID, IMAGES_R2_SECRET_ACCESS_KEY are needed to upload photos")
+		if bucket, configured = imagesFromEnv(); !configured || bucket.Originals.Bucket == "" {
+			return errors.New("R2_ACCOUNT_ID and IMAGES_R2_BUCKET, IMAGES_R2_ORIGINALS_BUCKET (for sleeves), IMAGES_R2_ACCESS_KEY_ID, IMAGES_R2_SECRET_ACCESS_KEY are needed to upload photos")
 		}
 	}
 	report, err := sleeves.Import(context.Background(), sleeves.API{BaseURL: *apiURL, Token: token}, bucket, flags.Arg(0), mode)
@@ -298,6 +298,12 @@ func imagesFromEnv() (*images.Bucket, bool) {
 			AccessKeyID:     os.Getenv("IMAGES_R2_ACCESS_KEY_ID"),
 			SecretAccessKey: os.Getenv("IMAGES_R2_SECRET_ACCESS_KEY"),
 			Bucket:          os.Getenv("IMAGES_R2_BUCKET"),
+		},
+		Originals: backup.R2{
+			AccountID:       os.Getenv("R2_ACCOUNT_ID"),
+			AccessKeyID:     os.Getenv("IMAGES_R2_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("IMAGES_R2_SECRET_ACCESS_KEY"),
+			Bucket:          os.Getenv("IMAGES_R2_ORIGINALS_BUCKET"),
 		},
 		PublicURL: os.Getenv("IMAGES_PUBLIC_URL"),
 	}

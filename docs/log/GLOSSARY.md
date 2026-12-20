@@ -178,12 +178,15 @@ The public album turns it when it has both photos, shows the front still when
 it has one, and shows the cover when it has none.
 
 **Sleeve photo** — one of an album's two sleeve photos, front or back: an ap
-record, kept as the original and as an 800 px display size, both in the
-images bucket. The record holds only their names.
+record, kept as the original in the originals bucket and as an 800 px display
+size in the images bucket. The record holds only their names.
 
-**Images bucket** — the public R2 bucket where every image lives, apart from
-the backups bucket. Images are named by a hash of their content and shown from
-its `r2.dev` address. The VPS stores and serves none.
+**Images bucket** — the public R2 bucket of every image a page shows, apart
+from the backups bucket. Images are named by a hash of their content and shown
+from its `r2.dev` address. The VPS stores and serves none.
+
+**Originals bucket** — the private R2 bucket of sleeve originals, which may
+carry GPS in their EXIF. Never public, never shown.
 
 ## Takes
 

@@ -25,7 +25,7 @@ the guest artists on a soundtrack.
 - Images in prose live in the images bucket, a public R2 bucket apart from
   the backups, named by a hash of their content. Prose refers to them as
   `/log/images/<name>`, so stored text never names a host. The database
-  backup and the images bucket together restore everything.
+  backup and the images buckets together restore everything.
 - An item has at most one entry. An item with an entry is **logged**; one
   without is only **known**. Nothing else tells them apart.
 - **Dismissal** is a take, not a status: "this doesn't belong in my log".

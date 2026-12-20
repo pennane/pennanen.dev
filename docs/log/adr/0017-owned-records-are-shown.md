@@ -41,14 +41,23 @@ only what ap heard, so a shelf of records would stay out of the log.
 - ap's photos of a record's sleeve, front and back, are ap records on the
   album, set and removed in admin. They are ap's own, so unlike a Discogs
   cover they are stored, in the images bucket.
-- The VPS stores and serves no image file. Images live only in a public R2
-  bucket, named by a hash of their content and shown from its `r2.dev`
-  address; the log keeps only the records that name them, such as an album's
-  front and back. The browser uploads straight to the bucket with presigned
-  URLs the log gives the admin, and the log does no image work.
-- Each photo is kept in two sizes: the original, and a display size of 800 px
-  turned upright, made by the admin's browser (or by the import on ap's Mac)
-  before the upload. The public album uses the display size.
+- The VPS stores and serves no image file. Images live only in R2, named by a
+  hash of their content; the log keeps only the records that name them, such
+  as an album's front and back. The browser uploads straight to the buckets
+  with presigned URLs the log gives the admin, each naming its bucket, and
+  the log does no image work.
+- Two buckets. The public one, shown from its `r2.dev` address, holds only
+  what pages show. The private one holds sleeve originals, which phone
+  photos make carry GPS in their EXIF; it has no public access and nothing
+  reads it back.
+- Each photo is kept in two sizes: the original, in the private bucket, and a
+  display size of 800 px turned upright, in the public one, made by the
+  admin's browser (or by the import on ap's Mac) before the upload. The
+  public album uses the display size. Redrawing through a canvas drops all
+  metadata.
+- Any other image shown as it is (prose images, covers) is public. The admin's
+  browser redraws a JPEG through a canvas before uploading it, so it carries
+  no EXIF. A PNG, WebP or GIF is uploaded as it is.
 - An album with both photos shows a sleeve that turns, 10 s a turn, front and
   back as the two faces. An album with only a front shows it still. An album
   with neither shows its cover as before.
@@ -62,8 +71,8 @@ only what ap heard, so a shelf of records would stay out of the log.
   again changes nothing: it checks the bucket before each upload and skips
   sides already set to the same names.
 - `log move-images <dir>` runs once on the VPS to copy the old image
-  directory into the bucket. It verifies every copy by size and deletes
-  nothing.
+  directory into the public bucket. It verifies every copy by size, warns of
+  any with a GPS location, and deletes nothing.
 
 ## Consequences
 

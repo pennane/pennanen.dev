@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"net/http"
@@ -126,7 +127,7 @@ func TestMovingRefusesAFileThatIsNotNamedByItsContent(t *testing.T) {
 func TestPresigningNamesOnlyContentAddressedImages(t *testing.T) {
 	bucket, _ := newBucket(t)
 	name := images.NameOf(pngBytes(t, 1))
-	presigned, err := bucket.Presign([]string{name}, time.Now())
+	presigned, err := bucket.Presign([]images.Wanted{{Name: name, Destination: images.Shown}}, time.Now())
 	if err != nil || len(presigned) != 1 || presigned[0].ContentType != "image/png" {
 		t.Fatalf("presigned %+v, %v", presigned, err)
 	}
@@ -135,7 +136,7 @@ func TestPresigningNamesOnlyContentAddressedImages(t *testing.T) {
 			t.Errorf("%s missing from %s", part, presigned[0].URL)
 		}
 	}
-	if _, err := bucket.Presign([]string{"../backups/log.db.gz"}, time.Now()); err == nil {
+	if _, err := bucket.Presign([]images.Wanted{{Name: "../backups/log.db.gz", Destination: images.Shown}}, time.Now()); err == nil {
 		t.Error("presigned a name that is not an image")
 	}
 }
@@ -150,4 +151,44 @@ func TestOldLinksRedirectToThePublicBucket(t *testing.T) {
 	if res.Code != http.StatusMovedPermanently || res.Header().Get("Location") != "https://pub-x.r2.dev/"+name {
 		t.Errorf("%d %s", res.Code, res.Header().Get("Location"))
 	}
+}
+
+func TestOriginalsCannotBePresignedWithoutTheirBucket(t *testing.T) {
+	bucket, _ := newBucket(t)
+	name := images.NameOf(pngBytes(t, 1))
+	if _, err := bucket.Presign([]images.Wanted{{Name: name, Destination: images.Original}}, time.Now()); err == nil {
+		t.Error("presigned an original with no originals bucket")
+	}
+}
+
+func TestMovingWarnsOfAPhotoThatCarriesALocation(t *testing.T) {
+	bucket, _ := newBucket(t)
+	dir := t.TempDir()
+	located := withGPS(t)
+	os.WriteFile(filepath.Join(dir, images.NameOf(located)), located, 0o644)
+	plain := pngBytes(t, 1)
+	os.WriteFile(filepath.Join(dir, images.NameOf(plain)), plain, 0o644)
+
+	moved, err := bucket.Move(t.Context(), dir)
+	if err != nil || len(moved.Located) != 1 || moved.Located[0] != images.NameOf(located) {
+		t.Fatalf("moved = %+v, %v", moved, err)
+	}
+	var printed strings.Builder
+	moved.Print(&printed)
+	if !strings.Contains(printed.String(), "WARNING "+images.NameOf(located)) {
+		t.Errorf("printed %q", printed.String())
+	}
+}
+
+func withGPS(t *testing.T) []byte {
+	t.Helper()
+	var plain bytes.Buffer
+	if err := jpeg.Encode(&plain, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil); err != nil {
+		t.Fatal(err)
+	}
+	tiff := []byte{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x88, 0x25, 0, 4, 0, 0, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0}
+	segment := append([]byte("Exif\x00\x00"), tiff...)
+	length := len(segment) + 2
+	exif := append([]byte{0xFF, 0xE1, byte(length >> 8), byte(length)}, segment...)
+	return append(append(plain.Bytes()[:2:2], exif...), plain.Bytes()[2:]...)
 }
