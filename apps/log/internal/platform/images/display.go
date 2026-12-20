@@ -2,15 +2,11 @@ package images
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
-	"errors"
 	"image"
 	_ "image/gif"
 	"image/jpeg"
 	_ "image/png"
-	"os"
-	"path/filepath"
 
 	"golang.org/x/image/draw"
 	"golang.org/x/image/math/f64"
@@ -21,40 +17,6 @@ const (
 	displayLongestSide = 800
 	displayQuality     = 85
 )
-
-var ErrNotFound = errors.New("no such image")
-
-type SavedTwice struct {
-	Original string
-	Display  string
-}
-
-func (s *Store) SaveWithDisplaySize(ctx context.Context, original []byte) (SavedTwice, error) {
-	display, err := DisplaySize(original)
-	if err != nil {
-		return SavedTwice{}, err
-	}
-	originalName, err := s.Save(ctx, original)
-	if err != nil {
-		return SavedTwice{}, err
-	}
-	displayName, err := s.Save(ctx, display)
-	if err != nil {
-		return SavedTwice{}, err
-	}
-	return SavedTwice{Original: originalName, Display: displayName}, nil
-}
-
-func (s *Store) Read(name string) ([]byte, error) {
-	if !namePattern.MatchString(name) {
-		return nil, ErrNotFound
-	}
-	body, err := os.ReadFile(filepath.Join(s.Dir, name))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrNotFound
-	}
-	return body, err
-}
 
 func DisplaySize(body []byte) ([]byte, error) {
 	src, _, err := image.Decode(bytes.NewReader(body))

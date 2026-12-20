@@ -2,7 +2,6 @@ package images_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"errors"
 	"image"
@@ -136,39 +135,6 @@ func TestTheDisplaySizeKeepsLeftAndRight(t *testing.T) {
 	img := decoded(t, body)
 	if left, right := img.At(100, 250), img.At(700, 250); !isReddish(left) || !isBluish(right) {
 		t.Errorf("left %v and right %v, want red then blue", left, right)
-	}
-}
-
-func TestSavingWithADisplaySizeKeepsBoth(t *testing.T) {
-	s := &images.Store{Dir: t.TempDir()}
-	original := encodedPNG(t, redLeftBlueRight(1200, 1200))
-	saved, err := s.SaveWithDisplaySize(context.Background(), original)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stored, err := s.Read(saved.Original)
-	if err != nil || !bytes.Equal(stored, original) {
-		t.Fatalf("original read back: %v", err)
-	}
-	display, err := s.Read(saved.Display)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := decoded(t, display).Bounds(); got.Dx() != 800 {
-		t.Errorf("display width %d", got.Dx())
-	}
-	again, err := s.SaveWithDisplaySize(context.Background(), original)
-	if err != nil || again != saved {
-		t.Errorf("saving again gave %+v, %v; want %+v", again, err, saved)
-	}
-}
-
-func TestReadingAnUnknownImageIsNotFound(t *testing.T) {
-	s := &images.Store{Dir: t.TempDir()}
-	for _, name := range []string{"../log.db", "0000000000000000000000000000000000000000000000000000000000000000.jpg"} {
-		if _, err := s.Read(name); !errors.Is(err, images.ErrNotFound) {
-			t.Errorf("%s: %v", name, err)
-		}
 	}
 }
 

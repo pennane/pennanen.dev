@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
@@ -15,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/api"
+	"github.com/pennane/pennanen.dev/apps/log/internal/platform/backup"
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
@@ -44,7 +44,7 @@ func newServerWithDB(t *testing.T) (*httptest.Server, *sql.DB) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	pictures := &images.Store{Dir: t.TempDir()}
+	pictures := imagesBucket(t, nil)
 	srv := httptest.NewServer((&api.Server{Store: openStore(t, d), AdminToken: token, Images: pictures}).Handler())
 	t.Cleanup(srv.Close)
 	return srv, d
@@ -385,45 +385,58 @@ func TestPublicRankCountsOnlyPublicEntries(t *testing.T) {
 	}
 }
 
-func uploadImage(t *testing.T, srv *httptest.Server, ticket string, body []byte) (int, string) {
+func imagesBucket(t *testing.T, stored map[string][]byte) *images.Bucket {
 	t.Helper()
-	req, _ := http.NewRequest("POST", srv.URL+"/images", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Ticket "+ticket)
-	res, err := http.DefaultClient.Do(req)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/images-bucket/")
+		if _, found := stored[name]; !found {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(fake.Close)
+	return &images.Bucket{
+		R2:        backup.R2{AccessKeyID: "id", SecretAccessKey: "secret", Bucket: "images-bucket", Endpoint: fake.URL},
+		PublicURL: "https://pub-x.r2.dev",
+	}
+}
+
+func TestOnlyAnAdminGetsPresignedUploads(t *testing.T) {
+	srv := newServer(t)
+	name := strings.Repeat("a", 64) + ".png"
+	request := `{"names":["` + name + `"]}`
+
+	if status, _ := call(t, srv, "POST", "/admin/images/presign", "", request); status != http.StatusUnauthorized {
+		t.Errorf("anonymous: %d", status)
+	}
+	if status, _ := call(t, srv, "POST", "/admin/images/presign", "wrong", request); status != http.StatusUnauthorized {
+		t.Errorf("wrong token: %d", status)
+	}
+	status, body := call(t, srv, "POST", "/admin/images/presign", token, request)
+	var presigned []images.Presigned
+	json.Unmarshal([]byte(body), &presigned)
+	if status != http.StatusOK || len(presigned) != 1 || presigned[0].Name != name || presigned[0].ContentType != "image/png" ||
+		!strings.Contains(presigned[0].URL, "/images-bucket/"+name+"?") {
+		t.Errorf("presign: %d %s", status, body)
+	}
+	if status, _ := call(t, srv, "POST", "/admin/images/presign", token, `{"names":["backups/log.db.gz"]}`); status != http.StatusUnprocessableEntity {
+		t.Errorf("foreign key: %d", status)
+	}
+}
+
+func TestOldImageLinksRedirectToTheBucket(t *testing.T) {
+	srv := newServer(t)
+	name := strings.Repeat("b", 64) + ".jpg"
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Get(srv.URL + "/images/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
-	b, _ := io.ReadAll(res.Body)
-	return res.StatusCode, string(b)
-}
-
-func TestImagesUploadWithATicketAndServePublicly(t *testing.T) {
-	srv := newServer(t)
-	gif := []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")
-
-	if status, _ := uploadImage(t, srv, "123.forged", gif); status != http.StatusUnauthorized {
-		t.Errorf("forged ticket: %d", status)
+	res.Body.Close()
+	if res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != "https://pub-x.r2.dev/"+name {
+		t.Errorf("redirect: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
-	status, body := call(t, srv, "POST", "/admin/images/ticket", token, "")
-	if status != http.StatusOK {
-		t.Fatalf("ticket: %d %s", status, body)
-	}
-	var ticket api.UploadTicket
-	json.Unmarshal([]byte(body), &ticket)
-
-	if status, _ := uploadImage(t, srv, ticket.Ticket, []byte("not an image")); status != http.StatusUnprocessableEntity {
-		t.Errorf("text upload: %d", status)
-	}
-	status, body = uploadImage(t, srv, ticket.Ticket, gif)
-	if status != http.StatusCreated {
-		t.Fatalf("upload: %d %s", status, body)
-	}
-	var uploaded api.UploadedImage
-	json.Unmarshal([]byte(body), &uploaded)
-	status, body = call(t, srv, "GET", "/images/"+uploaded.Name, "", "")
-	if status != http.StatusOK || body != string(gif) {
-		t.Errorf("serve %s: %d", uploaded.Name, status)
+	if res, _ := client.Get(srv.URL + "/images/not-a-name"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("not a name: %d", res.StatusCode)
 	}
 }
 
@@ -496,7 +509,7 @@ func TestKnownItemsStayOutOfEntriesAndPublic(t *testing.T) {
 	}
 	t.Cleanup(func() { d.Close() })
 	st := openStore(t, d)
-	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: &images.Store{Dir: t.TempDir()}}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil)}).Handler())
 	t.Cleanup(srv.Close)
 
 	if _, err := knowItem(ctx, st, record.Identity{Source: record.SourceTMDB, ExternalID: "949"}, json.RawMessage(`{"id":949,"title":"Heat"}`)); err != nil {
@@ -907,7 +920,7 @@ func TestThePublicAlbumCarriesItsPressings(t *testing.T) {
 	}
 	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
 	st := store.New(d, records, world.New(d, records), []rule.Proposer{discogs.Proposer})
-	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: &images.Store{Dir: t.TempDir()}}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil)}).Handler())
 	t.Cleanup(srv.Close)
 
 	release := record.Identity{Source: record.SourceDiscogsRelease, ExternalID: "21"}
@@ -955,7 +968,7 @@ func TestThePublicAlbumListsItsEditions(t *testing.T) {
 	}
 	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
 	st := store.New(d, records, world.New(d, records), nil)
-	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: &images.Store{Dir: t.TempDir()}}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, nil)}).Handler())
 	t.Cleanup(srv.Close)
 
 	for id, album := range map[string]string{

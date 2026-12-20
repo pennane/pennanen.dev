@@ -190,13 +190,14 @@ func (s *Store) SleeveOf(ctx context.Context, itemID int64) (*Sleeve, error) {
 }
 
 type OwnedRelease struct {
-	Title   string
-	Artists []string
+	Title   string   `json:"title"`
+	Artists []string `json:"artists"`
 }
 
 type OwnedAlbum struct {
-	ItemID   int64
-	Releases []OwnedRelease
+	ItemID   int64          `json:"itemId"`
+	Releases []OwnedRelease `json:"releases"`
+	Sleeve   *Sleeve        `json:"sleeve,omitempty"`
 }
 
 func (s *Store) OwnedAlbums(ctx context.Context) ([]OwnedAlbum, error) {

@@ -22,3 +22,17 @@ func TestSignMatchesAWSDocumentedExample(t *testing.T) {
 		t.Errorf("Authorization = %s", got)
 	}
 }
+
+func TestPresignMatchesAWSDocumentedExample(t *testing.T) {
+	req, _ := http.NewRequest(http.MethodGet, "https://examplebucket.s3.amazonaws.com/test.txt", nil)
+	got := Presign(req, Credentials{
+		AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
+		SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+		Region:          "us-east-1",
+		Service:         "s3",
+	}, time.Date(2013, 5, 24, 0, 0, 0, 0, time.UTC), 24*time.Hour)
+	want := "X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"
+	if !strings.Contains(got, want) {
+		t.Errorf("presigned = %s", got)
+	}
+}

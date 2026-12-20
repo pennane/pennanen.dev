@@ -31,7 +31,7 @@ type Server struct {
 	Spotify        *spotify.Client
 	SpotifyHistory *spotify.History
 	Backup         func(ctx context.Context) (string, error)
-	Images         *images.Store
+	Images         *images.Bucket
 }
 
 func (s *Server) Handler() http.Handler {
@@ -45,8 +45,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /public/kinds/{kind}", s.publicKind)
 	mux.HandleFunc("GET /public/presentation", s.publicPresentation)
 	mux.HandleFunc("GET /images/{name}", s.serveImage)
-	mux.HandleFunc("OPTIONS /images", s.uploadPreflight)
-	mux.HandleFunc("POST /images", s.uploadImage)
 
 	admin := http.NewServeMux()
 	admin.HandleFunc("GET /admin/kinds", s.kinds)
@@ -65,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("PUT /admin/items/{id}/place", s.placeEntry)
 	admin.HandleFunc("PUT /admin/items/{id}/sleeve/{side}", s.setSleevePhoto)
 	admin.HandleFunc("DELETE /admin/items/{id}/sleeve/{side}", s.removeSleevePhoto)
+	admin.HandleFunc("GET /admin/albums/owned", s.ownedAlbums)
 	admin.HandleFunc("GET /admin/entries", s.listEntries)
 	admin.HandleFunc("GET /admin/tags", s.tagsInUse)
 	admin.HandleFunc("POST /admin/entries/change", s.changeEntries)
@@ -88,7 +87,7 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("POST /admin/spotify/connect", s.spotifyConnect)
 	admin.HandleFunc("POST /admin/spotify/history", s.addSpotifyHistory)
 	admin.HandleFunc("POST /admin/backup", s.backupNow)
-	admin.HandleFunc("POST /admin/images/ticket", s.uploadTicket)
+	admin.HandleFunc("POST /admin/images/presign", s.presignImages)
 	mux.Handle("/admin/", s.requireAdmin(admin))
 
 	return mux

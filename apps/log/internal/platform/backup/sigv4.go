@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,17 +37,56 @@ func Sign(req *http.Request, payloadSHA256 string, c Credentials, at time.Time) 
 		signedHeaders,
 		payloadSHA256,
 	}, "\n")
-	scope := strings.Join([]string{day, c.Region, c.Service, "aws4_request"}, "/")
-	stringToSign := strings.Join([]string{"AWS4-HMAC-SHA256", amzDate, scope, sha256Hex([]byte(canonicalRequest))}, "\n")
+	signature, scope := c.signature(canonicalRequest, amzDate, day)
 
+	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+c.AccessKeyID+"/"+scope+
+		", SignedHeaders="+signedHeaders+", Signature="+signature)
+}
+
+func (c Credentials) scope(day string) string {
+	return strings.Join([]string{day, c.Region, c.Service, "aws4_request"}, "/")
+}
+
+func (c Credentials) signature(canonicalRequest, amzDate, day string) (signature, scope string) {
+	scope = c.scope(day)
+	stringToSign := strings.Join([]string{"AWS4-HMAC-SHA256", amzDate, scope, sha256Hex([]byte(canonicalRequest))}, "\n")
 	key := hmacSHA256([]byte("AWS4"+c.SecretAccessKey), day)
 	key = hmacSHA256(key, c.Region)
 	key = hmacSHA256(key, c.Service)
 	key = hmacSHA256(key, "aws4_request")
-	signature := hex.EncodeToString(hmacSHA256(key, stringToSign))
+	return hex.EncodeToString(hmacSHA256(key, stringToSign)), scope
+}
 
-	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+c.AccessKeyID+"/"+scope+
-		", SignedHeaders="+signedHeaders+", Signature="+signature)
+const unsignedPayload = "UNSIGNED-PAYLOAD"
+
+func Presign(req *http.Request, c Credentials, at time.Time, life time.Duration) string {
+	at = at.UTC()
+	amzDate := at.Format(amzDateFormat)
+	day := at.Format("20060102")
+	signedHeaders, canonicalHeaders := canonicalize(req)
+	query := req.URL.Query()
+	query.Set("X-Amz-Algorithm", "AWS4-HMAC-SHA256")
+	query.Set("X-Amz-Credential", c.AccessKeyID+"/"+c.scope(day))
+	query.Set("X-Amz-Date", amzDate)
+	query.Set("X-Amz-Expires", strconv.Itoa(int(life.Seconds())))
+	query.Set("X-Amz-SignedHeaders", signedHeaders)
+	canonicalRequest := strings.Join([]string{
+		req.Method,
+		req.URL.EscapedPath(),
+		canonicalQuery(query),
+		canonicalHeaders,
+		signedHeaders,
+		unsignedPayload,
+	}, "\n")
+	signature, _ := c.signature(canonicalRequest, amzDate, day)
+	query.Set("X-Amz-Signature", signature)
+	presigned := *req.URL
+	presigned.RawQuery = canonicalQuery(query)
+	return presigned.String()
+}
+
+func canonicalQuery(query url.Values) string {
+	return strings.ReplaceAll(query.Encode(), "+", "%20")
 }
 
 func canonicalize(req *http.Request) (signedHeaders, canonicalHeaders string) {

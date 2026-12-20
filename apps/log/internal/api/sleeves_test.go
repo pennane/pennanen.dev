@@ -1,12 +1,8 @@
 package api_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"image"
-	_ "image/jpeg"
-	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -16,7 +12,6 @@ import (
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/api"
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
-	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
@@ -27,7 +22,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
-func newServerWithAnOwnedAlbum(t *testing.T) (*httptest.Server, int64) {
+func newServerWithAnOwnedAlbum(t *testing.T, stored map[string][]byte) (*httptest.Server, int64) {
 	t.Helper()
 	ctx := context.Background()
 	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "log.db"))
@@ -40,7 +35,7 @@ func newServerWithAnOwnedAlbum(t *testing.T) (*httptest.Server, int64) {
 	}
 	records := record.New(d, reading.ReadRecord, reading.ReadersVersion)
 	st := store.New(d, records, world.New(d, records), []rule.Proposer{discogs.Proposer})
-	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: &images.Store{Dir: t.TempDir()}}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, AdminToken: token, Images: imagesBucket(t, stored)}).Handler())
 	t.Cleanup(srv.Close)
 	release := record.Identity{Source: record.SourceDiscogsRelease, ExternalID: "21"}
 	if err := st.PutClaim(ctx, release, reading.DiscogsRelease{
@@ -63,24 +58,6 @@ func newServerWithAnOwnedAlbum(t *testing.T) (*httptest.Server, int64) {
 	return srv, albumID
 }
 
-func uploadedPhoto(t *testing.T, srv *httptest.Server, width, height int) string {
-	t.Helper()
-	var photo bytes.Buffer
-	if err := png.Encode(&photo, image.NewRGBA(image.Rect(0, 0, width, height))); err != nil {
-		t.Fatal(err)
-	}
-	_, body := call(t, srv, "POST", "/admin/images/ticket", token, "")
-	var ticket api.UploadTicket
-	json.Unmarshal([]byte(body), &ticket)
-	status, body := uploadImage(t, srv, ticket.Ticket, photo.Bytes())
-	if status != http.StatusCreated {
-		t.Fatalf("upload: %d %s", status, body)
-	}
-	var uploaded api.UploadedImage
-	json.Unmarshal([]byte(body), &uploaded)
-	return uploaded.Name
-}
-
 func publicSleeve(t *testing.T, srv *httptest.Server) *api.PublicSleeve {
 	t.Helper()
 	status, body := call(t, srv, "GET", "/public/items/album/disraeli-gears", "", "")
@@ -95,36 +72,48 @@ func publicSleeve(t *testing.T, srv *httptest.Server) *api.PublicSleeve {
 }
 
 func TestAdminSetsAndRemovesSleevePhotosAndThePublicAlbumShowsTheirDisplaySize(t *testing.T) {
-	srv, albumID := newServerWithAnOwnedAlbum(t)
+	stored := map[string][]byte{}
+	for _, name := range []string{"a", "b", "c", "d"} {
+		stored[strings.Repeat(name, 64)+".jpg"] = []byte(name)
+	}
+	srv, albumID := newServerWithAnOwnedAlbum(t, stored)
 	path := "/admin/items/" + strconv.FormatInt(albumID, 10) + "/sleeve/"
+	photo := func(original, display string) string {
+		return `{"original":"` + strings.Repeat(original, 64) + `.jpg","display":"` + strings.Repeat(display, 64) + `.jpg"}`
+	}
 	if got := publicSleeve(t, srv); got != nil {
 		t.Fatalf("sleeve before photos = %+v", got)
 	}
 
-	front := uploadedPhoto(t, srv, 1600, 1600)
-	status, body := call(t, srv, "PUT", path+"front", token, `{"image":"`+front+`"}`)
-	if status != http.StatusOK || !strings.Contains(body, `"original":"`+front+`"`) {
+	status, body := call(t, srv, "PUT", path+"front", token, photo("a", "b"))
+	if status != http.StatusOK || !strings.Contains(body, `"original":"`+strings.Repeat("a", 64)+`.jpg"`) {
 		t.Fatalf("set front: %d %s", status, body)
 	}
-	got := publicSleeve(t, srv)
-	if got == nil || got.Front == "" || got.Front == front || got.Back != "" {
+	if got := publicSleeve(t, srv); got == nil || got.Front != strings.Repeat("b", 64)+".jpg" || got.Back != "" {
 		t.Fatalf("public sleeve = %+v", got)
 	}
-	res, err := http.Get(srv.URL + "/images/" + got.Front)
-	if err != nil {
-		t.Fatal(err)
+	if status, _ := call(t, srv, "PUT", path+"front", "", photo("a", "b")); status != http.StatusUnauthorized {
+		t.Errorf("anonymous set: %d", status)
 	}
-	defer res.Body.Close()
-	if size, _, err := image.DecodeConfig(res.Body); res.StatusCode != http.StatusOK || err != nil || size.Width != 800 {
-		t.Errorf("display size: %d %+v, %v", res.StatusCode, size, err)
+	if status, _ := call(t, srv, "PUT", path+"back", token, photo("a", "e")); status != http.StatusUnprocessableEntity {
+		t.Errorf("a display size the bucket lacks: %d", status)
+	}
+	if status, _ := call(t, srv, "PUT", path+"back", token, `{"original":"../x","display":"../y"}`); status != http.StatusUnprocessableEntity {
+		t.Errorf("a name that is no image: %d", status)
 	}
 
-	back := uploadedPhoto(t, srv, 400, 400)
-	if status, body := call(t, srv, "PUT", path+"back", token, `{"image":"`+back+`"}`); status != http.StatusOK {
+	if status, body := call(t, srv, "PUT", path+"back", token, photo("c", "d")); status != http.StatusOK {
 		t.Fatalf("set back: %d %s", status, body)
 	}
 	if got := publicSleeve(t, srv); got == nil || got.Back == "" {
 		t.Fatalf("public sleeve with a back = %+v", got)
+	}
+	if status, body := call(t, srv, "GET", "/admin/albums/owned", token, ""); status != http.StatusOK ||
+		!strings.Contains(body, `"title":"Disraeli Gears"`) || !strings.Contains(body, `"artists":["Cream"]`) || !strings.Contains(body, `"sleeve"`) {
+		t.Errorf("owned albums: %d %s", status, body)
+	}
+	if status, _ := call(t, srv, "GET", "/admin/albums/owned", "", ""); status != http.StatusUnauthorized {
+		t.Errorf("anonymous owned albums: %d", status)
 	}
 	if status, body := call(t, srv, "GET", "/public/items?kind=album&limit=10", "", ""); status != http.StatusOK || strings.Contains(body, "sleeve") {
 		t.Errorf("list carries the sleeve: %s", body)
@@ -139,13 +128,14 @@ func TestAdminSetsAndRemovesSleevePhotosAndThePublicAlbumShowsTheirDisplaySize(t
 }
 
 func TestASleevePhotoMustBeUploadedFirstAndOnASide(t *testing.T) {
-	srv, albumID := newServerWithAnOwnedAlbum(t)
+	present := strings.Repeat("1", 64) + ".jpg"
+	srv, albumID := newServerWithAnOwnedAlbum(t, map[string][]byte{present: []byte("x")})
 	path := "/admin/items/" + strconv.FormatInt(albumID, 10) + "/sleeve/"
 	missing := strings.Repeat("0", 64) + ".jpg"
-	if status, _ := call(t, srv, "PUT", path+"front", token, `{"image":"`+missing+`"}`); status != http.StatusUnprocessableEntity {
+	if status, _ := call(t, srv, "PUT", path+"front", token, `{"original":"`+missing+`","display":"`+present+`"}`); status != http.StatusUnprocessableEntity {
 		t.Errorf("never uploaded: %d", status)
 	}
-	if status, _ := call(t, srv, "PUT", path+"spine", token, `{"image":"`+uploadedPhoto(t, srv, 10, 10)+`"}`); status != http.StatusUnprocessableEntity {
+	if status, _ := call(t, srv, "PUT", path+"spine", token, `{"original":"`+present+`","display":"`+present+`"}`); status != http.StatusUnprocessableEntity {
 		t.Errorf("spine: %d", status)
 	}
 	if status, _ := call(t, srv, "DELETE", path+"front", "", ""); status != http.StatusUnauthorized {

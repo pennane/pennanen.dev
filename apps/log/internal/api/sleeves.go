@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
@@ -27,14 +26,25 @@ func publicSleeveOf(sleeve *store.Sleeve) *PublicSleeve {
 	return public
 }
 
-type SleevePhotoUpload struct {
-	Image string `json:"image"`
+func (s *Server) ownedAlbums(w http.ResponseWriter, r *http.Request) {
+	owned, err := s.Store.OwnedAlbums(r.Context())
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	for i := range owned {
+		if owned[i].Sleeve, err = s.Store.SleeveOf(r.Context(), owned[i].ItemID); err != nil {
+			respond(w, 0, nil, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, owned)
 }
 
 func (s *Server) setSleevePhoto(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
-	var upload SleevePhotoUpload
-	if !ok || !readJSON(w, r, &upload) {
+	var photo store.SleevePhoto
+	if !ok || !readJSON(w, r, &photo) {
 		return
 	}
 	side, err := store.ParseSleeveSide(r.PathValue("side"))
@@ -46,25 +56,21 @@ func (s *Server) setSleevePhoto(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "images are not configured")
 		return
 	}
-	original, err := s.Images.Read(upload.Image)
-	if errors.Is(err, images.ErrNotFound) {
-		writeError(w, http.StatusUnprocessableEntity, "upload the image first: "+err.Error())
-		return
+	for _, name := range []string{photo.Original, photo.Display} {
+		if !images.IsName(name) {
+			writeError(w, http.StatusUnprocessableEntity, name+" is not an image name")
+			return
+		}
+		stored, err := s.Images.Has(r.Context(), name)
+		if err != nil {
+			respond(w, 0, nil, err)
+			return
+		}
+		if !stored {
+			writeError(w, http.StatusUnprocessableEntity, "upload the image first: "+name)
+			return
+		}
 	}
-	if err != nil {
-		respond(w, 0, nil, err)
-		return
-	}
-	saved, err := s.Images.SaveWithDisplaySize(r.Context(), original)
-	if errors.Is(err, images.ErrNotAnImage) {
-		writeError(w, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
-	if err != nil {
-		respond(w, 0, nil, err)
-		return
-	}
-	photo := store.SleevePhoto{Original: saved.Original, Display: saved.Display}
 	s.mutatedItem(w, r, id, s.Store.SetSleevePhoto(r.Context(), id, side, photo))
 }
 

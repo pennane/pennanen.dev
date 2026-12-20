@@ -7,13 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
+
+	"github.com/pennane/pennanen.dev/apps/log/internal/platform/backup"
 )
 
-const MaxBytes = 10 << 20
+const (
+	MaxBytes     = 10 << 20
+	uploadWindow = 10 * time.Minute
+)
 
 var ErrNotAnImage = errors.New("not a jpg, png, webp or gif")
 
@@ -26,11 +30,17 @@ var extensionOf = map[string]string{
 
 var namePattern = regexp.MustCompile(`^[0-9a-f]{64}\.(jpg|png|webp|gif)$`)
 
-type Mirror func(ctx context.Context, key string, body []byte, contentType string) error
+func IsName(name string) bool {
+	return namePattern.MatchString(name)
+}
 
-type Store struct {
-	Dir    string
-	Mirror Mirror
+func ContentTypeOf(name string) string {
+	for contentType, extension := range extensionOf {
+		if strings.HasSuffix(name, "."+extension) {
+			return contentType
+		}
+	}
+	return ""
 }
 
 func NameOf(body []byte) string {
@@ -42,48 +52,62 @@ func NameOf(body []byte) string {
 	return hex.EncodeToString(sum[:]) + "." + extension
 }
 
-func (s *Store) Save(ctx context.Context, body []byte) (string, error) {
-	contentType := http.DetectContentType(body)
-	name := NameOf(body)
-	if name == "" {
-		return "", ErrNotAnImage
+type Bucket struct {
+	R2        backup.R2
+	PublicURL string
+}
+
+type Presigned struct {
+	Name        string `json:"name"`
+	URL         string `json:"url"`
+	ContentType string `json:"contentType"`
+}
+
+func (b *Bucket) Presign(names []string, now time.Time) ([]Presigned, error) {
+	presigned := make([]Presigned, 0, len(names))
+	for _, name := range names {
+		if !IsName(name) {
+			return nil, fmt.Errorf("%q is not a content-addressed image name", name)
+		}
+		contentType := ContentTypeOf(name)
+		url, err := b.R2.PresignPut(name, contentType, uploadWindow, now)
+		if err != nil {
+			return nil, err
+		}
+		presigned = append(presigned, Presigned{Name: name, URL: url, ContentType: contentType})
 	}
-	path := filepath.Join(s.Dir, name)
-	if _, err := os.Stat(path); err == nil {
-		return name, nil
-	}
-	temporary, err := os.CreateTemp(s.Dir, "upload-*")
+	return presigned, nil
+}
+
+func (b *Bucket) Has(ctx context.Context, name string) (bool, error) {
+	stored, err := b.R2.Head(ctx, name)
+	return stored.Found, err
+}
+
+type Upload string
+
+const (
+	Uploaded     Upload = "uploaded"
+	AlreadyThere Upload = "already there"
+)
+
+func (b *Bucket) Upload(ctx context.Context, name string, body []byte) (Upload, error) {
+	stored, err := b.R2.Head(ctx, name)
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(temporary.Name())
-	if _, err := temporary.Write(body); err != nil {
-		temporary.Close()
-		return "", err
+	if stored.Found {
+		return AlreadyThere, nil
 	}
-	if err := temporary.Close(); err != nil {
-		return "", err
-	}
-	if s.Mirror != nil {
-		if err := s.Mirror(ctx, "images/"+name, body, contentType); err != nil {
-			return "", fmt.Errorf("copy to r2: %w", err)
-		}
-	}
-	return name, os.Rename(temporary.Name(), path)
+	return Uploaded, b.R2.Put(ctx, name, body, ContentTypeOf(name))
 }
 
-func (s *Store) Serve(w http.ResponseWriter, r *http.Request) {
+func (b *Bucket) Redirect(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !namePattern.MatchString(name) {
+	if b == nil || b.PublicURL == "" || !IsName(name) {
 		http.NotFound(w, r)
 		return
 	}
-	for contentType, extension := range extensionOf {
-		if strings.HasSuffix(name, "."+extension) {
-			w.Header().Set("Content-Type", contentType)
-		}
-	}
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeFile(w, r, filepath.Join(s.Dir, name))
+	http.Redirect(w, r, strings.TrimRight(b.PublicURL, "/")+"/"+name, http.StatusMovedPermanently)
 }

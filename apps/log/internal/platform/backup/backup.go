@@ -20,6 +20,7 @@ type R2 struct {
 	AccessKeyID     string
 	SecretAccessKey string
 	Bucket          string
+	Endpoint        string
 	HTTP            *http.Client
 }
 
@@ -60,25 +61,39 @@ func gzipFile(path string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+func (r R2) credentials() Credentials {
+	return Credentials{
+		AccessKeyID:     r.AccessKeyID,
+		SecretAccessKey: r.SecretAccessKey,
+		Region:          "auto",
+		Service:         "s3",
+	}
+}
+
+func (r R2) objectURL(key string) string {
+	endpoint := r.Endpoint
+	if endpoint == "" {
+		endpoint = fmt.Sprintf("https://%s.r2.cloudflarestorage.com", r.AccountID)
+	}
+	return endpoint + "/" + r.Bucket + "/" + key
+}
+
+func (r R2) client() *http.Client {
+	if r.HTTP != nil {
+		return r.HTTP
+	}
+	return &http.Client{Timeout: 2 * time.Minute}
+}
+
 func (r R2) Put(ctx context.Context, key string, body []byte, contentType string) error {
-	endpoint := fmt.Sprintf("https://%s.r2.cloudflarestorage.com/%s/%s", r.AccountID, r.Bucket, key)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, r.objectURL(key), bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", contentType)
 	sum := sha256.Sum256(body)
-	Sign(req, hex.EncodeToString(sum[:]), Credentials{
-		AccessKeyID:     r.AccessKeyID,
-		SecretAccessKey: r.SecretAccessKey,
-		Region:          "auto",
-		Service:         "s3",
-	}, time.Now())
-	client := r.HTTP
-	if client == nil {
-		client = &http.Client{Timeout: 2 * time.Minute}
-	}
-	res, err := client.Do(req)
+	Sign(req, hex.EncodeToString(sum[:]), r.credentials(), time.Now())
+	res, err := r.client().Do(req)
 	if err != nil {
 		return fmt.Errorf("upload: %w", err)
 	}
@@ -88,4 +103,38 @@ func (r R2) Put(ctx context.Context, key string, body []byte, contentType string
 		return fmt.Errorf("upload: status %d: %s", res.StatusCode, detail)
 	}
 	return nil
+}
+
+type Stored struct {
+	Found bool
+	Size  int64
+}
+
+func (r R2) Head(ctx context.Context, key string) (Stored, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, r.objectURL(key), nil)
+	if err != nil {
+		return Stored{}, err
+	}
+	Sign(req, sha256Hex(nil), r.credentials(), time.Now())
+	res, err := r.client().Do(req)
+	if err != nil {
+		return Stored{}, fmt.Errorf("head: %w", err)
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusNotFound:
+		return Stored{}, nil
+	case res.StatusCode/100 != 2:
+		return Stored{}, fmt.Errorf("head: status %d", res.StatusCode)
+	}
+	return Stored{Found: true, Size: res.ContentLength}, nil
+}
+
+func (r R2) PresignPut(key, contentType string, life time.Duration, now time.Time) (string, error) {
+	req, err := http.NewRequest(http.MethodPut, r.objectURL(key), nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", contentType)
+	return Presign(req, r.credentials(), now, life), nil
 }
