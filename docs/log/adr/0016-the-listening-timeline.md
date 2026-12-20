@@ -13,7 +13,9 @@ listening itself stays private (glossary "listening").
 
 - The timeline replays listening at the end of every month in UTC, with now
   as the last point. It reads the same weighted plays, half-lives and ties as
-  the list score, so its last point orders the same as the list.
+  the list score, so its last point orders the same as the list. An album's
+  point is its full listens over its songs' decayed plays at that moment,
+  and its plays in a month or year are the full listens of that stretch.
 - An item ranks only when it shows on the list's every view. An album ranks
   only when it is an `album` heard through.
 - Go sends ranks and plays per month and per year, and each item's title,

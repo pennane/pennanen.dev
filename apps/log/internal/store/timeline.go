@@ -43,11 +43,11 @@ func (s *Store) Timeline(ctx context.Context, kindName string) (*KindTimeline, e
 		halfLife = k.DefaultListening.HalfLife()
 	}
 	built := timeline.Build(timeline.Input{
-		Plays:    listened.ByKind[k.Name],
-		Every:    listened.Every,
-		HalfLife: halfLife,
-		Now:      w.Now,
-		Ranks:    eligibilityAmong(ranked),
+		Listening: listened.ByKind[k.Name],
+		Every:     listened.Every,
+		HalfLife:  halfLife,
+		Now:       w.Now,
+		Ranks:     eligibilityAmong(ranked),
 	})
 	items, err := s.timelineItems(ctx, built.Peaks)
 	if err != nil {

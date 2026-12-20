@@ -20,7 +20,7 @@ func at(s string) time.Time {
 func played(itemID int64, when string, count int) []Play {
 	plays := make([]Play, count)
 	for i := range plays {
-		plays[i] = Play{ItemID: itemID, At: at(when), Plays: 1}
+		plays[i] = Play{Tally: itemID, At: at(when), Plays: 1}
 	}
 	return plays
 }
@@ -28,7 +28,7 @@ func played(itemID int64, when string, count int) []Play {
 func everyRanks(int64) Eligibility { return Ranked }
 
 func heard(now string, groups ...[]Play) Input {
-	in := Input{HalfLife: thirtyDays, Now: at(now), Ranks: everyRanks}
+	in := Input{Listening: Listening{Scores: TalliedByItem}, HalfLife: thirtyDays, Now: at(now), Ranks: everyRanks}
 	for _, g := range groups {
 		in.Plays = append(in.Plays, g...)
 		for _, p := range g {
@@ -263,5 +263,20 @@ func TestBuildNowCountsThePlaysOfTheLastThirtyDays(t *testing.T) {
 	}
 	if !slices.Equal(plays(got.Months[0].Top), []float64{40, 30}) {
 		t.Errorf("january plays = %v, want [40 30]", plays(got.Months[0].Top))
+	}
+}
+
+func TestBuildRanksItemsScoredFromTheirTallies(t *testing.T) {
+	fewest := func(tallies map[int64]float64) map[int64]float64 {
+		return map[int64]float64{9: min(tallies[1], tallies[2])}
+	}
+	in := heard("2020-01-31T00:00:00Z", played(1, "2020-01-10T00:00:00Z", 30), played(2, "2020-01-10T00:00:00Z", 50))
+	in.Scores = fewest
+	got := Build(in)
+	if !slices.Equal(ids(got.Months[0].Top), []int64{9}) || !slices.Equal(plays(got.Months[0].Top), []float64{30}) {
+		t.Fatalf("top = %+v, want item 9 at 30 plays", got.Months[0].Top)
+	}
+	if !slices.Equal(plays(got.Years[0].Top), []float64{30}) {
+		t.Fatalf("year top = %+v", got.Years[0].Top)
 	}
 }

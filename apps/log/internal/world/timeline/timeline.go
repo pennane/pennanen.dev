@@ -19,13 +19,22 @@ const monthLayout = "2006-01"
 const yearLayout = "2006"
 
 type Play struct {
-	ItemID int64
-	At     time.Time
-	Plays  float64
+	Tally int64
+	At    time.Time
+	Plays float64
+}
+
+type Scoring func(tallies map[int64]float64) map[int64]float64
+
+func TalliedByItem(tallies map[int64]float64) map[int64]float64 { return tallies }
+
+type Listening struct {
+	Plays  []Play
+	Scores Scoring
 }
 
 type Input struct {
-	Plays    []Play
+	Listening
 	Every    []time.Time
 	HalfLife time.Duration
 	Now      time.Time
@@ -94,7 +103,7 @@ func Build(in Input) Timeline {
 	ends := monthEnds(plays[0].At, in.Now)
 	quietness := quietnessOf(in.Every, ends)
 
-	scores := map[int64]float64{}
+	tallies := map[int64]float64{}
 	var months []Month
 	var heards []heardMonth
 	var held []Standing
@@ -102,12 +111,12 @@ func Build(in Input) Timeline {
 	previous := ends[0].at
 	for _, end := range ends {
 		fade := faded(end.at.Sub(previous), in.HalfLife)
-		for item := range scores {
-			scores[item] *= fade
+		for tally := range tallies {
+			tallies[tally] *= fade
 		}
 		for ; next < len(plays) && plays[next].At.Before(end.through); next++ {
 			p := plays[next]
-			scores[p.ItemID] += p.Plays * faded(end.at.Sub(p.At), in.HalfLife)
+			tallies[p.Tally] += p.Plays * faded(end.at.Sub(p.At), in.HalfLife)
 		}
 		previous = end.at
 		switch quietness[end.label] {
@@ -116,13 +125,13 @@ func Build(in Input) Timeline {
 				months = append(months, Month{At: end.label, Quiet: Quiet, Top: held})
 			}
 		case Heard:
-			eligible := eligibleOf(scores, ranks)
-			held = ranked(eligible, playsBetween(plays, end.playsSince, end.through))
+			eligible := eligibleOf(in.Scores(tallies), ranks)
+			held = ranked(eligible, in.Scores(playsBetween(plays, end.playsSince, end.through)))
 			months = append(months, Month{At: end.label, Quiet: Heard, Top: held})
 			heards = append(heards, heardMonth{label: end.label, scores: eligible})
 		}
 	}
-	years := yearsOf(heards, plays)
+	years := yearsOf(heards, plays, in.Scores)
 	return Timeline{
 		Months: months,
 		Years:  years,
@@ -207,7 +216,7 @@ func ranked(scores, plays map[int64]float64) []Standing {
 	return top
 }
 
-func yearsOf(heards []heardMonth, plays []Play) []Year {
+func yearsOf(heards []heardMonth, plays []Play, scores Scoring) []Year {
 	sums := map[string]map[int64]float64{}
 	counts := map[string]int{}
 	for _, h := range heards {
@@ -226,7 +235,7 @@ func yearsOf(heards []heardMonth, plays []Play) []Year {
 		if yearPlays[year] == nil {
 			yearPlays[year] = map[int64]float64{}
 		}
-		yearPlays[year][p.ItemID] += p.Plays
+		yearPlays[year][p.Tally] += p.Plays
 	}
 	years := []Year{}
 	for _, year := range slices.Sorted(maps.Keys(sums)) {
@@ -234,7 +243,7 @@ func yearsOf(heards []heardMonth, plays []Play) []Year {
 		for item, sum := range sums[year] {
 			means[item] = sum / float64(counts[year])
 		}
-		years = append(years, Year{Year: year, Top: ranked(means, yearPlays[year])})
+		years = append(years, Year{Year: year, Top: ranked(means, scores(yearPlays[year]))})
 	}
 	return years
 }
@@ -274,7 +283,7 @@ func playsBetween(plays []Play, since, through time.Time) map[int64]float64 {
 	to, _ := slices.BinarySearchFunc(plays, through, byTime)
 	between := map[int64]float64{}
 	for _, p := range plays[from:max(from, to)] {
-		between[p.ItemID] += p.Plays
+		between[p.Tally] += p.Plays
 	}
 	return between
 }

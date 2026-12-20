@@ -489,10 +489,6 @@ func TestAnAlbumWithoutATracklistHasNoScore(t *testing.T) {
 	assertMeasures(t, got, nil)
 }
 
-func trackCountsOf(largest map[int64]int64) trackCounts {
-	return trackCounts{ofEdition: map[string]int64{}, largestOfAlbum: largest}
-}
-
 func listens(itemID, total, recent int64) []rule.Measure {
 	return []rule.Measure{{ItemID: itemID, Field: kind.FieldListens, Value: total}, {ItemID: itemID, Field: kind.FieldRecentListens, Value: recent}}
 }
@@ -927,19 +923,23 @@ func TestAFeaturedArtistGetsNoListens(t *testing.T) {
 	}
 }
 
-func TestListenedPlaysWeighAlbumsByTrackCountAndCreditOnlyLeadingArtists(t *testing.T) {
+func TestListenedPlaysTallyAlbumSongsAndCreditOnlyLeadingArtists(t *testing.T) {
 	r := records{
 		plays:   []play{playOf(aroundT, discovery, "2026-11-01T00:00:00Z"), playOf(aroundT, discovery, "2026-11-02T00:00:00Z")},
 		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum, role: featuredArtist}},
 		items:   knownItems(),
 	}
-	got := listenedPlays(r, trackCountsOf(map[int64]int64{discovery: 4}), weighingNow)
+	album := edition{albumID: discovery, tracks: []editionTrack{{spotifyID: externalID(aroundT), title: "around", seconds: 200}}}
+	got := listenedPlays(r, heardOn(album), weighingNow)
 	albums := got.ByKind[kind.Album]
-	if len(albums) != 2 || albums[0] != (timeline.Play{ItemID: discovery, At: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Plays: 0.25}) || albums[1].Plays != 0.25 {
-		t.Errorf("album plays = %+v, want two of discovery at 0.25", albums)
+	if len(albums.Plays) != 2 || albums.Plays[0] != (timeline.Play{Tally: 0, At: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Plays: 1}) || albums.Plays[1].Plays != 1 {
+		t.Errorf("album plays = %+v, want two plays of the one song", albums.Plays)
 	}
-	artists := got.ByKind[kind.Artist]
-	if len(artists) != 2 || artists[0].ItemID != daftPunk || artists[1].ItemID != daftPunk || artists[0].Plays != 1 || artists[1].Plays != 1 {
+	if scores := albums.Scores(map[int64]float64{0: 2}); scores[discovery] != 2 {
+		t.Errorf("album scores = %v, want discovery at 2", scores)
+	}
+	artists := got.ByKind[kind.Artist].Plays
+	if len(artists) != 2 || artists[0].Tally != daftPunk || artists[1].Tally != daftPunk || artists[0].Plays != 1 || artists[1].Plays != 1 {
 		t.Errorf("artist plays = %+v, want two of daft punk at 1", artists)
 	}
 	if len(got.Every) != 2 {
@@ -948,9 +948,9 @@ func TestListenedPlaysWeighAlbumsByTrackCountAndCreditOnlyLeadingArtists(t *test
 }
 
 func TestListenedPlaysTakeNowForAnUnreadableOrLaterTime(t *testing.T) {
-	r := records{plays: []play{playOf(aroundT, discovery, "someday"), playOf(aroundT, discovery, "2026-12-03T00:00:00Z")}, items: knownItems()}
-	got := listenedPlays(r, trackCountsOf(map[int64]int64{discovery: 1}), weighingNow)
-	for _, p := range got.ByKind[kind.Album] {
+	r := records{plays: []play{songPlay("around", discovery, "someday"), songPlay("around", discovery, "2026-12-03T00:00:00Z")}, items: knownItems()}
+	got := listenedPlays(r, heardOn(wholeAlbum(discovery, "around")), weighingNow)
+	for _, p := range got.ByKind[kind.Album].Plays {
 		if !p.At.Equal(weighingNow) {
 			t.Errorf("play at %v, want now", p.At)
 		}
@@ -974,29 +974,43 @@ func TestListeningMeasuresEqualTheTimelineRightEdge(t *testing.T) {
 		},
 		items: knownItems(),
 	}
+	for _, p := range []struct {
+		songs []string
+		album int64
+		at    []string
+	}{
+		{[]string{"d1", "d2"}, discovery, []string{"2026-01-10T00:00:00Z", "2026-01-11T00:00:00Z", "2026-02-11T00:00:00Z"}},
+		{[]string{"h1"}, homework, []string{"2026-06-01T00:00:00Z", "2026-11-20T00:00:00Z"}},
+		{[]string{"a1", "a2"}, alive, []string{"2026-09-01T00:00:00Z", "2026-09-02T00:00:00Z", "2026-09-03T00:00:00Z", "2026-12-01T00:00:00Z"}},
+	} {
+		for _, song := range p.songs {
+			for _, at := range p.at {
+				r.plays = append(r.plays, songPlay(song, p.album, at))
+			}
+		}
+	}
+	r.plays = append(r.plays, songPlay("d2", discovery, "2026-03-01T00:00:00Z"))
+	albums := heardOn(wholeAlbum(discovery, "d1", "d2"), wholeAlbum(homework, "h1"), wholeAlbum(alive, "a1", "a2"))
 	w := weighedAt(weighingNow)
-	measures := listeningMeasures(r, albumsHeard{}, w)
-	listened := listenedPlays(r, trackCountsOf(map[int64]int64{}), w.Now)
-	for _, k := range []string{kind.Artist} {
+	measures := listeningMeasures(r, albums, w)
+	listened := listenedPlays(r, albums, w.Now)
+	itemsOfKind := map[string][]int64{kind.Artist: {daftPunk, pendulum, strangers}, kind.Album: {discovery, homework, alive}}
+	for _, k := range []string{kind.Artist, kind.Album} {
 		edge := timeline.Build(timeline.Input{
-			Plays:    listened.ByKind[k],
-			Every:    listened.Every,
-			HalfLife: w.HalfLives[k],
-			Now:      w.Now,
-			Ranks:    func(int64) timeline.Eligibility { return timeline.Ranked },
+			Listening: listened.ByKind[k],
+			Every:     listened.Every,
+			HalfLife:  w.HalfLives[k],
+			Now:       w.Now,
+			Ranks:     func(int64) timeline.Eligibility { return timeline.Ranked },
 		})
 		last := edge.Months[len(edge.Months)-1]
 		var got []int64
 		for _, s := range last.Top {
 			got = append(got, s.ItemID)
 		}
-		ofKind := map[int64]bool{}
-		for _, p := range listened.ByKind[k] {
-			ofKind[p.ItemID] = true
-		}
 		var listed []rule.Measure
 		for _, m := range measures {
-			if ofKind[m.ItemID] {
+			if slices.Contains(itemsOfKind[k], m.ItemID) {
 				listed = append(listed, m)
 			}
 		}

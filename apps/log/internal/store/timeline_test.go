@@ -19,7 +19,7 @@ type listenedTimeline struct {
 }
 
 func newListenedTimeline(t *testing.T) *listenedTimeline {
-	l := &listenedTimeline{listened: rule.Listened{ByKind: map[string][]timeline.Play{}}}
+	l := &listenedTimeline{listened: rule.Listened{ByKind: map[string]timeline.Listening{}}}
 	l.listing = newListingWith(t, func(context.Context, record.Queryer, time.Time) (rule.Listened, error) {
 		return l.listened, nil
 	})
@@ -29,7 +29,10 @@ func newListenedTimeline(t *testing.T) *listenedTimeline {
 func (l *listenedTimeline) play(kindName string, itemID int64, count int) {
 	at := time.Now().UTC().Add(-time.Hour)
 	for range count {
-		l.listened.ByKind[kindName] = append(l.listened.ByKind[kindName], timeline.Play{ItemID: itemID, At: at, Plays: 1})
+		listening := l.listened.ByKind[kindName]
+		listening.Plays = append(listening.Plays, timeline.Play{Tally: itemID, At: at, Plays: 1})
+		listening.Scores = timeline.TalliedByItem
+		l.listened.ByKind[kindName] = listening
 		l.listened.Every = append(l.listened.Every, at)
 	}
 }

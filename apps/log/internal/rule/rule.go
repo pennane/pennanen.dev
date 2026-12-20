@@ -45,7 +45,7 @@ type Measure struct {
 }
 
 type Listened struct {
-	ByKind map[string][]timeline.Play
+	ByKind map[string]timeline.Listening
 	Every  []time.Time
 }
 
