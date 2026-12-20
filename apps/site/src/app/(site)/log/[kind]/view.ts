@@ -341,16 +341,15 @@ export const splitsItems = (facet: Facet, items: ListedItem[]) => {
   return values.length > 1 || (values.length === 1 && values[0].count < items.length)
 }
 
+const defaultAxis = (defaults: ViewDefaults) => defaults.tiers[0]?.key ?? PRESTIGE
+
 export const parseView = (params: ReadableParams, defaults: ViewDefaults): View => {
   const mode = params.get(PARAMS.mode)
   const axis = params.get(PARAMS.axis)
   const sort = params.get(PARAMS.sort)
   return {
     mode: isOffered(defaults.modes, mode) ? mode : defaults.mode,
-    axis:
-      defaults.tiers.some((a) => a.key === axis) && axis
-        ? axis
-        : (defaults.tiers[0]?.key ?? PRESTIGE),
+    axis: defaults.tiers.some((a) => a.key === axis) && axis ? axis : defaultAxis(defaults),
     sort: sort
       ? {
           by: sort,
@@ -378,7 +377,7 @@ export const scopeOf = (params: { keys: () => Iterable<string> }, mode: Mode): S
 export const searchFor = (view: View, defaults: ViewDefaults) => {
   const query = new URLSearchParams()
   if (view.mode !== defaults.mode) query.set(PARAMS.mode, view.mode)
-  if (view.axis !== defaults.tiers[0]?.key) query.set(PARAMS.axis, view.axis)
+  if (view.axis !== defaultAxis(defaults)) query.set(PARAMS.axis, view.axis)
   if (view.sort.by !== defaults.sort.by || view.sort.direction !== defaults.sort.direction) {
     query.set(PARAMS.sort, view.sort.by)
     if (view.sort.direction === 'reverse') query.set(PARAMS.direction, REVERSED)
