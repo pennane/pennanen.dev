@@ -65,7 +65,9 @@ heard once.
   Deluxe Edition" is "In Utero". The album is titled without its marks.
   Discogs matches albums on the same title. Editions already logged apart
   fold into one; the one ap wrote on is kept, under the shorter slug. When
-  ap wrote on more than one, they stay apart as an overlap. The album page
+  ap wrote on more than one, they stay apart as an overlap. A play counts
+  as a full listen over its own edition's track count, so a long reissue
+  does not thin out the plays of the original. The album page
   lists the longest tracklist, and lists every edition with its own title,
   year, track count and Spotify link when there are two or more.
 - Spotify's `available_markets` is dropped from every response before it is

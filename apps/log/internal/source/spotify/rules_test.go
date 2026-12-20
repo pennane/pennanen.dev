@@ -429,7 +429,7 @@ func twoListensAYearApart() records {
 }
 
 func TestAnAlbumScoresItsDecayedFullListens(t *testing.T) {
-	got := listeningMeasures(twoListensAYearApart(), map[int64]int64{discovery: 2}, weighedAt(weighingNow))
+	got := listeningMeasures(twoListensAYearApart(), albumsOf(map[int64]int64{discovery: 2}), weighedAt(weighingNow))
 	assertMeasures(t, got, []rule.Measure{listening(discovery, 1500)})
 }
 
@@ -439,7 +439,7 @@ func TestAnArtistScoresDecayedPlaysOfTracksTheyLead(t *testing.T) {
 		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum, role: featuredArtist}},
 		items:   knownItems(),
 	}
-	got := listeningMeasures(r, map[int64]int64{}, weighedAt(weighingNow))
+	got := listeningMeasures(r, albumsOf(map[int64]int64{}), weighedAt(weighingNow))
 	assertMeasures(t, got, []rule.Measure{listening(daftPunk, 1500)})
 }
 
@@ -449,18 +449,18 @@ func TestEachKindFadesByItsOwnHalfLife(t *testing.T) {
 		credits: []credit{{trackID: aroundT, artistID: daftPunk}},
 		items:   knownItems(),
 	}
-	got := listeningMeasures(r, map[int64]int64{discovery: 1}, weighedAt(weighingNow))
+	got := listeningMeasures(r, albumsOf(map[int64]int64{discovery: 1}), weighedAt(weighingNow))
 	assertMeasures(t, got, []rule.Measure{listening(daftPunk, 62), listening(discovery, 500)})
 }
 
 func TestTheScoreFadesWithWallTime(t *testing.T) {
-	got := listeningMeasures(twoListensAYearApart(), map[int64]int64{discovery: 2}, weighedAt(weighingNow.AddDate(1, 0, 0)))
+	got := listeningMeasures(twoListensAYearApart(), albumsOf(map[int64]int64{discovery: 2}), weighedAt(weighingNow.AddDate(1, 0, 0)))
 	assertMeasures(t, got, []rule.Measure{listening(discovery, 750)})
 }
 
 func TestAPlayAfterNowCountsOnce(t *testing.T) {
 	r := records{plays: []play{playOf(aroundT, discovery, "2026-12-03T00:00:00Z")}, items: knownItems()}
-	got := listeningMeasures(r, map[int64]int64{discovery: 1}, weighedAt(weighingNow))
+	got := listeningMeasures(r, albumsOf(map[int64]int64{discovery: 1}), weighedAt(weighingNow))
 	assertMeasures(t, got, []rule.Measure{listening(discovery, 1000)})
 }
 
@@ -471,13 +471,38 @@ func TestTopListsDoNotScore(t *testing.T) {
 		checked:     checkedDays(1, 1),
 		items:       knownItems(),
 	}
-	got := listeningMeasures(r, map[int64]int64{discovery: 1}, weighedAt(weighingNow))
+	got := listeningMeasures(r, albumsOf(map[int64]int64{discovery: 1}), weighedAt(weighingNow))
 	assertMeasures(t, got, nil)
 }
 
 func TestAnAlbumWithoutATrackCountHasNoScore(t *testing.T) {
-	got := listeningMeasures(twoListensAYearApart(), map[int64]int64{}, weighedAt(weighingNow))
+	got := listeningMeasures(twoListensAYearApart(), albumsOf(map[int64]int64{}), weighedAt(weighingNow))
 	assertMeasures(t, got, nil)
+}
+
+func albumsOf(largest map[int64]int64) trackCounts {
+	return trackCounts{ofEdition: map[string]int64{}, largestOfAlbum: largest}
+}
+
+func TestAFullListenIsCountedAgainstTheEditionItWasPlayedOn(t *testing.T) {
+	anniversary := "homework-25"
+	at := weighingNow.Format(time.RFC3339)
+	r := records{items: knownItems()}
+	r.items.albums[anniversary] = homework
+	for range 32 {
+		r.plays = append(r.plays, playOf(aroundT, homework, at))
+	}
+	for range 31 {
+		r.plays = append(r.plays, play{track: externalID(aroundT), album: anniversary, at: at})
+	}
+	counts := trackCounts{ofEdition: map[string]int64{externalID(homework): 16, anniversary: 31}, largestOfAlbum: map[int64]int64{homework: 31}}
+	assertMeasures(t, listensMeasures(r, counts, weighingNow), listens(homework, 3000, 3000))
+}
+
+func TestAPlayOnAnEditionOfUnknownLengthCountsAgainstTheLargest(t *testing.T) {
+	at := weighingNow.Format(time.RFC3339)
+	r := records{plays: []play{playOf(aroundT, homework, at), playOf(aroundT, homework, at)}, items: knownItems()}
+	assertMeasures(t, listensMeasures(r, albumsOf(map[int64]int64{homework: 2}), weighingNow), listens(homework, 1000, 1000))
 }
 
 func listens(itemID, total, recent int64) []rule.Measure {
@@ -494,18 +519,18 @@ func TestListensCountTheLastNinetyDaysAndInTotal(t *testing.T) {
 		credits: []credit{{trackID: aroundT, artistID: daftPunk}},
 		items:   knownItems(),
 	}
-	got := listensMeasures(r, map[int64]int64{discovery: 4}, weighingNow)
+	got := listensMeasures(r, albumsOf(map[int64]int64{discovery: 4}), weighingNow)
 	assertMeasures(t, got, slices.Concat(listens(daftPunk, 3000, 2000), listens(discovery, 500, 500)))
 }
 
 func TestAPlayExactlyNinetyDaysAgoIsRecent(t *testing.T) {
 	r := records{plays: []play{playOf(aroundT, strangers, weighingNow.AddDate(0, 0, -90).Format(time.RFC3339))}, credits: []credit{{trackID: aroundT, artistID: daftPunk}}, items: knownItems()}
-	assertMeasures(t, listensMeasures(r, map[int64]int64{}, weighingNow), listens(daftPunk, 1000, 1000))
+	assertMeasures(t, listensMeasures(r, albumsOf(map[int64]int64{}), weighingNow), listens(daftPunk, 1000, 1000))
 }
 
 func TestAPlayWithoutATimeCountsAsPlayedNow(t *testing.T) {
 	r := records{plays: []play{playOf(aroundT, strangers, "sometime")}, credits: []credit{{trackID: aroundT, artistID: daftPunk}}, items: knownItems()}
-	assertMeasures(t, listensMeasures(r, map[int64]int64{}, weighingNow), listens(daftPunk, 1000, 1000))
+	assertMeasures(t, listensMeasures(r, albumsOf(map[int64]int64{}), weighingNow), listens(daftPunk, 1000, 1000))
 }
 
 func TestTracksGetPlaysAndAllTimeRank(t *testing.T) {
@@ -853,7 +878,7 @@ func TestAFeaturedArtistGetsNoListens(t *testing.T) {
 		credits: []credit{{trackID: aroundT, artistID: pendulum, role: featuredArtist}},
 		items:   knownItems(),
 	}
-	if got := listensMeasures(r, map[int64]int64{}, weighingNow); len(got) != 0 {
+	if got := listensMeasures(r, albumsOf(map[int64]int64{}), weighingNow); len(got) != 0 {
 		t.Fatalf("featured artist got listens %v", got)
 	}
 }
@@ -864,7 +889,7 @@ func TestListenedPlaysWeighAlbumsByTrackCountAndCreditOnlyLeadingArtists(t *test
 		credits: []credit{{trackID: aroundT, artistID: daftPunk}, {trackID: aroundT, artistID: pendulum, role: featuredArtist}},
 		items:   knownItems(),
 	}
-	got := listenedPlays(r, map[int64]int64{discovery: 4}, weighingNow)
+	got := listenedPlays(r, albumsOf(map[int64]int64{discovery: 4}), weighingNow)
 	albums := got.ByKind[kind.Album]
 	if len(albums) != 2 || albums[0] != (timeline.Play{ItemID: discovery, At: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), Plays: 0.25}) || albums[1].Plays != 0.25 {
 		t.Errorf("album plays = %+v, want two of discovery at 0.25", albums)
@@ -880,7 +905,7 @@ func TestListenedPlaysWeighAlbumsByTrackCountAndCreditOnlyLeadingArtists(t *test
 
 func TestListenedPlaysTakeNowForAnUnreadableOrLaterTime(t *testing.T) {
 	r := records{plays: []play{playOf(aroundT, discovery, "someday"), playOf(aroundT, discovery, "2026-12-03T00:00:00Z")}, items: knownItems()}
-	got := listenedPlays(r, map[int64]int64{discovery: 1}, weighingNow)
+	got := listenedPlays(r, albumsOf(map[int64]int64{discovery: 1}), weighingNow)
 	for _, p := range got.ByKind[kind.Album] {
 		if !p.At.Equal(weighingNow) {
 			t.Errorf("play at %v, want now", p.At)
@@ -905,7 +930,7 @@ func TestListeningMeasuresEqualTheTimelineRightEdge(t *testing.T) {
 		},
 		items: knownItems(),
 	}
-	trackCounts := map[int64]int64{discovery: 3, homework: 2, alive: 5}
+	trackCounts := albumsOf(map[int64]int64{discovery: 3, homework: 2, alive: 5})
 	w := weighedAt(weighingNow)
 	measures := listeningMeasures(r, trackCounts, w)
 	listened := listenedPlays(r, trackCounts, w.Now)
