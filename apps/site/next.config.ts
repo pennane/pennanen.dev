@@ -17,7 +17,8 @@ const nextConfig: NextConfig = {
   pageExtensions: ['md', 'mdx', 'ts', 'tsx'],
   env: { LOG_IMAGES_URL: logImagesURL },
   redirects: async () => [
-    { source: '/log/images/:name', destination: `${logImagesURL}/:name`, permanent: false }
+    { source: '/log/images/:name', destination: `${logImagesURL}/:name`, permanent: false },
+    { source: '/log/:kind/every/:rest*', destination: '/log/:kind', permanent: true }
   ],
   eslint: { ignoreDuringBuilds: true },
   outputFileTracingIncludes: {

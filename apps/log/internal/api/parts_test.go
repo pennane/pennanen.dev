@@ -22,10 +22,7 @@ func TestAnAlbumPageListsItsTracksInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listened := kind.Listened
-	if err := st.ChangeEntry(ctx, album, store.EntryChange{Status: &listened}); err != nil {
-		t.Fatal(err)
-	}
+	listAsPublic(t, st, album)
 	second, _ := knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I2"}, map[string]any{"id": "t2", "name": "Second"})
 	first, _ := knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I1"}, map[string]any{"id": "t1", "name": "First"})
 	if first == 0 || second == 0 {
@@ -47,6 +44,31 @@ func TestAnAlbumPageListsItsTracksInOrder(t *testing.T) {
 	parts := item.Parts.Items
 	if item.Parts.Title != "tracks" || len(parts) != 2 || parts[0].Fields["title"] != "First" || parts[1].Fields["title"] != "Second" || parts[0].Kind != kind.Track {
 		t.Errorf("parts %+v", item.Parts)
+	}
+}
+
+func listAsPublic(t *testing.T, st *store.Store, itemID int64) {
+	t.Helper()
+	listened, public := kind.Listened, store.Public
+	if err := st.ChangeEntry(context.Background(), itemID, store.EntryChange{Status: &listened, Visibility: &public}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnAlbumOffTheListHasNoPage(t *testing.T) {
+	var st *store.Store
+	srv := spotifyServer(t, func(s *store.Store) *spotify.Client { st = s; return nil })
+	ctx := context.Background()
+	album, err := st.CreateItemFromSource(ctx, kind.Album, "Beta", record.SourceSpotifyAlbum, "B", json.RawMessage(`{"id":"B","name":"Beta"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listened := kind.Listened
+	if err := st.ChangeEntry(ctx, album, store.EntryChange{Status: &listened}); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := call(t, srv, "GET", "/public/items/album/beta", "", ""); status != http.StatusNotFound {
+		t.Fatalf("an album never heard through has a page: %d %s", status, body)
 	}
 }
 
@@ -74,10 +96,7 @@ func albumWithTwoTracks(t *testing.T) (*store.Store, *httptest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listened := kind.Listened
-	if err := st.ChangeEntry(ctx, album, store.EntryChange{Status: &listened}); err != nil {
-		t.Fatal(err)
-	}
+	listAsPublic(t, st, album)
 	knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I1"}, map[string]any{"id": "t1", "name": "First", "album": map[string]any{"name": "Beta"}})
 	knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I2"}, map[string]any{"id": "t2", "name": "Second"})
 	return st, srv
@@ -197,7 +216,6 @@ func TestAnArtistAndTheirAlbumLinkEachOther(t *testing.T) {
 	var st *store.Store
 	srv := spotifyServer(t, func(s *store.Store) *spotify.Client { st = s; return nil })
 	ctx := context.Background()
-	listened := kind.Listened
 	artist, err := st.CreateItemFromSource(ctx, kind.Artist, "Xena", record.SourceSpotifyArtist, "X", json.RawMessage(`{"id":"X","name":"Xena"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -206,11 +224,8 @@ func TestAnArtistAndTheirAlbumLinkEachOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []int64{artist, album} {
-		if err := st.ChangeEntry(ctx, id, store.EntryChange{Status: &listened}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	listAsPublic(t, st, artist)
+	listAsPublic(t, st, album)
 	_, body := call(t, srv, "GET", "/public/items/album/beta", "", "")
 	var albumPage struct {
 		By []struct {
@@ -244,10 +259,8 @@ func TestAnArtistPageSumsTheirTracksPlays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	listAsPublic(t, st, artist)
 	listened := kind.Listened
-	if err := st.ChangeEntry(ctx, artist, store.EntryChange{Status: &listened}); err != nil {
-		t.Fatal(err)
-	}
 	knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I1"}, map[string]any{"id": "t1", "name": "First", "artists": []any{map[string]any{"id": "X", "name": "Xena"}}})
 	knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "I2"}, map[string]any{"id": "t2", "name": "Elsewhere", "artists": []any{map[string]any{"id": "Y", "name": "Yuri"}}})
 	track, _ := st.FindByIdentity(ctx, record.SourceSpotifyTrackID, "t1")
@@ -289,10 +302,8 @@ func TestEachEditionCarriesItsOwnTracklistInReleaseOrderAndTheMostPlayedIsTheDef
 	if err != nil {
 		t.Fatal(err)
 	}
+	listAsPublic(t, st, album)
 	listened := kind.Listened
-	if err := st.ChangeEntry(ctx, album, store.EntryChange{Status: &listened}); err != nil {
-		t.Fatal(err)
-	}
 	daftendirek, _ := knowItem(ctx, st, record.Identity{Source: record.SourceSpotifyTrack, ExternalID: "D1"}, map[string]any{"id": "a1", "name": "Daftendirek"})
 	if err := st.ChangeEntry(ctx, daftendirek, store.EntryChange{Status: &listened}); err != nil {
 		t.Fatal(err)

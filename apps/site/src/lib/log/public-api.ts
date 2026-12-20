@@ -146,11 +146,7 @@ const publicItemSchema = z.object({
     .nullish()
     .transform((sleeve) => sleeve ?? {}),
   playHistory: playHistorySchema,
-  partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined),
-  listing: z
-    .enum(['unlisted'])
-    .nullish()
-    .transform((listing) => listing ?? 'listed')
+  partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined)
 })
 
 const publicPageSchema = publicItemSchema.extend({
@@ -204,7 +200,6 @@ const genreTreeSchema: z.ZodType<GenreTree, z.ZodTypeDef, unknown> = z.object({
 const publicKindSchema = z.object({
   name: z.string(),
   shown: z.number(),
-  every: z.number(),
   untriaged: z.number(),
   timeline: timelineSchema.optional().catch(undefined),
   genres: genreTreeSchema.optional().catch(undefined)
@@ -216,14 +211,6 @@ const KIND_QUERIES: Record<ListeningWant, string> = {
   listening: '?with=timeline,genres',
   none: ''
 }
-
-export const REACHES = ['listed', 'every'] as const
-
-export type Reach = (typeof REACHES)[number]
-
-const LISTED_AMONG: Record<Reach, string> = { listed: 'listed', every: 'every' }
-
-const TIERED_AMONG: Record<Reach, string> = { listed: 'tiered', every: 'every-tiered' }
 
 export type PublicItem = z.infer<typeof publicItemSchema>
 
@@ -372,14 +359,14 @@ export const logPublic = {
     if (!response.ok) throw failure(response)
     return publicKindSchema.parse(await response.json())
   },
-  items: (kind: string, page = 1, reach: Reach = 'listed') =>
-    itemsAmong(kind, LISTED_AMONG[reach], LISTED_AT_MOST, (page - 1) * LISTED_AT_MOST),
-  chunk: (kind: string, reach: Reach, chunk: number) =>
-    itemsAmong(kind, LISTED_AMONG[reach], ITEMS_PER_CHUNK, chunk * ITEMS_PER_CHUNK),
-  tiered: async (kind: string, reach: Reach = 'listed') => {
+  items: (kind: string, page = 1) =>
+    itemsAmong(kind, 'listed', LISTED_AT_MOST, (page - 1) * LISTED_AT_MOST),
+  chunk: (kind: string, chunk: number) =>
+    itemsAmong(kind, 'listed', ITEMS_PER_CHUNK, chunk * ITEMS_PER_CHUNK),
+  tiered: async (kind: string) => {
     const tiered: PublicItem[] = []
     for (let offset = 0; ; offset += TIERED_AT_MOST) {
-      const page = await itemsAmong(kind, TIERED_AMONG[reach], TIERED_AT_MOST, offset)
+      const page = await itemsAmong(kind, 'tiered', TIERED_AT_MOST, offset)
       tiered.push(...page)
       if (page.length < TIERED_AT_MOST) return tiered
     }

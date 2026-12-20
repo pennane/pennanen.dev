@@ -273,25 +273,6 @@
   gap: 1rem;
 }
 
-.reveal {
-  flex-shrink: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--foreground-secondary);
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.reveal:hover {
-  color: var(--accent);
-}
-
-.offTheList {
-  opacity: 0.6;
-}
-
 .editionTabs {
   display: flex;
   flex-wrap: wrap;

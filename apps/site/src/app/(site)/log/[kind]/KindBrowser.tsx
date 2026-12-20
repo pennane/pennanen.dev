@@ -1,11 +1,11 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { LISTED_AT_MOST, pagesOf } from '../../../../lib/log/paging'
 import type { ListedItem } from '../../../../lib/log/present'
 import type { GenreTree, Timeline } from '../../../../lib/log/types'
-import { useEveryItem, type Scope } from './everyItem'
+import { useEveryItem, type EveryItem, type Scope } from './everyItem'
 import { GenreBand } from './GenreBand'
 import { ItemTable } from './ItemTable'
 import styles from './kind.module.css'
@@ -55,7 +55,6 @@ type Listing = {
   paging: Paging
   timeline?: Timeline
   genres?: GenreTree
-  reachSwitch?: ReactNode
 }
 
 const withTiered = (items: ListedItem[], tiered: ListedItem[]) => {
@@ -74,9 +73,29 @@ const pagingWithin = (paging: Paging, count: number): Paging => {
   return { ...paging, pages, page: Math.min(paging.page, pages) }
 }
 
+const loadedItems = (every: EveryItem) => (every.state === 'loaded' ? every.items : undefined)
+
+const Progress = ({ every, count, shown }: { every: EveryItem; count: string; shown: number }) => {
+  switch (every.state) {
+    case 'loading':
+      return <>{`${count} on this page, looking through all ${shown}…`}</>
+    case 'failed':
+      return (
+        <>
+          {`${count} on this page, the rest did not load. `}
+          <button type="button" className={styles.retry} onClick={every.retry}>
+            try again
+          </button>
+        </>
+      )
+    default:
+      return <>{count}</>
+  }
+}
+
 const Browser = ({
   listing,
-  every,
+  everyItem,
   scope,
   setup,
   view,
@@ -85,7 +104,7 @@ const Browser = ({
   onInterest
 }: {
   listing: Listing
-  every: ListedItem[] | undefined
+  everyItem: EveryItem
   scope: Scope
   setup: Setup
   view: View
@@ -94,6 +113,7 @@ const Browser = ({
   onInterest: () => void
 }) => {
   const { tiers, listedAxes, facets, searched, sorts, columns, defaults } = setup
+  const every = loadedItems(everyItem)
   const search = searchFor(view, defaults)
   const axis = tiers.find((a) => a.key === view.axis) ?? tiers[0]
   const mode = view.mode
@@ -105,12 +125,14 @@ const Browser = ({
   const paging = listedEvery ? pagingWithin(listing.paging, filtered.length) : listing.paging
   const rows = listedEvery ? pageIn(sorted, paging.page) : sorted
   const unfiltered = mode === 'list' && filtered.length === items.length
-  const count = unfiltered ? `${listing.shown}` : countOf(filtered.length, items.length)
-  const loading = mode === 'list' && scope === 'every' && !every
+  const count = unfiltered
+    ? `${listedEvery?.length ?? listing.shown}`
+    : countOf(filtered.length, items.length)
+  const progress: EveryItem =
+    mode === 'list' && scope === 'every' ? everyItem : { state: 'waiting' }
   return (
     <div className={styles.browser}>
       <div className={styles.bar}>
-        {listing.reachSwitch}
         {defaults.modes.length > 1 && (
           <Switch
             label="view"
@@ -142,7 +164,7 @@ const Browser = ({
             onInterest={mode === 'list' ? onInterest : () => undefined}
           />
           <p className={styles.count}>
-            {loading ? `${count} on this page, looking through all ${listing.shown}…` : count}
+            <Progress every={progress} count={count} shown={listing.shown} />
           </p>
         </>
       )}
@@ -170,13 +192,17 @@ const Browser = ({
 }
 
 export const KindBrowser = (listing: Listing) => {
-  const { kind, reach } = listing.paging
+  const { kind } = listing.paging
   const params = useSearchParams()
   const pageSetup = useSetup(withTiered(listing.items, listing.tiered), kind, listing)
   const scope = scopeOf(params, parseView(params, pageSetup.defaults).mode)
   const [interest, setInterest] = useState<Scope>('page')
-  const every = useEveryItem(kind, reach, listing.shown, scope === 'every' ? scope : interest)
-  const everySetup = useSetup(withTiered(every ?? listing.items, listing.tiered), kind, listing)
+  const everyItem = useEveryItem(kind, listing.shown, scope === 'every' ? scope : interest)
+  const everySetup = useSetup(
+    withTiered(loadedItems(everyItem) ?? listing.items, listing.tiered),
+    kind,
+    listing
+  )
   const setup = {
     ...everySetup,
     defaults: { ...pageSetup.defaults, facets: everySetup.facets }
@@ -191,7 +217,7 @@ export const KindBrowser = (listing: Listing) => {
   return (
     <Browser
       listing={listing}
-      every={every}
+      everyItem={everyItem}
       scope={scope}
       setup={setup}
       view={view}
@@ -209,7 +235,7 @@ export const DefaultBoard = (listing: Listing) => {
   return (
     <Browser
       listing={listing}
-      every={undefined}
+      everyItem={{ state: 'waiting' }}
       scope="page"
       setup={setup}
       view={parseView(NO_PARAMS, setup.defaults)}

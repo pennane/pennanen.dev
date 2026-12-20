@@ -32,7 +32,6 @@ const (
 	EveryShown Reach = iota
 	OnlyListed
 	OnlyTiered
-	TieredOfEveryShown
 )
 
 const byAnyone int64 = 0
@@ -47,8 +46,6 @@ var Everything = Among{}
 var Listed = Among{reach: OnlyListed}
 
 var Tiered = Among{reach: OnlyTiered}
-
-var EveryTiered = Among{reach: TieredOfEveryShown}
 
 func (a Among) OnlyListed() Among {
 	a.reach = OnlyListed
@@ -151,8 +148,8 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 	case OnlyListed:
 		listed, listedArgs := listedWhere(k, settings[kindName])
 		where, args = append(where, listed), append(args, listedArgs...)
-	case OnlyTiered, TieredOfEveryShown:
-		tiered, tieredArgs, err := s.tieredWhere(ctx, k, settings[kindName], reach)
+	case OnlyTiered:
+		tiered, tieredArgs, err := s.tieredWhere(ctx, k, settings[kindName])
 		if err != nil {
 			return "", nil, err
 		}
@@ -196,7 +193,7 @@ func bandedWhere(floors kind.BandFloors) (string, []any) {
 	return "(" + strings.Join(each, " OR ") + ")", args
 }
 
-func (s *Store) tieredWhere(ctx context.Context, k kind.Kind, settings KindSettings, reach Reach) (string, []any, error) {
+func (s *Store) tieredWhere(ctx context.Context, k kind.Kind, settings KindSettings) (string, []any, error) {
 	axes, err := s.Axes(ctx)
 	if err != nil {
 		return "", nil, err
@@ -205,11 +202,8 @@ func (s *Store) tieredWhere(ctx context.Context, k kind.Kind, settings KindSetti
 		axis, _ := axes.Find(key)
 		return axis.Reading != nil && !slices.Contains(settings.AxesWithoutTiers, key)
 	})
-	switch {
-	case !readTiers:
+	if !readTiers {
 		return scoredByAp, nil, nil
-	case reach == TieredOfEveryShown:
-		return "1", nil, nil
 	}
 	listed, args := listedWhere(k, settings)
 	return listed, args, nil

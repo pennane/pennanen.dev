@@ -69,7 +69,7 @@ func (s *Store) listened(ctx context.Context, w rule.Weighing) (rule.Listened, e
 }
 
 func (s *Store) timelineRanked(ctx context.Context, k kind.Kind) ([]int64, error) {
-	shown, err := s.publicIDs(ctx, k.Name, Everything)
+	shown, err := s.publicIDs(ctx, k.Name, Listed)
 	if err != nil {
 		return nil, err
 	}
