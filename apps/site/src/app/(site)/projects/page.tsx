@@ -1,16 +1,18 @@
+import { JsonLd } from '../../../components/JsonLd'
 import { ItemGroups } from '../../../components/ProjectGroups'
 import { Gap, Stack } from '../../../components/Stack'
-import { JsonLd } from '../../../components/JsonLd'
 import { generateProjectsListingJsonLd } from '../../../lib/json-ld'
-import { ProjectLink } from '../[project]/components/ProjectLink'
 import { getProjects } from '../../../lib/projects'
+import { ProjectLink } from '../[project]/components/ProjectLink'
+import styles from './page.module.css'
 
 const Page = async () => {
   const projects = await getProjects()
   const jsonLd = generateProjectsListingJsonLd(projects)
 
   return (
-    <Stack gap={Gap.large}>
+    <Stack className={styles.page} gap={Gap.xLarge} alignItems="stretch">
+      <h1>{'stuff ive built'}</h1>
       <ItemGroups
         items={projects}
         getDate={(x) => x.date}

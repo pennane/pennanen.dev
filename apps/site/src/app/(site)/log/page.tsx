@@ -28,7 +28,7 @@ export default async function LogPage() {
   const filled = await logOverview(await logPublic.presentation())
 
   return (
-    <Stack gap={Gap.xLarge} alignItems="stretch">
+    <Stack className={styles.page} gap={Gap.xLarge} alignItems="stretch">
       <h1>{TITLE}</h1>
       {filled.length === 0 && <p className={styles.empty}>Nothing here yet.</p>}
       {filled.map(({ kind, title, items, count, shown }) => (
