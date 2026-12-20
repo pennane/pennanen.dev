@@ -222,7 +222,7 @@
 }
 
 .standings a {
-  overflow: hidden;
+  overflow-x: clip;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
