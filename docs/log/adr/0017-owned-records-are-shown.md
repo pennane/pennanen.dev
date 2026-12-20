@@ -36,6 +36,24 @@ only what ap heard, so a shelf of records would stay out of the log.
   date. The album page shows each copy's folder name, Uncategorized left out.
   Folders never decide anything.
 
+## Sleeves
+
+- ap's photos of a record's sleeve, front and back, are ap records on the
+  album, set and removed in admin. They are ap's own, so unlike a Discogs
+  cover they are stored and served from the log.
+- Each photo is kept in two sizes: the original, and a display size of 800 px
+  turned upright. The public album uses the display size.
+- An album with both photos shows a sleeve that turns, 10 s a turn, front and
+  back as the two faces. An album with only a front shows it still. An album
+  with neither shows its cover as before.
+- Under reduced motion the sleeve never turns: the front is shown still and a
+  click flips it to the back.
+- `log import-sleeves <dir>` puts ap's old photos, named
+  `<artist>_<title>_0.jpg` (front) and `_1.jpg` (back), on the owned albums
+  they name, matched like Discogs releases. A file with no artist matches on
+  title alone, only when exactly one album does. Running it again changes
+  nothing.
+
 ## Consequences
 
 - A Discogs-only album folds into the Spotify album when one appears.

@@ -173,6 +173,13 @@ same title apart from case and edition marks ("Battery - Remastered" is
 **Back to back plays** — on an edition heard through, the fewest plays of
 any heard track that counts, leaving out tracks ap marked listened.
 
+**Sleeve** — the front and back of an owned album as ap photographed them.
+The public album turns it when it has both photos, shows the front still when
+it has one, and shows the cover when it has none.
+
+**Sleeve photo** — one of an album's two sleeve photos, front or back: an ap
+record, kept as the original and as an 800 px display size.
+
 ## Takes
 
 **Entry** — ap's take on one item, at most one per item: visibility, scores,
