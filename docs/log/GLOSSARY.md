@@ -157,7 +157,7 @@ ap's word on one keeps it when they fold. The album page lists its editions
 when it has two or more.
 
 **Listed from** — tracks only: the fewest plays a track needs to show in
-the track list. What has fewer keeps its page. What ap scored or made public
+the track list. What has fewer has no page. What ap scored or made public
 is always listed.
 
 **Tracks that count** — an album's tracks of a minute or more, leaving out
@@ -344,7 +344,7 @@ in admin.
 best first; entries with no score on that axis are left off.
 
 **Place** — the number in a list's `#` column. For music kinds, the item's
-place in the list being read, listed, tiered or every; a filter or search does not
+place in the list being read, listed or tiered; a filter or search does not
 renumber it. For other kinds, the rank.
 
 **Overview** — the log's front page: a few shown entries per kind, picked
