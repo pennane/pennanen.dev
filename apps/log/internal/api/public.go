@@ -130,7 +130,6 @@ func withRank(item PublicItem, rank PublicRank, ranked bool) PublicItem {
 type PublicKind struct {
 	Name      string              `json:"name"`
 	Shown     int                 `json:"shown"`
-	Every     int                 `json:"every"`
 	Untriaged int                 `json:"untriaged"`
 	Timeline  *store.KindTimeline `json:"timeline,omitempty"`
 }
@@ -148,11 +147,6 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
-	every, err := s.Store.CountPublic(r.Context(), k.Name, store.Everything)
-	if err != nil {
-		respond(w, 0, nil, err)
-		return
-	}
 	untriaged, err := s.Store.CountUntriaged(r.Context(), k.Name)
 	if err != nil {
 		respond(w, 0, nil, err)
@@ -162,7 +156,7 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("with") == withTimeline {
 		listened, err = s.Store.Timeline(r.Context(), k.Name)
 	}
-	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Every: every, Untriaged: untriaged, Timeline: listened}, err)
+	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Untriaged: untriaged, Timeline: listened}, err)
 }
 
 type Presentation struct {
@@ -272,7 +266,7 @@ func ownedAndAuto(v store.ItemView) bool {
 
 const mostPublicItems = 500
 
-var publicAmong = map[string]store.Among{"": store.Listed, "listed": store.Listed, "tiered": store.Tiered, "every": store.Everything, "every-tiered": store.EveryTiered}
+var publicAmong = map[string]store.Among{"": store.Listed, "listed": store.Listed, "tiered": store.Tiered}
 
 func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
@@ -287,7 +281,7 @@ func (s *Server) publicItems(w http.ResponseWriter, r *http.Request) {
 	}
 	among, found := publicAmong[r.URL.Query().Get("among")]
 	if !found {
-		writeError(w, http.StatusBadRequest, "among takes listed, tiered, every or every-tiered")
+		writeError(w, http.StatusBadRequest, "among takes listed or tiered")
 		return
 	}
 	kindName := r.URL.Query().Get("kind")

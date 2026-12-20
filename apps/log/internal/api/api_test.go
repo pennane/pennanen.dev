@@ -259,7 +259,7 @@ func TestPlayedGamesArePublicByDefault(t *testing.T) {
 	if status, _ := call(t, srv, "GET", "/public/items/game/backlog", "", ""); status != http.StatusNotFound {
 		t.Errorf("never-played page: %d", status)
 	}
-	if status, body := call(t, srv, "GET", "/public/kinds/game", "", ""); status != http.StatusOK || body != `{"name":"game","shown":2,"every":2,"untriaged":1}`+"\n" {
+	if status, body := call(t, srv, "GET", "/public/kinds/game", "", ""); status != http.StatusOK || body != `{"name":"game","shown":2,"untriaged":1}`+"\n" {
 		t.Errorf("kind: %d %q", status, body)
 	}
 	if status, _ := call(t, srv, "GET", "/public/kinds/nope", "", ""); status != http.StatusNotFound {
@@ -746,9 +746,8 @@ func TestAMusicListNumbersThePlacesOfTheListBeingRead(t *testing.T) {
 	if _, page := call(t, srv, "GET", "/public/items?kind=artist&among=listed&limit=1&offset=1", "", ""); !strings.Contains(page, `"slug":"soft"`) || !strings.Contains(page, `"place":2`) {
 		t.Fatalf("a later page keeps its place in the whole list: %s", page)
 	}
-	every := numberedOf(t, srv, "/public/items?kind=artist&among=every&limit=500")
-	if every["loud"].Place != 1 || every["middle"].Place != 2 || every["soft"].Place != 3 {
-		t.Fatalf("every places: %v", every)
+	if status, _ := call(t, srv, "GET", "/public/items?kind=artist&among=every&limit=500", "", ""); status != http.StatusBadRequest {
+		t.Fatalf("items that are not listed have no public list: %d", status)
 	}
 }
 
