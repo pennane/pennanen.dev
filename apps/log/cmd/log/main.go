@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -71,7 +72,11 @@ func importSleeves(args []string) error {
 	}
 	ctx := context.Background()
 	dbPath := env("LOG_DB", "log.db")
-	database, err := db.Open(ctx, dbPath)
+	openDatabase := db.Open
+	if mode == sleeves.Checking {
+		openDatabase = func(_ context.Context, path string) (*sql.DB, error) { return db.OpenReadOnly(path) }
+	}
+	database, err := openDatabase(ctx, dbPath)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
