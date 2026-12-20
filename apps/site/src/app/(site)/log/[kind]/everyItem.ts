@@ -1,47 +1,82 @@
 import { useEffect, useState } from 'react'
-import { chunksOf } from '../../../../lib/log/paging'
+import { chunksOf, ITEMS_PER_CHUNK, MOST_CHUNKS } from '../../../../lib/log/paging'
 import type { ListedItem } from '../../../../lib/log/present'
-import type { Reach } from '../../../../lib/log/public-api'
 
 export type Scope = 'page' | 'every'
 
+export type EveryItem =
+  | { state: 'waiting' }
+  | { state: 'loading' }
+  | { state: 'loaded'; items: ListedItem[] }
+  | { state: 'failed'; retry: () => void }
+
 const loads = new Map<string, Promise<ListedItem[]>>()
 
-const chunkHref = (kind: string, reach: Reach, chunk: number) =>
-  `/api/log/${encodeURIComponent(kind)}/${reach}/${chunk}`
+const NOT_FOUND = 404
 
-const fetchChunk = async (href: string): Promise<ListedItem[]> => {
+const ASKS_PER_CHUNK = 3
+
+const ASK_AGAIN_AFTER_MS = 1_000
+
+const chunkHref = (kind: string, chunk: number) => `/api/log/${encodeURIComponent(kind)}/${chunk}`
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const askChunk = async (href: string): Promise<ListedItem[]> => {
   const response = await fetch(href)
+  if (response.status === NOT_FOUND) return []
   if (!response.ok) throw new Error(`${href} answered ${response.status}`)
   return (await response.json()) as ListedItem[]
 }
+
+const fetchChunk = async (kind: string, chunk: number, asked = 1): Promise<ListedItem[]> => {
+  try {
+    return await askChunk(chunkHref(kind, chunk))
+  } catch (error) {
+    if (asked >= ASKS_PER_CHUNK) throw error
+    await pause(ASK_AGAIN_AFTER_MS * asked)
+    return fetchChunk(kind, chunk, asked + 1)
+  }
+}
+
+const isFull = (chunk: ListedItem[] | undefined) => chunk?.length === ITEMS_PER_CHUNK
 
 const onceEach = (items: ListedItem[]) => [
   ...new Map(items.map((item) => [item.slug, item])).values()
 ]
 
-const loadEvery = (kind: string, reach: Reach, count: number) => {
-  const key = `${kind}/${reach}`
-  const known = loads.get(key)
-  if (known) return known
-  const chunks = Array.from({ length: chunksOf(count) }, (_, chunk) =>
-    fetchChunk(chunkHref(kind, reach, chunk))
+const fetchEvery = async (kind: string, count: number) => {
+  const expected = Math.min(Math.max(1, chunksOf(count)), MOST_CHUNKS)
+  const loaded = await Promise.all(
+    Array.from({ length: expected }, (_, chunk) => fetchChunk(kind, chunk))
   )
-  const load = Promise.all(chunks).then((loaded) => onceEach(loaded.flat()))
-  load.catch(() => loads.delete(key))
-  loads.set(key, load)
+  while (isFull(loaded.at(-1)) && loaded.length < MOST_CHUNKS) {
+    loaded.push(await fetchChunk(kind, loaded.length))
+  }
+  return onceEach(loaded.flat())
+}
+
+const loadEvery = (kind: string, count: number) => {
+  const known = loads.get(kind)
+  if (known) return known
+  const load = fetchEvery(kind, count)
+  load.catch(() => loads.delete(kind))
+  loads.set(kind, load)
   return load
 }
 
-export const useEveryItem = (kind: string, reach: Reach, count: number, scope: Scope) => {
-  const [every, setEvery] = useState<ListedItem[]>()
+export const useEveryItem = (kind: string, count: number, scope: Scope): EveryItem => {
+  const [every, setEvery] = useState<EveryItem>({ state: 'waiting' })
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (scope === 'page') return
     const left = new AbortController()
-    loadEvery(kind, reach, count)
-      .then((items) => left.signal.aborted || setEvery(items))
-      .catch(() => undefined)
+    const settle = (next: EveryItem) => left.signal.aborted || setEvery(next)
+    settle({ state: 'loading' })
+    loadEvery(kind, count)
+      .then((items) => settle({ state: 'loaded', items }))
+      .catch(() => settle({ state: 'failed', retry: () => setAttempt((n) => n + 1) }))
     return () => left.abort()
-  }, [kind, reach, count, scope])
+  }, [kind, count, scope, attempt])
   return every
 }

@@ -107,7 +107,7 @@ export const Toolbar = ({
     (view.chosen[facet.key] ?? []).map((value) => ({ facet, value }))
   )
   return (
-    <div className={styles.toolbar} ref={bar} onPointerEnter={onInterest} onFocus={onInterest}>
+    <div className={styles.toolbar} ref={bar} onFocus={onInterest}>
       <div className={styles.controls}>
         <input
           className={styles.search}

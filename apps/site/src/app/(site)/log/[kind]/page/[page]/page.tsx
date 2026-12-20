@@ -29,5 +29,5 @@ export default async function KindPageNumbered({ params }: { params: Params }) {
   const { kind, page } = await params
   const number = pageOf(page)
   if (number === undefined) notFound()
-  return <KindListing kind={kind} page={number} reach="listed" />
+  return <KindListing kind={kind} page={number} />
 }
