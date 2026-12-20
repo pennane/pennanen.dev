@@ -15,6 +15,7 @@ import type {
   ItemLink,
   ItemView,
   KindSettings,
+  SleevePhotoNames,
   SleeveSide,
   SleeveThumbs,
   SpotifyHistoryRow,
@@ -86,9 +87,9 @@ const sleeveThumbsOf = ({ sleeve }: ItemView): SleeveThumbs => ({
   back: sleeve?.back && storedImageURL(sleeve.back.display)
 })
 
-export async function setSleevePhoto(itemId: number, side: SleeveSide, image: string) {
+export async function setSleevePhoto(itemId: number, side: SleeveSide, photo: SleevePhotoNames) {
   await requireAdmin()
-  return sleeveThumbsOf(await logAdmin.setSleevePhoto(itemId, side, image))
+  return sleeveThumbsOf(await logAdmin.setSleevePhoto(itemId, side, photo))
 }
 
 export async function removeSleevePhoto(itemId: number, side: SleeveSide) {
@@ -165,9 +166,9 @@ export async function changeEntries(itemIds: number[], change: EntryChange) {
   await logAdmin.changeEntries(itemIds, change)
 }
 
-export async function imageUploadTicket() {
+export async function presignImages(names: string[]) {
   await requireAdmin()
-  return logAdmin.uploadTicket()
+  return logAdmin.presignImages(names)
 }
 
 const ITEM_LINKS_SHOWN = 8

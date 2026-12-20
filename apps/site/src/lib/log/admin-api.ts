@@ -18,7 +18,8 @@ import type {
   SleeveSide,
   SyncReport,
   TakeFieldVisibility,
-  UploadTicket
+  PresignedImage,
+  SleevePhotoNames
 } from './types'
 
 export class LogApiError extends Error {
@@ -100,12 +101,8 @@ export const logAdmin = {
   matchIGDBNone: (itemId: number) =>
     call<ItemView>(`/admin/items/${itemId}/igdb/none`, { method: 'PUT' }),
   item: (itemId: number) => call<ItemView>(`/admin/items/${itemId}`),
-  uploadTicket: async (): Promise<UploadTicket> => {
-    const { ticket, path } = await call<{ ticket: string; path: string }>('/admin/images/ticket', {
-      method: 'POST'
-    })
-    return { ticket, url: requiredEnv('LOG_API_URL') + path }
-  },
+  presignImages: (names: string[]) =>
+    call<PresignedImage[]>('/admin/images/presign', send('POST', { names })),
   changeEntry: (itemId: number, change: EntryChange) =>
     call<ItemView>(`/admin/items/${itemId}/entry`, send('PATCH', change)),
   setTakeFieldVisibility: (
@@ -118,8 +115,8 @@ export const logAdmin = {
       `/admin/items/${itemId}/takes/${encodeURIComponent(source)}/${encodeURIComponent(field)}`,
       send('PUT', { visibility })
     ),
-  setSleevePhoto: (itemId: number, side: SleeveSide, image: string) =>
-    call<ItemView>(`/admin/items/${itemId}/sleeve/${side}`, send('PUT', { image })),
+  setSleevePhoto: (itemId: number, side: SleeveSide, photo: SleevePhotoNames) =>
+    call<ItemView>(`/admin/items/${itemId}/sleeve/${side}`, send('PUT', photo)),
   removeSleevePhoto: (itemId: number, side: SleeveSide) =>
     call<ItemView>(`/admin/items/${itemId}/sleeve/${side}`, { method: 'DELETE' }),
   changeFields: (itemId: number, changes: Record<string, unknown>) =>

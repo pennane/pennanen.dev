@@ -235,7 +235,9 @@ export type Sleeve = Partial<Record<SleeveSide, SleevePhoto>>
 
 export type SleeveThumbs = Partial<Record<SleeveSide, string>>
 
-export type UploadTicket = { ticket: string; url: string }
+export type PresignedImage = { name: string; url: string; contentType: string }
+
+export type SleevePhotoNames = { original: string; display: string }
 
 export type ItemLink = { title: string; href: string }
 

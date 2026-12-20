@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { SLEEVE_SIDES, type SleeveSide, type SleeveThumbs } from '../../../lib/log/types'
 import { removeSleevePhoto, setSleevePhoto } from '../actions'
 import styles from './editor.module.css'
-import { MAX_IMAGE_BYTES, uploadedImageName } from './upload'
+import { MAX_IMAGE_BYTES, uploadedSleevePhoto } from './upload'
 
 const THUMB_SIZE = 800
 
@@ -28,7 +28,7 @@ export const SleeveEditor = ({
     }
     setProblem(undefined)
     enqueue(`sleeve ${side}`, async () =>
-      setSleeve(await setSleevePhoto(itemId, side, await uploadedImageName(file)))
+      setSleeve(await setSleevePhoto(itemId, side, await uploadedSleevePhoto(file)))
     )
   }
 
