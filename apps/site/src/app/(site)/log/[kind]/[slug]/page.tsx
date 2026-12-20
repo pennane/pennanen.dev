@@ -7,17 +7,17 @@ import { Lede, MetaItem, MetaLine, MetaLink } from '../../../../../components/Me
 import { Gap, Stack } from '../../../../../components/Stack'
 import { WrapInBox } from '../../../../../components/WrapInBox'
 import {
+  bannerOf,
   clockOf,
   isPublicKind,
   itemPath,
   kindTitle,
-  playHistoryLine,
   pageFieldsOf,
+  playHistoryLine,
   shownTake,
   statusLabel,
   statusUsedAs,
   textField,
-  bannerOf,
   TIME_SPENT_LABELS,
   titleOf,
   toListed,
@@ -105,7 +105,7 @@ const Pressings = ({ pressings }: { pressings: Pressing[] }) => (
         {pressing.pressingYear && <span>{pressing.pressingYear} pressing</span>}
         <span>
           <a href={pressing.link} rel="noreferrer" target="_blank">
-            Data provided by Discogs ↗
+            Discogs ↗
           </a>
         </span>
         {pressing.inCollectionSince && (

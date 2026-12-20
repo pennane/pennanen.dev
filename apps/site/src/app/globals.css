@@ -109,6 +109,7 @@ h3,
 h4,
 h5,
 h6 {
+  text-box: trim-both cap alphabetic;
   font-family: var(--font-inter);
   letter-spacing: -0.05rem;
   color: var(--foreground-secondary);

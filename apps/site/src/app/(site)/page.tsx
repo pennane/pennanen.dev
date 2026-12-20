@@ -3,8 +3,8 @@ import { A } from '../../components/A'
 import { JsonLd } from '../../components/JsonLd'
 import { Gap, Stack } from '../../components/Stack'
 import { generateHomepageJsonLd } from '../../lib/json-ld'
-import { Projects } from './[project]/components/Projects'
 import { getFeaturedProjects } from '../../lib/projects'
+import { Projects } from './[project]/components/Projects'
 import { Entries } from './entries/components/Entries'
 import { getBlogPosts } from './entries/lib'
 import styles from './page.module.css'
@@ -15,7 +15,7 @@ export default async function Page() {
   return (
     <Stack className={styles.page} gap={Gap.large}>
       <Stack className={styles.head} gap={Gap.large}>
-        <Stack gap={Gap.none}>
+        <Stack gap={Gap.small}>
           <h1>Arttu Pennanen</h1>
           <h2>Software Engineer</h2>
         </Stack>
