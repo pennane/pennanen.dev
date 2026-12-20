@@ -21,7 +21,8 @@ import {
   TIME_SPENT_LABELS,
   titleOf,
   toListed,
-  trackListeningOf
+  trackListeningOf,
+  formatPartialDate
 } from '../../../../../lib/log/present'
 import {
   logPublic,
@@ -32,7 +33,6 @@ import {
 import { storedImageURL } from '../../../../../lib/log/images'
 import type { Presentation } from '../../../../../lib/log/types'
 import { baseUrl } from '../../../../sitemap'
-import { formatDate } from '../../../lib'
 import { ItemList } from '../../components/ItemRow'
 import { Prose } from '../../components/Prose'
 import { ScoreParts } from '../../components/Scores'
@@ -129,7 +129,7 @@ const Pressings = ({ pressings }: { pressings: Pressing[] }) => (
           Discogs
         </MetaLink>
         {pressing.inCollectionSince && (
-          <span>In collection since {formatDate(pressing.inCollectionSince)}</span>
+          <span>In collection since {formatPartialDate(pressing.inCollectionSince)}</span>
         )}
         {pressing.folder && <span>In “{pressing.folder}”</span>}
       </MetaLine>
