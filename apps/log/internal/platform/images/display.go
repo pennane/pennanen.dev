@@ -68,7 +68,8 @@ func DisplaySize(body []byte) ([]byte, error) {
 	}
 	scale := min(1, float64(displayLongestSide)/float64(max(width, height)))
 	dst := image.NewRGBA(image.Rect(0, 0, scaled(width, scale), scaled(height, scale)))
-	draw.CatmullRom.Transform(dst, turn.placing(src.Bounds(), scale), src, src.Bounds(), draw.Src, nil)
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.CatmullRom.Transform(dst, turn.placing(src.Bounds(), scale), src, src.Bounds(), draw.Over, nil)
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: displayQuality}); err != nil {
 		return nil, err

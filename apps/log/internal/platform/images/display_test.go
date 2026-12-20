@@ -177,3 +177,15 @@ func TestSomethingElseHasNoDisplaySize(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestTransparencyShowsWhiteInTheDisplaySize(t *testing.T) {
+	clear := image.NewNRGBA(image.Rect(0, 0, 40, 40))
+	display, err := images.DisplaySize(encodedPNG(t, clear))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, g, b, _ := decoded(t, display).At(20, 20).RGBA()
+	if r>>8 < 250 || g>>8 < 250 || b>>8 < 250 {
+		t.Fatalf("transparent pixel came out %d %d %d, want white", r>>8, g>>8, b>>8)
+	}
+}
