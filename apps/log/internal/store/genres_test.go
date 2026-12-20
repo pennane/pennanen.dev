@@ -94,3 +94,23 @@ func TestGenreArtistsCarryTheirPicture(t *testing.T) {
 		t.Errorf("picture = %q, want %q", got, picture)
 	}
 }
+
+func TestGenresShowAChangeMadeAfterTheyWereRead(t *testing.T) {
+	l := newListing(t)
+	hidden := l.genredArtist("hidden", 900, "rock")
+	l.genredArtist("shown", 100, "rock")
+	l.genres()
+	private := store.Private
+	if err := l.s.ChangeEntry(l.ctx, hidden, store.EntryChange{Visibility: &private}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := l.s.ArtistGenres(l.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if rock := genreNamed(t, got, "rock"); rock.Plays != 100 {
+		t.Errorf("rock = %d plays, want 100 once the artist is hidden", rock.Plays)
+	}
+}

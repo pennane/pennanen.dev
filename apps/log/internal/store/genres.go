@@ -36,6 +36,10 @@ func thumbnailOf(k kind.Kind) string {
 }
 
 func (s *Store) ArtistGenres(ctx context.Context) (*ArtistGenres, error) {
+	return s.genres.get(struct{}{}, func() (*ArtistGenres, error) { return s.readArtistGenres(ctx) })
+}
+
+func (s *Store) readArtistGenres(ctx context.Context) (*ArtistGenres, error) {
 	artistKind, _ := kind.Get(kind.Artist)
 	thumbnail := thumbnailOf(artistKind)
 	listed, err := s.publicIDs(ctx, kind.Artist, Listed)

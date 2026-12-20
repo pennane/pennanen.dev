@@ -21,6 +21,8 @@ type Store struct {
 	world     *world.World
 	proposers []rule.Proposer
 	orders    publicOrders
+	timelines untilNextCommit[string, *KindTimeline]
+	genres    untilNextCommit[struct{}, *ArtistGenres]
 }
 
 func New(db *sql.DB, records *record.Store, world *world.World, proposers []rule.Proposer) *Store {

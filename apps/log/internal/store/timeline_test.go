@@ -138,3 +138,24 @@ func TestTimelineIsNilForKindsWithoutListening(t *testing.T) {
 		t.Errorf("movie timeline = %+v %v, want nil", got, err)
 	}
 }
+
+func TestTimelineIsReadOncePerCommit(t *testing.T) {
+	reads := 0
+	l := &listenedTimeline{listened: rule.Listened{ByKind: map[string]timeline.Listening{}}}
+	l.listing = newListingWith(t, func(context.Context, record.Queryer, time.Time) (rule.Listened, error) {
+		reads++
+		return l.listened, nil
+	})
+	shown := l.artist("shown", 10000)
+	l.play(kind.Artist, shown, 30)
+
+	l.timelineOf(kind.Artist)
+	readsAfterTheCommit := reads
+	if _, err := l.s.Timeline(l.ctx, kind.Artist); err != nil {
+		t.Fatal(err)
+	}
+
+	if again := reads - readsAfterTheCommit; again != 0 {
+		t.Errorf("listening read %d more times without a commit, want 0", again)
+	}
+}

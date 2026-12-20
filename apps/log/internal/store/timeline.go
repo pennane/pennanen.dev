@@ -22,6 +22,10 @@ type KindTimeline struct {
 }
 
 func (s *Store) Timeline(ctx context.Context, kindName string) (*KindTimeline, error) {
+	return s.timelines.get(kindName, func() (*KindTimeline, error) { return s.readTimeline(ctx, kindName) })
+}
+
+func (s *Store) readTimeline(ctx context.Context, kindName string) (*KindTimeline, error) {
 	k, known := kind.Get(kindName)
 	if !known || k.DefaultListening == nil {
 		return nil, nil
