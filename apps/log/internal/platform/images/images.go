@@ -33,14 +33,21 @@ type Store struct {
 	Mirror Mirror
 }
 
-func (s *Store) Save(ctx context.Context, body []byte) (string, error) {
-	contentType := http.DetectContentType(body)
-	extension, known := extensionOf[contentType]
+func NameOf(body []byte) string {
+	extension, known := extensionOf[http.DetectContentType(body)]
 	if !known {
-		return "", ErrNotAnImage
+		return ""
 	}
 	sum := sha256.Sum256(body)
-	name := hex.EncodeToString(sum[:]) + "." + extension
+	return hex.EncodeToString(sum[:]) + "." + extension
+}
+
+func (s *Store) Save(ctx context.Context, body []byte) (string, error) {
+	contentType := http.DetectContentType(body)
+	name := NameOf(body)
+	if name == "" {
+		return "", ErrNotAnImage
+	}
 	path := filepath.Join(s.Dir, name)
 	if _, err := os.Stat(path); err == nil {
 		return name, nil

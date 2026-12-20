@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
+	"github.com/pennane/pennanen.dev/apps/log/internal/sleeves"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/discogs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/igdb"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/letterboxd"
@@ -34,11 +36,60 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
+const importSleevesCommand = "import-sleeves"
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == importSleevesCommand {
+		if err := importSleeves(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		slog.Error("log stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+func importSleeves(args []string) error {
+	flags := flag.NewFlagSet(importSleevesCommand, flag.ContinueOnError)
+	check := flags.Bool("check", false, "list what would match without writing anything")
+	flags.Usage = func() {
+		fmt.Fprintf(flags.Output(), "usage: log %s [-check] <dir>\n", importSleevesCommand)
+	}
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 1 {
+		flags.Usage()
+		return errors.New("name one directory of sleeve photos")
+	}
+	mode := sleeves.Writing
+	if *check {
+		mode = sleeves.Checking
+	}
+	ctx := context.Background()
+	dbPath := env("LOG_DB", "log.db")
+	database, err := db.Open(ctx, dbPath)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer database.Close()
+	pictures := &images.Store{Dir: env("LOG_IMAGES", filepath.Join(filepath.Dir(dbPath), "images"))}
+	if mode == sleeves.Writing {
+		if err := os.MkdirAll(pictures.Dir, 0o755); err != nil {
+			return fmt.Errorf("image directory: %w", err)
+		}
+		target, configured := r2FromEnv()
+		if !configured {
+			return errors.New("R2 settings missing; photos would not be copied to R2")
+		}
+		pictures.Mirror = target.Put
+	}
+	report, err := sleeves.Import(ctx, store.Open(database), pictures, flags.Arg(0), mode)
+	report.Print(os.Stdout)
+	return err
 }
 
 func run() error {

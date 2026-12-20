@@ -37,6 +37,18 @@ type Sleeve struct {
 	Back  *SleevePhoto `json:"back,omitempty"`
 }
 
+func (s *Sleeve) Side(side SleeveSide) *SleevePhoto {
+	switch {
+	case s == nil:
+		return nil
+	case side == SleeveFront:
+		return s.Front
+	case side == SleeveBack:
+		return s.Back
+	}
+	return nil
+}
+
 type apSleevePhoto struct {
 	Sleeve sidedPhoto `json:"sleeve"`
 }
