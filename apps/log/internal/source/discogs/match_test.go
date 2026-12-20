@@ -92,8 +92,35 @@ func TestTheNameIsTriedBeforeItsVariations(t *testing.T) {
 }
 
 func TestAVariationSharedByTwoArtistsMatchesNothing(t *testing.T) {
-	candidates := NewCandidates([]store.Known{{ItemID: 3, Title: "Jiro Inagaki"}, {ItemID: 4, Title: "稲垣次郎"}})
-	if _, match := candidates.Artist(named("Jiro Inagaki & Soul Media", "Jiro Inagaki", "稲垣次郎")); match != NoMatch {
+	candidates := NewCandidates([]store.Known{{ItemID: 3, Title: "稲垣次郎とソウル・メディア"}, {ItemID: 4, Title: "稲垣次郎"}})
+	if _, match := candidates.Artist(named("Jiro Inagaki & Soul Media", "稲垣次郎とソウル・メディア", "稲垣次郎")); match != NoMatch {
 		t.Errorf("match = %v", match)
+	}
+}
+
+func TestAVariationInTheSameScriptMatchesNothing(t *testing.T) {
+	candidates := NewCandidates([]store.Known{{ItemID: 3, Title: "Jiro Inagaki"}, {ItemID: 5, Title: "Funky Stuff", By: "Jiro Inagaki"}})
+	artist := named("Jiro Inagaki & Soul Media", "Jiro Inagaki")
+	if _, match := candidates.Artist(artist); match != NoMatch {
+		t.Errorf("artist match = %v", match)
+	}
+	if _, match := candidates.Album(artist, "Funky Stuff"); match != NoMatch {
+		t.Errorf("album match = %v", match)
+	}
+}
+
+func TestTheWholeTitleIsTriedBeforeItsParallelTitles(t *testing.T) {
+	candidates := NewCandidates([]store.Known{{ItemID: 1, Title: "E = MC²", By: "Mariah Carey"}, {ItemID: 2, Title: "MC²", By: "Mariah Carey"}})
+	if itemID, match := candidates.Album(named("Mariah Carey"), "E = MC²"); itemID != 1 || match != OneMatch {
+		t.Errorf("Album = %d, %v", itemID, match)
+	}
+}
+
+func TestOnlyLatinLettersLoseTheirAccents(t *testing.T) {
+	if Normalized("Beyoncé") != Normalized("Beyonce") {
+		t.Errorf("latin accents are kept")
+	}
+	if Normalized("ジロー") == Normalized("シロー") {
+		t.Errorf("voiced kana %q is merged with %q", Normalized("ジロー"), Normalized("シロー"))
 	}
 }

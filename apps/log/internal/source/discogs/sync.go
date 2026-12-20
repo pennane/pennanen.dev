@@ -178,6 +178,10 @@ func (s *Syncer) withNameVariations(ctx context.Context, p *syncs.Progress, raw 
 		}
 	}
 	variations, err := s.Collection.NameVariations(ctx, artist.ID)
+	if errors.Is(err, ErrNotFound) {
+		artist.VariationsLookup, artist.NameVariations = reading.NameVariationsLookedUp, nil
+		return artist, nil
+	}
 	if err != nil {
 		p.Problem("artist %s: %v", artist.Name, err)
 		return artist, nil

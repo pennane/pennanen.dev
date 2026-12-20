@@ -8,8 +8,6 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -35,8 +33,23 @@ type Candidates struct {
 	artists map[string][]int64
 }
 
+func withoutLatinAccents(s string) string {
+	var kept []rune
+	base := ' '
+	for _, r := range norm.NFD.String(s) {
+		if unicode.Is(unicode.Mn, r) && unicode.Is(unicode.Latin, base) {
+			continue
+		}
+		if !unicode.Is(unicode.Mn, r) {
+			base = r
+		}
+		kept = append(kept, r)
+	}
+	return norm.NFC.String(string(kept))
+}
+
 func Normalized(s string) string {
-	withoutMarks, _, _ := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn))), s)
+	withoutMarks := withoutLatinAccents(s)
 	spelledOut := strings.ReplaceAll(strings.ToLower(withoutMarks), "&", " and ")
 	words := strings.FieldsFunc(spelledOut, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	return strings.Join(words, " ")
@@ -98,12 +111,46 @@ func onlyOne(itemIDs []int64) (int64, Match) {
 
 const parallelTitleSeparator = " = "
 
+var scripts = map[string]*unicode.RangeTable{
+	"latin": unicode.Latin, "cyrillic": unicode.Cyrillic, "greek": unicode.Greek,
+	"han": unicode.Han, "hiragana": unicode.Hiragana, "katakana": unicode.Katakana,
+	"hangul": unicode.Hangul, "arabic": unicode.Arabic, "hebrew": unicode.Hebrew, "thai": unicode.Thai,
+}
+
+func scriptsOf(name string) map[string]struct{} {
+	found := map[string]struct{}{}
+	for _, r := range name {
+		for script, table := range scripts {
+			if unicode.Is(table, r) {
+				found[script] = struct{}{}
+			}
+		}
+	}
+	return found
+}
+
+func inAnotherScript(name, variation string) bool {
+	ofName, ofVariation := scriptsOf(name), scriptsOf(variation)
+	if len(ofVariation) == 0 {
+		return false
+	}
+	for script := range ofVariation {
+		if _, shared := ofName[script]; shared {
+			return false
+		}
+	}
+	return true
+}
+
 func underNameElseVariations[C any](artist reading.DiscogsArtist, found func(name string) []C, with func([]C, C) []C) []C {
 	if byName := found(artist.Name); len(byName) > 0 {
 		return byName
 	}
 	var byVariations []C
 	for _, variation := range artist.NameVariations {
+		if !inAnotherScript(artist.Name, variation) {
+			continue
+		}
 		for _, candidate := range found(variation) {
 			byVariations = with(byVariations, candidate)
 		}
@@ -113,9 +160,13 @@ func underNameElseVariations[C any](artist reading.DiscogsArtist, found func(nam
 
 func (c Candidates) Album(artist reading.DiscogsArtist, title string) (int64, Match) {
 	candidates := underNameElseVariations(artist, func(name string) []albumCandidate {
+		by := normalizedArtist(name)
+		if whole := c.albums[albumKey{by: by, title: normalizedAlbumTitle(title)}]; len(whole) > 0 {
+			return whole
+		}
 		var found []albumCandidate
 		for _, parallelTitle := range strings.Split(title, parallelTitleSeparator) {
-			for _, candidate := range c.albums[albumKey{by: normalizedArtist(name), title: normalizedAlbumTitle(parallelTitle)}] {
+			for _, candidate := range c.albums[albumKey{by: by, title: normalizedAlbumTitle(parallelTitle)}] {
 				found = withAlbum(found, candidate)
 			}
 		}

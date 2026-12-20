@@ -14,9 +14,10 @@ only what ap heard, so a shelf of records would stay out of the log.
   the album by artist and title. A copy ap owns is a take on that album,
   written from outside the log by the daily Discogs sync.
 - Matches cross scripts: a release titled "Funky Stuff = ファンキー・スタッフ"
-  matches on any of its parallel titles, and an artist whose name finds
-  nothing matches on its Discogs name variations, looked up once per artist,
-  when together they find exactly one artist.
+  matches on its whole title, else on any of its parallel titles, and an
+  artist whose name finds nothing matches on its Discogs name variations
+  written in another script, looked up once per artist, when together they
+  find exactly one artist. Only Latin letters lose their accents.
 - Go measures **copies** on an album, one per copy, and on an artist, the sum
   of its albums' copies. An item with `copies` of 1 or more is shown under
   visibility `auto` and is listed, whatever its status, heard share or band.

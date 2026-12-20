@@ -172,6 +172,8 @@ func (c *Client) get(ctx context.Context, address string) ([]byte, error) {
 
 var errRateLimited = fmt.Errorf("status %d", http.StatusTooManyRequests)
 
+var ErrNotFound = fmt.Errorf("status %d", http.StatusNotFound)
+
 func (c *Client) attempt(ctx context.Context, address string) ([]byte, http.Header, error) {
 	if err := c.waitForTurn(ctx); err != nil {
 		return nil, nil, err
@@ -196,6 +198,8 @@ func (c *Client) attempt(ctx context.Context, address string) ([]byte, http.Head
 		return body, res.Header, nil
 	case http.StatusTooManyRequests:
 		return nil, res.Header, errRateLimited
+	case http.StatusNotFound:
+		return nil, res.Header, ErrNotFound
 	default:
 		return nil, res.Header, fmt.Errorf("status %d", res.StatusCode)
 	}

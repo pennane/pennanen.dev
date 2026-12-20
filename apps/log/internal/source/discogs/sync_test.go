@@ -3,6 +3,7 @@ package discogs_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -26,10 +27,14 @@ type fakeCollection struct {
 	masterRequests    int
 	nameVariations    map[int64][]string
 	variationRequests int
+	goneArtists       map[int64]struct{}
 }
 
 func (f *fakeCollection) NameVariations(_ context.Context, artistID int64) ([]string, error) {
 	f.variationRequests++
+	if _, gone := f.goneArtists[artistID]; gone {
+		return nil, fmt.Errorf("artist %d: %w", artistID, discogs.ErrNotFound)
+	}
 	return f.nameVariations[artistID], nil
 }
 
@@ -290,5 +295,15 @@ func TestARecordInAnotherScriptLandsOnItsAlbum(t *testing.T) {
 	}
 	if got, want := h.itemOf(t, record.Identity{Source: record.SourceDiscogsArtist, ExternalID: "3046567"}), h.itemOf(t, artist); got != want {
 		t.Errorf("discogs artist on item %d, want %d", got, want)
+	}
+}
+
+func TestAnArtistDiscogsDoesNotKnowIsNotLookedUpAgain(t *testing.T) {
+	h := newHarness(t, wildFrontierCopy(100))
+	h.collection.goneArtists = map[int64]struct{}{3: {}}
+	h.run(t)
+	h.run(t)
+	if h.collection.variationRequests != 1 {
+		t.Errorf("variation requests = %d, want 1", h.collection.variationRequests)
 	}
 }
