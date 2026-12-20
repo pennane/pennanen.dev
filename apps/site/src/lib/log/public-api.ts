@@ -145,11 +145,7 @@ const publicItemSchema = z.object({
     .nullish()
     .transform((sleeve) => sleeve ?? {}),
   playHistory: playHistorySchema,
-  partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined),
-  listing: z
-    .enum(['unlisted'])
-    .nullish()
-    .transform((listing) => listing ?? 'listed')
+  partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined)
 })
 
 const publicPageSchema = publicItemSchema.extend({

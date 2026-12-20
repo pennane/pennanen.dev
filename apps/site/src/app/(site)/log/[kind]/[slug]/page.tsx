@@ -228,7 +228,6 @@ const listenedWorks = (works: PublicWorks, presentation: Presentation) => ({
   title: works.title,
   items: works.items.map((work) => ({
     listed: toListed(work, presentation),
-    listing: work.listing,
     days: work.playHistory?.days ?? [],
     allTimePlays: work.playHistory?.plays ?? 0
   }))
@@ -272,8 +271,7 @@ const Parts = ({ tracklists }: { tracklists: Tracklists<Part> }) => (
 )
 
 const Works = ({ works, presentation }: { works: PublicWorks; presentation: Presentation }) => {
-  const listed = works.items.filter((work) => work.listing === 'listed')
-  const more = works.shown - listed.length
+  const more = works.shown - works.items.length
   return (
     <section>
       <Stack gap={Gap.large} alignItems="stretch">
@@ -282,7 +280,7 @@ const Works = ({ works, presentation }: { works: PublicWorks; presentation: Pres
             <h3>{works.title}</h3>
           </WrapInBox>
         </header>
-        <ItemList items={listed.map((work) => toListed(work, presentation))} />
+        <ItemList items={works.items.map((work) => toListed(work, presentation))} />
         {more > 0 && (
           <MetaLine>
             <span>
