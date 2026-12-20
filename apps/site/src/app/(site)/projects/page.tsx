@@ -12,7 +12,7 @@ const Page = async () => {
 
   return (
     <Stack className={styles.page} gap={Gap.xLarge} alignItems="stretch">
-      <h1>{'stuff ive built'}</h1>
+      <h1>{'projects'}</h1>
       <ItemGroups
         items={projects}
         getDate={(x) => x.date}

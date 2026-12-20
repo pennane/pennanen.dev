@@ -1,4 +1,4 @@
-import { Link2 } from 'lucide-react'
+import { DiscIcon, Link2 } from 'lucide-react'
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -31,6 +31,7 @@ import {
 } from '../../../../../lib/log/public-api'
 import type { Presentation } from '../../../../../lib/log/types'
 import { baseUrl } from '../../../../sitemap'
+import { formatDate } from '../../../lib'
 import { ItemList } from '../../components/ItemRow'
 import { Prose } from '../../components/Prose'
 import { ScoreParts } from '../../components/Scores'
@@ -103,13 +104,11 @@ const Pressings = ({ pressings }: { pressings: Pressing[] }) => (
         <span>{pressing.format}</span>
         {pressingNumber(pressing) && <span>{pressingNumber(pressing)}</span>}
         {pressing.pressingYear && <span>{pressing.pressingYear} pressing</span>}
-        <span>
-          <a href={pressing.link} rel="noreferrer" target="_blank">
-            Discogs ↗
-          </a>
-        </span>
+        <MetaLink href={pressing.link} icon={DiscIcon}>
+          Discogs
+        </MetaLink>
         {pressing.inCollectionSince && (
-          <span>In the collection since {pressing.inCollectionSince}</span>
+          <span>In collection since {formatDate(pressing.inCollectionSince)}</span>
         )}
         {pressing.folder && <span>In “{pressing.folder}”</span>}
       </MetaLine>
@@ -126,11 +125,7 @@ const Editions = ({ editions }: { editions: Edition[] }) => (
         <span>{edition.title}</span>
         {edition.year && <span>{edition.year}</span>}
         {edition.tracks !== undefined && <span>{edition.tracks} tracks</span>}
-        <span>
-          <a href={edition.link} rel="noreferrer" target="_blank">
-            Spotify ↗
-          </a>
-        </span>
+        <MetaLink href={edition.link} icon={Link2} />
       </MetaLine>
     ))}
   </Stack>
@@ -288,9 +283,13 @@ export default async function ItemPage({ params }: { params: Params }) {
         <Stack gap={Gap.large} alignItems="stretch">
           <nav className={logStyles.crumbs}>
             <Link href="/log">log</Link>
-            <span aria-hidden>/</span>
+            <span className={logStyles.divider} aria-hidden>
+              /
+            </span>
             <KindLink place={place} title={kindTitle(presentation, item.kind)} />
-            <span aria-hidden>/</span>
+            <span className={logStyles.divider} aria-hidden>
+              /
+            </span>
           </nav>
           <Neighbours place={place} spot="top" />
           <div className={styles.heading} data-shape={picture?.shape}>

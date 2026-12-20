@@ -12,7 +12,7 @@ export default function Blog() {
 
   return (
     <Stack className={styles.page} gap={Gap.xLarge} alignItems="stretch">
-      <h1>{'quick write-ups'}</h1>
+      <h1>{'entries'}</h1>
       <ItemGroups
         items={posts}
         getDate={(x) => x.metadata.date}

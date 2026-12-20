@@ -115,10 +115,16 @@
   gap: 0.4rem;
   font-size: 0.875rem;
   color: var(--foreground-secondary);
+  text-box: trim-both cap alphabetic;
+  align-items: center;
 }
 
 .crumbs a {
   font-weight: 500;
+}
+
+.crumbs .divider {
+  text-box: trim-end cap alphabetic;
 }
 
 .empty {

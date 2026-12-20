@@ -62,7 +62,6 @@
 }
 
 .neighboursTop {
-  margin-top: -0.5rem;
 }
 
 .neighboursBottom {
@@ -74,7 +73,6 @@
 .previous,
 .next {
   display: block;
-  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

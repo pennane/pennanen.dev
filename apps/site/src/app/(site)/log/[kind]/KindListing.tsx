@@ -3,14 +3,14 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Gap, Stack } from '../../../../components/Stack'
 import { pagesOf } from '../../../../lib/log/paging'
+import { isPublicKind, kindTitle, toListed } from '../../../../lib/log/present'
 import { logPublic, type Reach, type TimelineWant } from '../../../../lib/log/public-api'
 import type { Presentation } from '../../../../lib/log/types'
-import { isPublicKind, kindTitle, toListed } from '../../../../lib/log/present'
 import { Prose } from '../components/Prose'
 import logStyles from '../components/log.module.css'
 import { DefaultBoard, KindBrowser } from './KindBrowser'
-import styles from './kind.module.css'
 import { pageHref } from './Pager'
+import styles from './kind.module.css'
 
 export const reachBase = (kind: string, reach: Reach) =>
   reach === 'listed' ? `/log/${kind}` : `/log/${kind}/every`
@@ -72,16 +72,22 @@ export const KindListing = async ({
     <Stack gap={Gap.large} alignItems="stretch">
       <nav className={logStyles.crumbs}>
         <Link href="/log">log</Link>
-        <span aria-hidden>/</span>
+        <span className={logStyles.divider} aria-hidden>
+          /
+        </span>
         {page > 1 && (
           <>
             <Link href={pageHref(base, 1)}>{heading}</Link>
-            <span aria-hidden>/</span>
+            <span className={logStyles.divider} aria-hidden>
+              /
+            </span>
           </>
         )}
       </nav>
-      <h1>{page > 1 ? `${heading}, page ${page}` : heading}</h1>
-      {page === 1 && reach === 'listed' && description && <Prose markdown={description} />}
+      <Stack gap={Gap.small}>
+        <h1>{page > 1 ? `${heading}, page ${page}` : heading}</h1>
+        {page === 1 && reach === 'listed' && description && <Prose markdown={description} />}
+      </Stack>
       {items.length === 0 && tiered.length === 0 ? (
         <>
           {reachSwitch}
