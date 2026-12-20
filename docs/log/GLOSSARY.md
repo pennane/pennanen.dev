@@ -286,15 +286,19 @@ outside, crowd and activity axes._
 
 **Listening** — how much ap listened to an album or artist lately: decayed
 plays, where each play counts half as much for every half-life it is older,
-measured from now. Albums count full listens (each play / the track count
-of the edition it was played on, or the album's largest when that edition's
-is unknown), artists the plays of the tracks they are `by`. Stored in thousandths,
-only ap sees it. _Replaces the `spotify-listening` claim._
+measured from now. Albums count full listens, with each song's plays
+decayed; artists the plays of the tracks they are `by`. Stored in
+thousandths, only ap sees it. _Replaces the `spotify-listening` claim._
 
 **Half-life** — set per kind in admin; albums 1 year, artists 91 days.
 
 **Listens** — plays for artists, full listens for albums, counted in total
 and in the last 90 days, without decay. Stored in thousandths.
+
+**Full listen** — an album has as many full listens as the plays that 80% of
+its songs reach, on the edition where that is highest. A song's plays are
+its own plus the same song's on any edition; songs ap marked listened are
+left out.
 
 **Band** — when and how much ap listened to an album or artist, one of six,
 best first: akuutti (`Acute`, in the last 90 days), vanha kunnon

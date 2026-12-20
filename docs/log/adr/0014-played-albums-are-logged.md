@@ -65,9 +65,9 @@ heard once.
   Deluxe Edition" is "In Utero". The album is titled without its marks.
   Discogs matches albums on the same title. Editions already logged apart
   fold into one; the one ap wrote on is kept, under the shorter slug. When
-  ap wrote on more than one, they stay apart as an overlap. A play counts
-  as a full listen over its own edition's track count, so a long reissue
-  does not thin out the plays of the original. The album page
+  ap wrote on more than one, they stay apart as an overlap. Full listens are
+  the plays that 80% of an edition's songs reach, a song's plays counted
+  across every edition, and the album takes its best edition's. The album page
   shows one tracklist per edition, as tabs titled with the edition and its
   track count, each with its year and Spotify link. The first tab is the
   edition with the most plays; with none, the earliest, then the shortest.
