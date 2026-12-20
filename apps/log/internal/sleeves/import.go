@@ -11,7 +11,6 @@ import (
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
-	"github.com/pennane/pennanen.dev/apps/log/internal/source/discogs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 )
 
@@ -80,7 +79,7 @@ func parseFileName(name string) (fileName, Outcome) {
 }
 
 func normalizedTitle(title string) string {
-	return discogs.Normalized(reading.ReleaseTitle(title))
+	return reading.Normalized(reading.ReleaseTitle(title))
 }
 
 func titlesOf(release store.OwnedRelease) []string {
@@ -92,9 +91,9 @@ func titlesOf(release store.OwnedRelease) []string {
 }
 
 func artistsOf(release store.OwnedRelease) []string {
-	names := []string{discogs.Normalized(strings.Join(release.Artists, bothArtists))}
+	names := []string{reading.Normalized(strings.Join(release.Artists, bothArtists))}
 	for _, artist := range release.Artists {
-		names = append(names, discogs.Normalized(artist))
+		names = append(names, reading.Normalized(artist))
 	}
 	return names
 }
@@ -103,7 +102,7 @@ func (f fileName) fits(release store.OwnedRelease) bool {
 	if !slices.Contains(titlesOf(release), normalizedTitle(f.title)) {
 		return false
 	}
-	return f.artist == "" || slices.Contains(artistsOf(release), discogs.Normalized(f.artist))
+	return f.artist == "" || slices.Contains(artistsOf(release), reading.Normalized(f.artist))
 }
 
 func albumsFitting(f fileName, owned []store.OwnedAlbum) []store.OwnedAlbum {

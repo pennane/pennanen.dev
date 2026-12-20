@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-const DeriveVersion = 8
+const DeriveVersion = 9
 
 var ErrNotFound = errors.New("not found")
 

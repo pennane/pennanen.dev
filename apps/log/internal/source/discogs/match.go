@@ -8,7 +8,6 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
-	"golang.org/x/text/unicode/norm"
 )
 
 type Match int
@@ -33,44 +32,22 @@ type Candidates struct {
 	artists map[string][]int64
 }
 
-func withoutLatinAccents(s string) string {
-	var kept []rune
-	base := ' '
-	for _, r := range norm.NFD.String(s) {
-		if unicode.Is(unicode.Mn, r) && unicode.Is(unicode.Latin, base) {
-			continue
-		}
-		if !unicode.Is(unicode.Mn, r) {
-			base = r
-		}
-		kept = append(kept, r)
-	}
-	return norm.NFC.String(string(kept))
-}
-
-func Normalized(s string) string {
-	withoutMarks := withoutLatinAccents(s)
-	spelledOut := strings.ReplaceAll(strings.ToLower(withoutMarks), "&", " and ")
-	words := strings.FieldsFunc(spelledOut, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	return strings.Join(words, " ")
-}
-
 func normalizedArtist(name string) string {
-	return Normalized(reading.DiscogsArtistName(strings.TrimSpace(name)))
+	return reading.Normalized(reading.DiscogsArtistName(strings.TrimSpace(name)))
 }
 
 func normalizedAlbumTitle(title string) string {
-	return Normalized(reading.ReleaseTitle(title))
+	return reading.Normalized(reading.ReleaseTitle(title))
 }
 
 func NewCandidates(known []store.Known) Candidates {
 	c := Candidates{albums: map[albumKey][]albumCandidate{}, artists: map[string][]int64{}}
 	for _, k := range known {
 		if k.By != "" {
-			key := albumKey{by: Normalized(k.By), title: normalizedAlbumTitle(k.Title)}
+			key := albumKey{by: reading.Normalized(k.By), title: normalizedAlbumTitle(k.Title)}
 			c.albums[key] = withAlbum(c.albums[key], albumCandidate{itemID: k.ItemID, albumType: k.AlbumType})
 		}
-		name := Normalized(k.Title)
+		name := reading.Normalized(k.Title)
 		c.artists[name] = withItem(c.artists[name], k.ItemID)
 	}
 	return c

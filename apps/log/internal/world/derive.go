@@ -125,7 +125,7 @@ func discogsArtistLinks(release record.Identity, reading map[string]any) []Asser
 
 func releaseOf(album map[string]any) []record.Identity {
 	artistIDs := stringsOf(album["artist_ids"])
-	title := strings.Join(strings.Fields(strings.ToLower(reading.ReleaseTitle(stringOf(album["title"])))), " ")
+	title := reading.Normalized(reading.ReleaseTitle(stringOf(album["title"])))
 	albumType := stringOf(album["album_type"])
 	if len(artistIDs) == 0 || title == "" || albumType == "" {
 		return []record.Identity{}

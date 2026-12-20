@@ -12,7 +12,7 @@ func named(name string, variations ...string) reading.DiscogsArtist {
 }
 
 func TestNormalizedIgnoresCaseAccentsAndPunctuation(t *testing.T) {
-	if got, want := Normalized("Beyoncé & Jay-Z"), Normalized("beyonce and jay z"); got != want {
+	if got, want := reading.Normalized("Beyoncé & Jay-Z"), reading.Normalized("beyonce and jay z"); got != want {
 		t.Errorf("Normalized = %q, want %q", got, want)
 	}
 }
@@ -117,10 +117,10 @@ func TestTheWholeTitleIsTriedBeforeItsParallelTitles(t *testing.T) {
 }
 
 func TestOnlyLatinLettersLoseTheirAccents(t *testing.T) {
-	if Normalized("Beyoncé") != Normalized("Beyonce") {
+	if reading.Normalized("Beyoncé") != reading.Normalized("Beyonce") {
 		t.Errorf("latin accents are kept")
 	}
-	if Normalized("ジロー") == Normalized("シロー") {
-		t.Errorf("voiced kana %q is merged with %q", Normalized("ジロー"), Normalized("シロー"))
+	if reading.Normalized("ジロー") == reading.Normalized("シロー") {
+		t.Errorf("voiced kana %q is merged with %q", reading.Normalized("ジロー"), reading.Normalized("シロー"))
 	}
 }

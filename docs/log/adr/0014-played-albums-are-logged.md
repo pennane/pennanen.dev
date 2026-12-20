@@ -81,7 +81,9 @@ heard once.
 - About 9,000 releases get fetched once, 1,000 a sync; stripping the
   markets more than pays for their size.
 - An edition titled apart only by edition marks ("Deluxe Edition",
-  "Remastered") is one album with the rest; its tracks are still their own
+  "Remastered"), case, punctuation or accents ("leaving meaning." and
+  "Leaving Meaning", a re-upload Spotify no longer shows in search) is one
+  album with the rest; its tracks are still their own
   recordings when their ISRCs differ. A remix, live, soundtrack, cast,
   international, acoustic, instrumental, demo or re-recorded ("Taylor's
   Version") release keeps its own album, as does any other bracket.

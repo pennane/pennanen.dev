@@ -166,3 +166,22 @@ func TestReleasesTitledApartByOtherMarksStayApart(t *testing.T) {
 		}
 	}
 }
+
+func TestReleasesTitledApartByCaseOrPunctuationAreOneAlbum(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"leaving meaning.", "Leaving Meaning"},
+		{"...And Justice for All", "…And Justice For All (Remastered)"},
+		{"“Heroes” (2017 Remaster)", "Heroes (1999 Remaster)"},
+		{"Let's Dance", "Let’s Dance (2018 Remaster)"},
+	} {
+		f := newFixture(t)
+		first := f.put("spotify-album:e1", albumNamed("e1", pair[0]))
+		f.settle(first)
+		second := f.put("spotify-album:e2", albumNamed("e2", pair[1]))
+		f.settle(second)
+
+		if f.itemOf(first) != f.itemOf(second) || f.count("item") != 1 {
+			t.Errorf("%q and %q: items = %d", pair[0], pair[1], f.count("item"))
+		}
+	}
+}
