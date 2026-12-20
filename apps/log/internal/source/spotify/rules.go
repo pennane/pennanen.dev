@@ -288,83 +288,118 @@ type editionSongs struct {
 }
 
 type songTallies struct {
-	editions []editionSongs
-	plays    map[int64][]play
+	editions  []editionSongs
+	plays     []play
+	playAs    []int32
+	tallyOfAs []int64
 }
 
-func songTalliesOf(editions []edition, r records, markedListened []int64) songTallies {
-	marked := map[int64]struct{}{}
-	for _, itemID := range markedListened {
-		marked[itemID] = struct{}{}
+const untallied = -1
+
+type songTallying struct {
+	items     identities
+	marked    map[int64]struct{}
+	byTrack   map[string][]int32
+	byTitle   map[titleOnAlbum][]int32
+	playedAs  []playedAs
+	nextTally int64
+	tallies   songTallies
+}
+
+func newSongTallying(r records, markedListened []int64) *songTallying {
+	s := &songTallying{
+		items:   r.items,
+		marked:  map[int64]struct{}{},
+		byTrack: map[string][]int32{},
+		byTitle: map[titleOnAlbum][]int32{},
+		tallies: songTallies{plays: r.plays, playAs: make([]int32, len(r.plays))},
 	}
-	playsAs := map[playedAs][]play{}
-	byTrack := map[string][]playedAs{}
-	byTitle := map[titleOnAlbum][]playedAs{}
-	for _, p := range r.plays {
+	for _, itemID := range markedListened {
+		s.marked[itemID] = struct{}{}
+	}
+	asOf := map[playedAs]int32{}
+	for i, p := range r.plays {
 		as := playedAs{album: p.album, track: p.track}
 		albumID, known := r.items.albums[p.album]
 		if known && p.title != "" {
 			as.song = songOf(p.title)
 		}
-		if _, seen := playsAs[as]; !seen {
-			byTrack[as.track] = append(byTrack[as.track], as)
+		index, seen := asOf[as]
+		if !seen {
+			index = int32(len(s.playedAs))
+			asOf[as] = index
+			s.playedAs = append(s.playedAs, as)
+			s.tallies.tallyOfAs = append(s.tallies.tallyOfAs, untallied)
+			s.byTrack[as.track] = append(s.byTrack[as.track], index)
 			if as.song != "" {
 				key := titleOnAlbum{albumID, as.song}
-				byTitle[key] = append(byTitle[key], as)
+				s.byTitle[key] = append(s.byTitle[key], index)
 			}
 		}
-		playsAs[as] = append(playsAs[as], p)
+		s.tallies.playAs[i] = index
 	}
-	tallies := songTallies{plays: map[int64][]play{}}
-	tallyOf := map[playedAs]int64{}
-	tally := func(as playedAs) int64 {
-		if id, known := tallyOf[as]; known {
-			return id
-		}
-		id := int64(len(tallyOf))
-		tallyOf[as] = id
-		tallies.plays[id] = playsAs[as]
-		return id
-	}
-	for _, e := range editions {
-		ownTracks := map[string]struct{}{}
-		for _, t := range e.tracks {
-			ownTracks[t.spotifyID] = struct{}{}
-		}
-		var songs []countedSong
-		for _, t := range tracksThatCount(e) {
-			song := countedSong{marking: heardByPlays}
-			if itemID, known := r.items.tracks[t.spotifyID]; known {
-				if _, isMarked := marked[itemID]; isMarked {
-					song.marking = markedListenedByAp
-				}
-			}
-			for _, as := range byTrack[t.spotifyID] {
-				song.tallies = append(song.tallies, tally(as))
-			}
-			if t.title != "" {
-				for _, as := range byTitle[titleOnAlbum{e.albumID, songOf(t.title)}] {
-					if _, onThisEdition := ownTracks[as.track]; !onThisEdition {
-						song.tallies = append(song.tallies, tally(as))
-					}
-				}
-			}
-			songs = append(songs, song)
-		}
-		if len(songs) > 0 {
-			tallies.editions = append(tallies.editions, editionSongs{albumID: e.albumID, songs: songs})
-		}
-	}
-	return tallies
+	return s
 }
 
-func (t songTallies) weighed(weigh func(play) float64) map[int64]float64 {
-	sums := map[int64]float64{}
-	for tally, plays := range t.plays {
-		for _, p := range plays {
-			sums[tally] += weigh(p)
+func (s *songTallying) tally(as int32) int64 {
+	if id := s.tallies.tallyOfAs[as]; id != untallied {
+		return id
+	}
+	id := s.nextTally
+	s.nextTally++
+	s.tallies.tallyOfAs[as] = id
+	return id
+}
+
+func (s *songTallying) add(e edition) {
+	ownTracks := map[string]struct{}{}
+	for _, t := range e.tracks {
+		ownTracks[t.spotifyID] = struct{}{}
+	}
+	var songs []countedSong
+	for _, t := range tracksThatCount(e) {
+		song := countedSong{marking: heardByPlays}
+		if itemID, known := s.items.tracks[t.spotifyID]; known {
+			if _, isMarked := s.marked[itemID]; isMarked {
+				song.marking = markedListenedByAp
+			}
+		}
+		for _, as := range s.byTrack[t.spotifyID] {
+			song.tallies = append(song.tallies, s.tally(as))
+		}
+		if t.title != "" {
+			for _, as := range s.byTitle[titleOnAlbum{e.albumID, songOf(t.title)}] {
+				if _, onThisEdition := ownTracks[s.playedAs[as].track]; !onThisEdition {
+					song.tallies = append(song.tallies, s.tally(as))
+				}
+			}
+		}
+		songs = append(songs, song)
+	}
+	if len(songs) > 0 {
+		s.tallies.editions = append(s.tallies.editions, editionSongs{albumID: e.albumID, songs: songs})
+	}
+}
+
+func songTalliesOf(editions []edition, r records, markedListened []int64) songTallies {
+	tallying := newSongTallying(r, markedListened)
+	for _, e := range editions {
+		tallying.add(e)
+	}
+	return tallying.tallies
+}
+
+func (t songTallies) eachTallied(each func(tally int64, p play)) {
+	for i, p := range t.plays {
+		if tally := t.tallyOfAs[t.playAs[i]]; tally != untallied {
+			each(tally, p)
 		}
 	}
+}
+
+func (t songTallies) weighed(weigh func(at string) float64) map[int64]float64 {
+	sums := map[int64]float64{}
+	t.eachTallied(func(tally int64, p play) { sums[tally] += weigh(p.at) })
 	return sums
 }
 
@@ -396,7 +431,7 @@ func (t songTallies) fullListens(tallies map[int64]float64) map[int64]float64 {
 	return best
 }
 
-func everyPlay(play) float64 { return 1 }
+func everyPlay(string) float64 { return 1 }
 
 func (t songTallies) wholeListening() map[int64]wholeListening {
 	plays := t.weighed(everyPlay)
@@ -533,7 +568,7 @@ func loadAndPropose(ctx context.Context, q record.Queryer) ([]rule.Proposal, err
 	return propose(r, links, releases), nil
 }
 
-func editionsOfAlbums(ctx context.Context, q record.Queryer) ([]edition, error) {
+func eachEditionOfAlbums(ctx context.Context, q record.Queryer, add func(edition)) error {
 	rows, err := q.QueryContext(ctx, `
 		SELECT ai.item_id, ai.external_id, json_extract(t.value, '$.spotify_id'), coalesce(json_extract(t.value, '$.title'), ''), coalesce(json_extract(t.value, '$.duration'), ?)
 		FROM item_identity ai
@@ -542,26 +577,46 @@ func editionsOfAlbums(ctx context.Context, q record.Queryer) ([]edition, error) 
 		WHERE ai.source = ?
 		ORDER BY ai.item_id, ai.external_id, t.key`, shortestHeardTrackSeconds, record.SourceSpotifyAlbum)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	editions := []edition{}
-	var lastEdition string
+	var current edition
+	var currentID string
 	for rows.Next() {
 		var albumID int64
 		var editionID string
 		var track editionTrack
 		if err := rows.Scan(&albumID, &editionID, &track.spotifyID, &track.title, &track.seconds); err != nil {
-			return nil, err
+			return err
 		}
-		if editionID != lastEdition || len(editions) == 0 {
-			editions = append(editions, edition{albumID: albumID})
-			lastEdition = editionID
+		if editionID != currentID || current.tracks == nil {
+			if current.tracks != nil {
+				add(current)
+			}
+			current = edition{albumID: albumID}
+			currentID = editionID
 		}
-		last := &editions[len(editions)-1]
-		last.tracks = append(last.tracks, track)
+		current.tracks = append(current.tracks, track)
 	}
-	return editions, rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if current.tracks != nil {
+		add(current)
+	}
+	return nil
+}
+
+func songTalliesFrom(ctx context.Context, q record.Queryer, r records) (songTallies, error) {
+	markedListened, err := tracksApMarkedListened(ctx, q)
+	if err != nil {
+		return songTallies{}, err
+	}
+	tallying := newSongTallying(r, markedListened)
+	if err := eachEditionOfAlbums(ctx, q, tallying.add); err != nil {
+		return songTallies{}, err
+	}
+	return tallying.tallies, nil
 }
 
 func releasesOfTracks(ctx context.Context, q record.Queryer) ([]release, error) {
@@ -623,52 +678,54 @@ func loadListened(ctx context.Context, q record.Queryer, now time.Time) (rule.Li
 	if err != nil {
 		return rule.Listened{}, err
 	}
-	editions, err := editionsOfAlbums(ctx, q)
+	albums, err := songTalliesFrom(ctx, q, r)
 	if err != nil {
 		return rule.Listened{}, err
 	}
-	markedListened, err := tracksApMarkedListened(ctx, q)
-	if err != nil {
-		return rule.Listened{}, err
-	}
-	return listenedPlays(r, songTalliesOf(editions, r, markedListened), now), nil
+	return listenedPlays(r, albums, now), nil
 }
 
 func listenedPlays(r records, albums songTallies, now time.Time) rule.Listened {
-	listened := rule.Listened{
+	every := make([]time.Time, 0, len(r.plays))
+	credits := 0
+	forArtistPlays(r, func(play, int64) { credits++ }, anyPlay)
+	artists := make([]timeline.Play, 0, credits)
+	forArtistPlays(r, func(p play, artistID int64) {
+		artists = append(artists, timeline.Play{Tally: artistID, At: playedAt(p.at, now), Plays: 1})
+	}, func(p play) {
+		every = append(every, playedAt(p.at, now))
+	})
+	return rule.Listened{
 		ByKind: map[string]timeline.Listening{
-			kind.Artist: {Plays: artistPlays(r, now), Scores: timeline.TalliedByItem},
+			kind.Artist: {Plays: artists, Scores: timeline.TalliedByItem},
 			kind.Album:  albumSongPlays(albums, now),
 		},
-		Every: make([]time.Time, 0, len(r.plays)),
+		Every: every,
 	}
-	for _, p := range r.plays {
-		listened.Every = append(listened.Every, playedAt(p.at, now))
-	}
-	return listened
 }
 
 func albumSongPlays(t songTallies, now time.Time) timeline.Listening {
-	var plays []timeline.Play
-	for _, song := range slices.Sorted(maps.Keys(t.plays)) {
-		for _, p := range t.plays[song] {
-			plays = append(plays, timeline.Play{Tally: song, At: playedAt(p.at, now), Plays: 1})
-		}
-	}
+	tallied := 0
+	t.eachTallied(func(int64, play) { tallied++ })
+	plays := make([]timeline.Play, 0, tallied)
+	t.eachTallied(func(tally int64, p play) {
+		plays = append(plays, timeline.Play{Tally: tally, At: playedAt(p.at, now), Plays: 1})
+	})
 	return timeline.Listening{Plays: plays, Scores: t.fullListens}
 }
 
-func artistPlays(r records, now time.Time) []timeline.Play {
-	var plays []timeline.Play
+func anyPlay(play) {}
+
+func forArtistPlays(r records, credited func(p play, artistID int64), played func(p play)) {
 	creditedOn := leadingArtistsOnTracks(r.credits)
 	for _, p := range r.plays {
+		played(p)
 		if trackID, known := r.items.tracks[p.track]; known {
 			for _, artistID := range creditedOn[trackID] {
-				plays = append(plays, timeline.Play{Tally: artistID, At: playedAt(p.at, now), Plays: 1})
+				credited(p, artistID)
 			}
 		}
 	}
-	return plays
 }
 
 func measure(ctx context.Context, q record.Queryer, w rule.Weighing) ([]rule.Measure, error) {
@@ -676,15 +733,10 @@ func measure(ctx context.Context, q record.Queryer, w rule.Weighing) ([]rule.Mea
 	if err != nil {
 		return nil, err
 	}
-	editions, err := editionsOfAlbums(ctx, q)
+	albums, err := songTalliesFrom(ctx, q, r)
 	if err != nil {
 		return nil, err
 	}
-	markedListened, err := tracksApMarkedListened(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	albums := songTalliesOf(editions, r, markedListened)
 	measures := slices.Concat(trackMeasures(r), albumMeasures(r), artistMeasures(r), wholeListeningMeasures(albums), listeningMeasures(r, albums, w), listensMeasures(r, albums, w.Now))
 	slices.SortFunc(measures, inMeasureOrder)
 	return measures, nil
@@ -693,13 +745,13 @@ func measure(ctx context.Context, q record.Queryer, w rule.Weighing) ([]rule.Mea
 func listeningMeasures(r records, albums songTallies, w rule.Weighing) []rule.Measure {
 	scores := map[int64]float64{}
 	if halfLife, weighed := w.HalfLives[kind.Artist]; weighed {
-		for _, p := range artistPlays(r, w.Now) {
-			scores[p.Tally] += p.Plays * faded(p.At, w.Now, halfLife)
-		}
+		forArtistPlays(r, func(p play, artistID int64) {
+			scores[artistID] += faded(playedAt(p.at, w.Now), w.Now, halfLife)
+		}, anyPlay)
 	}
 	if halfLife, weighed := w.HalfLives[kind.Album]; weighed {
-		maps.Copy(scores, albums.fullListens(albums.weighed(func(p play) float64 {
-			return faded(playedAt(p.at, w.Now), w.Now, halfLife)
+		maps.Copy(scores, albums.fullListens(albums.weighed(func(at string) float64 {
+			return faded(playedAt(at, w.Now), w.Now, halfLife)
 		})))
 	}
 	var measures []rule.Measure
@@ -719,23 +771,18 @@ func isRecent(at string, recentSince time.Time) bool {
 
 func listensMeasures(r records, albums songTallies, now time.Time) []rule.Measure {
 	recentSince := now.AddDate(0, 0, -kind.RecentListeningDays)
-	recentPlay := func(p play) float64 {
-		if isRecent(p.at, recentSince) {
+	recentPlay := func(at string) float64 {
+		if isRecent(at, recentSince) {
 			return 1
 		}
 		return 0
 	}
 	total := albums.fullListens(albums.weighed(everyPlay))
 	recent := albums.fullListens(albums.weighed(recentPlay))
-	creditedOn := leadingArtistsOnTracks(r.credits)
-	for _, p := range r.plays {
-		if trackID, known := r.items.tracks[p.track]; known {
-			for _, artistID := range creditedOn[trackID] {
-				total[artistID]++
-				recent[artistID] += recentPlay(p)
-			}
-		}
-	}
+	forArtistPlays(r, func(p play, artistID int64) {
+		total[artistID]++
+		recent[artistID] += recentPlay(p.at)
+	}, anyPlay)
 	var measures []rule.Measure
 	for itemID, count := range total {
 		if value := inThousandths(count); value > 0 {
@@ -805,15 +852,8 @@ func albumMeasures(r records) []rule.Measure {
 }
 
 func artistMeasures(r records) []rule.Measure {
-	creditedOn := leadingArtistsOnTracks(r.credits)
 	plays := map[int64]int64{}
-	for _, p := range r.plays {
-		if trackID, known := r.items.tracks[p.track]; known {
-			for _, artistID := range creditedOn[trackID] {
-				plays[artistID]++
-			}
-		}
-	}
+	forArtistPlays(r, func(_ play, artistID int64) { plays[artistID]++ }, anyPlay)
 	var measures []rule.Measure
 	for itemID, count := range plays {
 		measures = append(measures, rule.Measure{ItemID: itemID, Field: kind.FieldPlays, Value: count})

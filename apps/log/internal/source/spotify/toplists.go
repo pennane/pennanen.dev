@@ -3,6 +3,7 @@ package spotify
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -71,16 +72,19 @@ func newestList[E any](lists []topList[E], timeRange TimeRange) []topList[E] {
 func loadRecords(ctx context.Context, q record.Queryer) (records, error) {
 	var r records
 	var err error
+	shared := sharedStrings{}
 	if r.saves, err = savesOfAlbums(ctx, q); err != nil {
 		return records{}, err
 	}
-	if r.plays, err = playsOfTracks(ctx, q); err != nil {
+	if r.plays, err = playsOfTracks(ctx, q, shared); err != nil {
 		return records{}, err
 	}
-	if r.trackLists, err = topLists[topTrackEntry](ctx, q, record.SignalTopTrackList); err != nil {
+	if r.trackLists, err = topLists(ctx, q, record.SignalTopTrackList, func(e *topTrackEntry) {
+		e.Track, e.Album = shared.ofText(e.Track), shared.ofText(e.Album)
+	}); err != nil {
 		return records{}, err
 	}
-	if r.artistLists, err = topLists[string](ctx, q, record.SignalTopArtistList); err != nil {
+	if r.artistLists, err = topLists(ctx, q, record.SignalTopArtistList, func(e *string) { *e = shared.ofText(*e) }); err != nil {
 		return records{}, err
 	}
 	if r.checked, err = checkedDaysOfTopLists(ctx, q); err != nil {
@@ -116,25 +120,49 @@ func savesOfAlbums(ctx context.Context, q record.Queryer) ([]save, error) {
 	return saves, rows.Err()
 }
 
-func playsOfTracks(ctx context.Context, q record.Queryer) ([]play, error) {
+const playsOfTracksWhere = `FROM record_observation WHERE source = ? AND signal = ? AND about_source = ?`
+
+func playsOfTracks(ctx context.Context, q record.Queryer, shared sharedStrings) ([]play, error) {
+	var count int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) `+playsOfTracksWhere, ObservationSource, record.SignalPlay, record.SourceSpotifyTrackID).Scan(&count); err != nil {
+		return nil, err
+	}
 	rows, err := q.QueryContext(ctx, `
-		SELECT about_external_id, coalesce(json_extract(data, '$.albumId'), ''), coalesce(json_extract(data, '$.trackName'), ''), observed_at FROM record_observation
-		WHERE source = ? AND signal = ? AND about_source = ?
+		SELECT about_external_id, coalesce(json_extract(data, '$.albumId'), ''), coalesce(json_extract(data, '$.trackName'), ''), observed_at `+playsOfTracksWhere+`
 		ORDER BY observed_at, id`,
 		ObservationSource, record.SignalPlay, record.SourceSpotifyTrackID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	plays := []play{}
+	plays := make([]play, 0, count)
+	var track, album, title sql.RawBytes
 	for rows.Next() {
 		var p play
-		if err := rows.Scan(&p.track, &p.album, &p.title, &p.at); err != nil {
+		if err := rows.Scan(&track, &album, &title, &p.at); err != nil {
 			return nil, err
 		}
+		p.track, p.album, p.title = shared.of(track), shared.of(album), shared.of(title)
 		plays = append(plays, p)
 	}
 	return plays, rows.Err()
+}
+
+type sharedStrings map[string]string
+
+func (shared sharedStrings) of(b []byte) string {
+	if s, seen := shared[string(b)]; seen {
+		return s
+	}
+	return shared.ofText(string(b))
+}
+
+func (shared sharedStrings) ofText(s string) string {
+	if known, seen := shared[s]; seen {
+		return known
+	}
+	shared[s] = s
+	return s
 }
 
 type storedTopList[E any] struct {
@@ -143,7 +171,7 @@ type storedTopList[E any] struct {
 	Entries []*E      `json:"entries"`
 }
 
-func topLists[E any](ctx context.Context, q record.Queryer, signal string) ([]topList[E], error) {
+func topLists[E any](ctx context.Context, q record.Queryer, signal string, share func(*E)) ([]topList[E], error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT key, observed_at, data FROM record_observation
 		WHERE source = ? AND signal = ?
@@ -163,6 +191,11 @@ func topLists[E any](ctx context.Context, q record.Queryer, signal string) ([]to
 		var stored storedTopList[E]
 		if err := json.Unmarshal(data, &stored); err != nil {
 			return nil, fmt.Errorf("top list %s: %w", key, err)
+		}
+		for _, entry := range stored.Entries {
+			if entry != nil {
+				share(entry)
+			}
 		}
 		lists = append(lists, topList[E]{timeRange: stored.Range, day: stored.Day, at: at, entries: stored.Entries})
 	}
