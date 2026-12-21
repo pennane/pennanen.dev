@@ -23,7 +23,8 @@ import {
   trackListeningOf,
   formatPartialDate,
   listField,
-  TITLE_LINE_FIELDS
+  TITLE_LINE_FIELDS,
+  titleLinesOf
 } from '../../../../../lib/log/present'
 import {
   logPublic,
@@ -273,6 +274,8 @@ const Works = ({ works, presentation }: { works: PublicWorks; presentation: Pres
 
 const BOOK = 'book'
 
+const ORIGINAL_TITLE_FIELD = 'original_title'
+
 const SHOWN_IN_THE_TITLES = [...TITLE_LINE_FIELDS, 'authors', 'translators']
 
 type PageShape = 'thing' | 'one-version' | 'versions'
@@ -301,10 +304,12 @@ const ByLine = ({ item }: { item: PublicPage }) =>
   ) : null
 
 const Titles = ({ item, shape }: { item: PublicPage; shape: PageShape }) => {
+  const lines = titleLinesOf({ ...item.fields, title: titleOf(item) })
   if (shape === 'thing')
     return (
       <>
         <h1>{titleOf(item)}</h1>
+        {lines.original && <p className={styles.titleLine}>{lines.original}</p>}
         <ByLine item={item} />
       </>
     )
@@ -319,7 +324,7 @@ const Titles = ({ item, shape }: { item: PublicPage; shape: PageShape }) => {
 
 const factsOf = (item: PublicPage, shape: PageShape, presentation: Presentation) => {
   const facts = pageFieldsOf(item, presentation)
-  if (shape === 'thing') return facts
+  if (shape === 'thing') return facts.filter(({ key }) => key !== ORIGINAL_TITLE_FIELD)
   if (shape === 'versions') return []
   return facts.filter(({ key }) => !SHOWN_IN_THE_TITLES.includes(key))
 }
