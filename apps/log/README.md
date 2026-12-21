@@ -44,8 +44,8 @@ Admin routes need `Authorization: Bearer $LOG_ADMIN_TOKEN`.
 | `GET /admin/items?kind=&status=&visibility=&hint=&tag=&q=&needs=score` | items with verdicts and entries; `needs=score` lists played entries with no score, `needs=match` (with `kind`) unmatched ones |
 | `POST /admin/items` | `{kind, title, fields}` |
 | `GET /admin/items/{id}` | item with claims and relations |
-| `DELETE /admin/items/{id}` | |
-| `PATCH /admin/items/{id}/fields` | override fields; `null` removes |
+| `DELETE /admin/items/{id}` | only an item made by hand; a book added by hand goes with its edition, credits, version and contents, and its work when nothing else is linked to it; a book with a row from a book site is 422 |
+| `PATCH /admin/items/{id}/fields` | override fields; `null` removes; a book's English title, original title and first year are saved on its work |
 | `PATCH /admin/items/{id}/entry` | `{status, visibility, blurb, prose, timeSpent, scores: {axis: division}, addTags, removeTags}`; prose is Markdown; a new division joins the bottom of it, `dismissed` clears scores |
 | `PUT /admin/items/{id}/place` | `{division, index}` on the ranked axis; index 0 is the top of the division |
 | `POST /admin/entries/change` | `{itemIds, change}` for bulk triage |
@@ -63,6 +63,14 @@ Admin routes need `Authorization: Bearer $LOG_ADMIN_TOKEN`.
 | `PUT /admin/books/{id}/credits` | `{main, with}`: credits settled by ap for every version of the work, then the author rule runs; answers `{main, with, settledBy}`; an empty main name, a blank name or a person named twice is 422, an item that is not a book 422 |
 | `GET /admin/books/unchecked-titles` | `[{workId, itemId, title, authors, englishTitle, originalTitle, firstYear}]`: each work once, while a title it shows is not ap's or its first year comes from Open Library (it may be a translation's); `itemId`, `title` and `authors` are of a version that is not dismissed, and a title or year nobody knows is left out |
 | `POST /admin/books/{id}/titles/accept` | the work's id: the titles and first year it shows become ap's; 204, also when they already are; an item that is not a work is 422 |
+| `GET /admin/books/search?q=` | `{results: [{ref, title, authors, year, publisher, translators, isbn, itemId}], problems: []}`: Finna first, then Open Library, each ISBN once; `itemId` names a book already in the log (by ISBN, or by title and author when the result has none); a catalogue that does not answer leaves its results out and says so in `problems` |
+| `POST /admin/items/from-book` | `{ref}` (`finna:<record id>` or `open-library:<edition key>`, fetched again by the server; `author` beside it names the author when the record names no writer), or `{typed: {title, author, with, translators, publisher, year, pages, isbn, format, language}}`; optional `sameWorkAs` (a book's id) makes it another version of that book's work, with its credits. 201 with the item, or 200 with the book already in the log; the edition is chosen and the credits settled by ap; a ref that no longer resolves, a missing title or author, a bad ISBN, year or format is 422, a catalogue that does not answer 502 |
+| `GET /admin/books/{id}/edition` | `{standing, edition, suggested, workId, versions: [{bookId, title, format, language, version}], contents: [{workId, title, bookId}], readIn: {bookId, title}, alsoIn: [{bookId, title}]}`; `standing` is `guessed` or `chosen`; `suggested` is Finna's record for a guessed ISBN; `versions` main first, `version` `main` or `other`; `readIn` is null when none |
+| `PUT /admin/books/{id}/edition` | `{confirm: "suggested"}` (the suggestion, else the edition as it stands), `{ref}` or `{typed: {title, translators, publisher, year, pages, isbn, format, language}}`; answers as GET; an item that is not a book 422 |
+| `PUT /admin/books/{id}/work` | `{decision: "same-work-as", bookId}` joins every version of this book's work into that book's work, or `{decision: "separate"}` gives the book a work of its own that Wikidata matching leaves alone; 200 `{problems: []}` naming what of ap's gave way |
+| `PUT /admin/books/{id}/main` | makes the book its work's main version: the old one leaves the ranking, this one joins the bottom of its tier; answers as GET edition |
+| `PUT /admin/books/{id}/contents` | the whole list, `[{bookId}, {title}]`; a title alone is a known work (an existing one of that title with a shared author, else a new one) and never an entry; answers as GET edition |
+| `PUT /admin/books/{id}/read-in` | `{bookId}`: the collection the book was read in; `DELETE` clears it; a book's own work or a loop is 422 (also for contents); answers as GET edition |
 | `GET`/`POST /admin/sync/book-facts` | ask Finna, Wikidata and Open Library about the books: status / start; an import and a held-row answer start it too |
 | `GET /admin/spotify` | `{connection}`: `not-configured`, `not-connected` or `connected` |
 | `GET /admin/spotify/authorize?redirect_uri=&state=` | `{url}` to send the browser to on Spotify |

@@ -26,8 +26,10 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/sleeves"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/books"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/discogs"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/finna"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/igdb"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/letterboxd"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/openlibrary"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/spotify"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/steam"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/syncs"
@@ -142,7 +144,7 @@ func run() error {
 		slog.Warn("IMAGES_R2_* settings missing; image uploads disabled")
 	}
 
-	server := &api.Server{Store: st, AdminToken: os.Getenv("LOG_ADMIN_TOKEN"), Images: pictures}
+	server := &api.Server{Store: st, AdminToken: os.Getenv("LOG_ADMIN_TOKEN"), Images: pictures, Finna: finna.NewClient(), OpenLibrary: openlibrary.NewClient()}
 	server.Readiness.Set(api.Starting)
 	if server.AdminToken == "" {
 		slog.Warn("LOG_ADMIN_TOKEN is empty; admin endpoints will refuse every request")

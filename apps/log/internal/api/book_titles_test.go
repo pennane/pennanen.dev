@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/pennane/pennanen.dev/apps/log/internal/api"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/books"
@@ -141,9 +139,7 @@ func TestFactsAreLookedUpAfterAnImportAndAnAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.srv.Close()
-	b.srv = httptest.NewServer((&api.Server{Store: b.st, AdminToken: token, Syncs: []*syncs.Sync{facts}}).Handler())
-	defer b.srv.Close()
+	b.serve(facts)
 	wantStarted := func(after string) {
 		t.Helper()
 		select {

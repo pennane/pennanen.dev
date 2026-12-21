@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/finna"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/igdb"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/letterboxd"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/openlibrary"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/spotify"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/syncs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/tmdb"
@@ -33,6 +35,8 @@ type Server struct {
 	Backup         func(ctx context.Context) (string, error)
 	Images         *images.Bucket
 	Readiness      Readiness
+	Finna          *finna.Client
+	OpenLibrary    *openlibrary.Client
 }
 
 func (s *Server) Handler() http.Handler {
@@ -90,6 +94,15 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("PUT /admin/books/{id}/credits", s.putBookCredits)
 	admin.HandleFunc("GET /admin/books/unchecked-titles", s.uncheckedTitles)
 	admin.HandleFunc("POST /admin/books/{id}/titles/accept", s.acceptTitles)
+	admin.HandleFunc("GET /admin/books/search", s.searchBooks)
+	admin.HandleFunc("POST /admin/items/from-book", s.addBook)
+	admin.HandleFunc("GET /admin/books/{id}/edition", s.bookEdition)
+	admin.HandleFunc("PUT /admin/books/{id}/edition", s.chooseBookEdition)
+	admin.HandleFunc("PUT /admin/books/{id}/work", s.decideBookWork)
+	admin.HandleFunc("PUT /admin/books/{id}/main", s.makeMainVersion)
+	admin.HandleFunc("PUT /admin/books/{id}/contents", s.setBookContents)
+	admin.HandleFunc("PUT /admin/books/{id}/read-in", s.setReadIn)
+	admin.HandleFunc("DELETE /admin/books/{id}/read-in", s.clearReadIn)
 	admin.HandleFunc("GET /admin/spotify", s.spotifyConnection)
 	admin.HandleFunc("GET /admin/spotify/authorize", s.spotifyAuthorize)
 	admin.HandleFunc("POST /admin/spotify/connect", s.spotifyConnect)
