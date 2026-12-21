@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
@@ -56,8 +57,17 @@ const (
 )
 
 func (s *Store) timelineScores(ctx context.Context, kindName string) (timeline.Scores, timelineStored, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return timeline.Scores{}, timelineNotScored, err
+	}
+	defer tx.Rollback()
+	return storedTimelineScores(ctx, tx, kindName)
+}
+
+func storedTimelineScores(ctx context.Context, q record.Queryer, kindName string) (timeline.Scores, timelineStored, error) {
 	scores := timeline.Scores{Months: []timeline.MonthScores{}, Years: []timeline.YearScores{}}
-	rows, err := s.db.QueryContext(ctx, `SELECT at, quietness, scored FROM timeline_month WHERE kind = ? ORDER BY at`, kindName)
+	rows, err := q.QueryContext(ctx, `SELECT at, quietness, scored FROM timeline_month WHERE kind = ? ORDER BY at`, kindName)
 	if err != nil {
 		return scores, timelineNotScored, err
 	}
@@ -76,7 +86,7 @@ func (s *Store) timelineScores(ctx context.Context, kindName string) (timeline.S
 	if err := rows.Err(); err != nil || len(scores.Months) == 0 {
 		return scores, timelineNotScored, err
 	}
-	years, err := s.db.QueryContext(ctx, `SELECT year, scored FROM timeline_year WHERE kind = ? ORDER BY year`, kindName)
+	years, err := q.QueryContext(ctx, `SELECT year, scored FROM timeline_year WHERE kind = ? ORDER BY year`, kindName)
 	if err != nil {
 		return scores, timelineNotScored, err
 	}
@@ -95,12 +105,12 @@ func (s *Store) timelineScores(ctx context.Context, kindName string) (timeline.S
 	if err := years.Err(); err != nil {
 		return scores, timelineNotScored, err
 	}
-	scores.Peaks, err = s.timelinePeaks(ctx, kindName)
+	scores.Peaks, err = timelinePeaks(ctx, q, kindName)
 	return scores, timelineScored, err
 }
 
-func (s *Store) timelinePeaks(ctx context.Context, kindName string) (map[int64]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT item_id, at FROM timeline_peak WHERE kind = ?`, kindName)
+func timelinePeaks(ctx context.Context, q record.Queryer, kindName string) (map[int64]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT item_id, at FROM timeline_peak WHERE kind = ?`, kindName)
 	if err != nil {
 		return nil, err
 	}

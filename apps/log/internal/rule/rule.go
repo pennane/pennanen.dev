@@ -118,7 +118,7 @@ func Run(ctx context.Context, d *sql.DB, p Proposer, visibility string, w Weighi
 		return Report{}, err
 	}
 	defer tx.Rollback()
-	report, err := storeProposals(ctx, tx, p, visibility, prepared.Proposals)
+	report, err := storeProposals(ctx, tx, p.Source, visibility, func() ([]Proposal, error) { return prepared.Proposals, nil })
 	if err != nil {
 		return Report{}, err
 	}
@@ -137,11 +137,7 @@ func runInTx(ctx context.Context, d *sql.DB, p Proposer, visibility string, w We
 		return Report{}, err
 	}
 	defer tx.Rollback()
-	proposals, err := p.Propose(ctx, tx)
-	if err != nil {
-		return Report{}, err
-	}
-	report, err := storeProposals(ctx, tx, p, visibility, proposals)
+	report, err := storeProposals(ctx, tx, p.Source, visibility, func() ([]Proposal, error) { return p.Propose(ctx, tx) })
 	if err != nil {
 		return Report{}, err
 	}
@@ -157,26 +153,27 @@ func runInTx(ctx context.Context, d *sql.DB, p Proposer, visibility string, w We
 	return report, tx.Commit()
 }
 
-func storeProposals(ctx context.Context, tx *sql.Tx, p Proposer, visibility string, proposals []Proposal) (Report, error) {
+func storeProposals(ctx context.Context, tx *sql.Tx, source, visibility string, propose func() ([]Proposal, error)) (Report, error) {
 	var report Report
 	for {
+		proposals, err := propose()
+		if err != nil {
+			return Report{}, err
+		}
 		stored, newlyLogged, err := logEntries(ctx, tx, proposals, visibility)
 		if err != nil {
 			return Report{}, err
 		}
 		report.Logged = append(report.Logged, newlyLogged...)
 		if len(newlyLogged) == 0 {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM proposal WHERE source = ?`, p.Source); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM proposal WHERE source = ?`, source); err != nil {
 				return Report{}, err
 			}
-			if err := insertAll(ctx, tx, p.Source, stored); err != nil {
+			if err := insertAll(ctx, tx, source, stored); err != nil {
 				return Report{}, err
 			}
 			report.Proposals = len(stored)
 			return report, nil
-		}
-		if proposals, err = p.Propose(ctx, tx); err != nil {
-			return Report{}, err
 		}
 	}
 }

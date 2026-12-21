@@ -438,3 +438,22 @@ func TestRunPreparesWithoutHoldingTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAPreparedRunDoesNotProposeAgainAfterLogging(t *testing.T) {
+	ctx, d := openLog(t)
+	addItem(t, d, 1)
+	entry := rule.Proposal{ItemID: 1, Rule: "played", Subject: rule.SubjectEntry, Value: rule.EntryLogged}
+	p := preparing("a", func(context.Context, record.Queryer, rule.Weighing) (rule.Prepared, error) {
+		return rule.Prepared{Proposals: []rule.Proposal{entry}}, nil
+	})
+	p.Propose = func(context.Context, record.Queryer) ([]rule.Proposal, error) {
+		return nil, errors.New("proposed again inside the write transaction")
+	}
+	report, err := rule.Run(ctx, d, p, "public", rule.Weighing{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(report.Logged, []int64{1}) {
+		t.Fatalf("logged %v, want [1]", report.Logged)
+	}
+}

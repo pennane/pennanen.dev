@@ -297,7 +297,7 @@ func startUp(ctx context.Context, database *sql.DB, st *store.Store, readiness *
 	}
 	slog.Info("claims re-read at start", "count", reread)
 	if err := st.ProposeAll(ctx); err != nil {
-		slog.Error("propose at start", "err", err)
+		return fmt.Errorf("propose at start: %w", err)
 	}
 	readiness.Set(api.Serving)
 	slog.Info("log serving")

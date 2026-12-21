@@ -16,6 +16,8 @@ func (s *Store) Propose(ctx context.Context, source string) error {
 	if i < 0 {
 		return fmt.Errorf("%w: no rules for source %q", ErrNotFound, source)
 	}
+	s.passes.Lock()
+	defer s.passes.Unlock()
 	w, err := s.weighing(ctx)
 	if err != nil {
 		return err
@@ -24,6 +26,8 @@ func (s *Store) Propose(ctx context.Context, source string) error {
 }
 
 func (s *Store) ProposeAll(ctx context.Context) error {
+	s.passes.Lock()
+	defer s.passes.Unlock()
 	w, err := s.weighing(ctx)
 	if err != nil {
 		return err

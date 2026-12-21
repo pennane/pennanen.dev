@@ -13,6 +13,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 	"strings"
+	"sync"
 )
 
 type Store struct {
@@ -21,6 +22,7 @@ type Store struct {
 	world     *world.World
 	proposers []rule.Proposer
 	orders    publicOrders
+	passes    sync.Mutex
 	timelines untilNextCommit[string, *KindTimeline]
 	genres    untilNextCommit[struct{}, *ArtistGenres]
 }
