@@ -13,6 +13,8 @@ const TITLE = 'things as ap saw them'
 const DISCOGS_NOTICE =
   'This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.'
 
+export const dynamic = 'force-dynamic'
+
 export async function generateMetadata(): Promise<Metadata> {
   const description = logSummary(await logOverview(await logPublic.presentation()))
   return {

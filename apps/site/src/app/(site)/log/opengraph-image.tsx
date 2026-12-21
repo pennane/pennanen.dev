@@ -6,6 +6,7 @@ import { logSummary } from './components/summaries'
 export const size = ogSize
 export const contentType = 'image/png'
 export const alt = 'The log of things as ap saw them'
+export const dynamic = 'force-dynamic'
 
 export default async function OpenGraphImage() {
   const overviews = await logOverview(await logPublic.presentation())

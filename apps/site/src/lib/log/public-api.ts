@@ -236,6 +236,7 @@ const ASKS_BEFORE_GIVING_UP = 30
 
 const askLog = (path: string) =>
   fetch(requiredEnv('LOG_API_URL') + path, {
+    cache: 'force-cache',
     next: { tags: [LOG_CACHE_TAG], revalidate: UNTIL_THE_LOG_SAYS_IT_CHANGED }
   })
 

@@ -7,6 +7,8 @@ import { parseDateString } from './(site)/lib'
 
 export const baseUrl = 'https://pennanen.dev'
 
+export const dynamic = 'force-dynamic'
+
 const formatDateForSitemap = (date: Date | null | undefined) => {
   if (!date) return undefined
   return date.toISOString().split('T')[0]
