@@ -14,7 +14,7 @@ export const Named = ({ named }: { named: PublicNamed }) =>
   named.slug === undefined ? (
     <span>{named.title}</span>
   ) : (
-    <Link href={namedPath({ ...named, slug: named.slug })}>{named.title}</Link>
+    <Link href={namedPath({ ...named, slug: named.slug })}>{named.title || named.slug}</Link>
   )
 
 export const NamedList = ({ names }: { names: PublicNamed[] }) => (
