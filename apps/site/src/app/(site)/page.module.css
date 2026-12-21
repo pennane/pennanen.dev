@@ -13,6 +13,8 @@
   flex-shrink: 1;
   flex-basis: 0%;
   gap: 1.5rem;
+  --lists-drop: 1.5rem;
+  padding-block-start: var(--lists-drop);
 }
 
 .page h1 {
@@ -51,5 +53,9 @@
 @media (max-width: 650px) {
   .page {
     flex-direction: column;
+  }
+
+  .doings {
+    padding-block-start: 0;
   }
 }
