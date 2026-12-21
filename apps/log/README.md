@@ -13,6 +13,8 @@ Settings are environment variables; see [deploy/env.example](deploy/env.example)
 
 Pushing to `main` under `apps/log/` tests, builds and ships the binary to `/opt/log/log` and restarts `log.service`. Data lives in `/var/lib/log/log.db`, images live in the images bucket, not on the VPS.
 
+At start the log listens first (`log listening`), then re-reads claims, rebuilds the world when readers changed and runs every rule. Until that is done (`log serving`), `/public/*` answers 503 with `Retry-After`; `/health` and `/admin/*` answer as usual.
+
 Once per VPS:
 
 1. `/opt/log/.env` from `deploy/env.example`, `chmod 600`.

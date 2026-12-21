@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -127,14 +128,6 @@ func run() error {
 	records := record.New(database, reading.ReadRecord, reading.ReadersVersion)
 	derived := world.New(database, records)
 	st := store.New(database, records, derived, []rule.Proposer{letterboxd.Proposer, spotify.Proposer, steam.Proposer, discogs.Proposer})
-	if err := take.WriteKindStatuses(ctx, database, kind.All()); err != nil {
-		return fmt.Errorf("write kind statuses: %w", err)
-	}
-	reread, err := st.RereadClaims(ctx)
-	if err != nil {
-		return fmt.Errorf("re-read claims: %w", err)
-	}
-	slog.Info("claims re-read at start", "count", reread)
 
 	notifier := &revalidate.Notifier{
 		URL:      os.Getenv("REVALIDATE_URL"),
@@ -149,6 +142,7 @@ func run() error {
 	}
 
 	server := &api.Server{Store: st, AdminToken: os.Getenv("LOG_ADMIN_TOKEN"), Images: pictures}
+	server.Readiness.Set(api.Starting)
 	if server.AdminToken == "" {
 		slog.Warn("LOG_ADMIN_TOKEN is empty; admin endpoints will refuse every request")
 	}
@@ -271,11 +265,42 @@ func run() error {
 		defer cancel()
 		httpServer.Shutdown(shutdown)
 	}()
-	go proposeWhileServing(ctx, st)
+	started := make(chan error, 1)
+	go func() { started <- startUp(ctx, database, st, &server.Readiness) }()
+	served := make(chan error, 1)
+	go func() { served <- httpServer.ListenAndServe() }()
 	slog.Info("log listening", "addr", httpServer.Addr, "db", dbPath)
-	if err := httpServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for {
+		select {
+		case err := <-started:
+			if err != nil {
+				return err
+			}
+			started = nil
+		case err := <-served:
+			if errors.Is(err, http.ErrServerClosed) {
+				return nil
+			}
+			return err
+		}
 	}
+}
+
+func startUp(ctx context.Context, database *sql.DB, st *store.Store, readiness *api.Readiness) error {
+	readiness.Set(api.Rebuilding)
+	if err := take.WriteKindStatuses(ctx, database, kind.All()); err != nil {
+		return fmt.Errorf("write kind statuses: %w", err)
+	}
+	reread, err := st.RereadClaims(ctx)
+	if err != nil {
+		return fmt.Errorf("re-read claims: %w", err)
+	}
+	slog.Info("claims re-read at start", "count", reread)
+	if err := st.ProposeAll(ctx); err != nil {
+		slog.Error("propose at start", "err", err)
+	}
+	readiness.Set(api.Serving)
+	slog.Info("log serving")
 	return nil
 }
 
@@ -319,10 +344,4 @@ func env(name, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-func proposeWhileServing(ctx context.Context, st *store.Store) {
-	if err := st.ProposeAll(ctx); err != nil {
-		slog.Error("propose at start", "err", err)
-	}
 }

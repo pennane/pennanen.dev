@@ -32,6 +32,7 @@ type Server struct {
 	SpotifyHistory *spotify.History
 	Backup         func(ctx context.Context) (string, error)
 	Images         *images.Bucket
+	Readiness      Readiness
 }
 
 func (s *Server) Handler() http.Handler {
@@ -40,10 +41,10 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	mux.HandleFunc("GET /public/items", s.publicItems)
-	mux.HandleFunc("GET /public/items/{kind}/{slug}", s.publicItem)
-	mux.HandleFunc("GET /public/kinds/{kind}", s.publicKind)
-	mux.HandleFunc("GET /public/presentation", s.publicPresentation)
+	mux.HandleFunc("GET /public/items", s.whenServing(s.publicItems))
+	mux.HandleFunc("GET /public/items/{kind}/{slug}", s.whenServing(s.publicItem))
+	mux.HandleFunc("GET /public/kinds/{kind}", s.whenServing(s.publicKind))
+	mux.HandleFunc("GET /public/presentation", s.whenServing(s.publicPresentation))
 	mux.HandleFunc("GET /images/{name}", s.serveImage)
 
 	admin := http.NewServeMux()

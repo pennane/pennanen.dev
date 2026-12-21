@@ -26,8 +26,8 @@ listening itself stays private (glossary "listening").
   year, the items in score order until 30 of them rank today, with each
   item's score, plays and peak month. A request ranks the stored scores with
   the eligibility of that moment, so hiding or showing an item changes the
-  timeline at once. Until the first pass after a deploy, the kind response
-  leaves the timeline out.
+  timeline at once. Public routes open only after the first pass at start;
+  without stored scores the kind response leaves the timeline out.
 - A quiet month, under 30 plays of any kind, keeps the ranking of the month
   before it. The timeline starts at the first month that is not quiet, and
   the last point is never quiet.

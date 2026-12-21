@@ -1055,3 +1055,29 @@ func TestThePublicAlbumListsItsEditions(t *testing.T) {
 		t.Errorf("list: %d %s", status, body)
 	}
 }
+
+func TestPublicRoutesWaitWhileTheWorldIsRebuilt(t *testing.T) {
+	d, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "log.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	server := &api.Server{Store: openStore(t, d), AdminToken: token}
+	server.Readiness.Set(api.Rebuilding)
+	srv := httptest.NewServer(server.Handler())
+	t.Cleanup(srv.Close)
+
+	if status, _ := call(t, srv, "GET", "/public/kinds/movie", "", ""); status != http.StatusServiceUnavailable {
+		t.Errorf("public while rebuilding: %d, want 503", status)
+	}
+	if status, _ := call(t, srv, "GET", "/health", "", ""); status != http.StatusOK {
+		t.Errorf("health while rebuilding: %d, want 200", status)
+	}
+	if status, _ := call(t, srv, "GET", "/admin/kinds", token, ""); status != http.StatusOK {
+		t.Errorf("admin while rebuilding: %d, want 200", status)
+	}
+	server.Readiness.Set(api.Serving)
+	if status, _ := call(t, srv, "GET", "/public/kinds/movie", "", ""); status != http.StatusOK {
+		t.Errorf("public once serving: %d, want 200", status)
+	}
+}
