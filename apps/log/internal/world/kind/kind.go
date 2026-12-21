@@ -84,6 +84,7 @@ const (
 	ListedFromPlays
 	ListedWhenHeardThrough
 	ListedOffNoise
+	NeverListed
 )
 
 type Leading int
@@ -213,4 +214,16 @@ func All() []Kind {
 	}
 	slices.SortFunc(kinds, func(a, b Kind) int { return strings.Compare(a.Name, b.Name) })
 	return kinds
+}
+
+func Listed() []Kind {
+	return slices.DeleteFunc(All(), func(k Kind) bool { return k.Listing == NeverListed })
+}
+
+func GetListed(name string) (Kind, bool) {
+	k, known := Get(name)
+	if !known || k.Listing == NeverListed {
+		return Kind{}, false
+	}
+	return k, true
 }

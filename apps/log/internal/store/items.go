@@ -118,7 +118,14 @@ func (s *Store) itemFromSource(ctx context.Context, tx *sql.Tx, source, external
 }
 
 func logByAp(ctx context.Context, q queryer, itemID int64) error {
-	_, err := take.Log(ctx, q, itemID, record.SourceAP, string(NewEntryVisibility))
+	k, err := lookupKind(ctx, q, itemID)
+	if err != nil {
+		return err
+	}
+	if k.Listing == kind.NeverListed {
+		return fmt.Errorf("%w: a %s is only known, never logged", ErrInvalid, k.Name)
+	}
+	_, err = take.Log(ctx, q, itemID, record.SourceAP, string(NewEntryVisibility))
 	return err
 }
 

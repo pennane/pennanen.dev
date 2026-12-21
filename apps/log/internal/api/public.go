@@ -134,7 +134,7 @@ const withGenres = "genres"
 const withSeparator = ","
 
 func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
-	k, known := kind.Get(r.PathValue("kind"))
+	k, known := kind.GetListed(r.PathValue("kind"))
 	if !known {
 		respond(w, 0, nil, store.ErrNotFound)
 		return
@@ -178,7 +178,7 @@ type Presentation struct {
 
 func picturesByKind() map[string][]kind.PictureField {
 	pictures := map[string][]kind.PictureField{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		pictures[k.Name] = k.Pictures()
 	}
 	return pictures
@@ -186,7 +186,7 @@ func picturesByKind() map[string][]kind.PictureField {
 
 func publicFieldsByKind() map[string][]kind.PublicField {
 	fields := map[string][]kind.PublicField{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		fields[k.Name] = k.PublicFields()
 	}
 	return fields
@@ -257,7 +257,7 @@ func (s *Server) entryRule(r *http.Request) (entryRule, error) {
 
 func (s *Server) publicRule(r *http.Request) (publicRule, error) {
 	listed := map[int64]struct{}{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		ids, err := s.Store.PublicOrder(r.Context(), k.Name, store.Listed)
 		if err != nil {
 			return nil, err

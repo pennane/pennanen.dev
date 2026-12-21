@@ -122,7 +122,7 @@ func (s *Server) kinds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kinds := []adminKind{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		k.StatusesShown = settings[k.Name].StatusesShown
 		used := store.Axes{}
 		for _, key := range settings[k.Name].Axes {
@@ -145,7 +145,7 @@ func (s *Server) putAxes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putKindSettings(w http.ResponseWriter, r *http.Request) {
-	k, known := kind.Get(r.PathValue("kind"))
+	k, known := kind.GetListed(r.PathValue("kind"))
 	if !known {
 		respond(w, 0, nil, store.ErrNotFound)
 		return

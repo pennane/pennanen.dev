@@ -1,0 +1,337 @@
+package store
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
+)
+
+func (s *Store) VersionsOf(ctx context.Context, workID int64) ([]int64, error) {
+	versions, err := s.versionsLoggedThenOldestFirst(ctx, s.db, workID)
+	if err != nil || len(versions) == 0 {
+		return versions, err
+	}
+	main, err := s.mainVersionAmong(ctx, workID, versions)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(versions, func(a, b int64) int { return cmp.Compare(mainFirst(a, main), mainFirst(b, main)) })
+	return versions, nil
+}
+
+func mainFirst(bookID, main int64) int {
+	if bookID == main {
+		return 0
+	}
+	return 1
+}
+
+func (s *Store) mainVersionAmong(ctx context.Context, workID int64, versions []int64) (int64, error) {
+	chosen, err := s.chosenMainVersion(ctx, s.db, workID)
+	if err == nil || !errors.Is(err, ErrNotFound) {
+		return chosen, err
+	}
+	speaking, err := s.publicOrder(ctx, kind.Book, EveryShown)
+	if err != nil {
+		return 0, err
+	}
+	for _, version := range versions {
+		if slices.Contains(speaking, version) {
+			return version, nil
+		}
+	}
+	return versions[0], nil
+}
+
+func (s *Store) SetMainVersion(ctx context.Context, bookID int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := lookupKind(ctx, tx, bookID); err != nil {
+			return err
+		}
+		works, err := s.worksOf(ctx, tx, bookID)
+		if err != nil {
+			return err
+		}
+		if len(works) == 0 {
+			return fmt.Errorf("%w: item %d is not a version of a work", ErrInvalid, bookID)
+		}
+		return s.chooseMainVersion(ctx, tx, works[0], bookID, reading.MainByAP)
+	})
+}
+
+func (s *Store) chooseMainVersion(ctx context.Context, tx *sql.Tx, workID, bookID int64, chosenBy reading.MainChosenBy) error {
+	workKey, err := s.keyOf(ctx, tx, workID)
+	if err != nil {
+		return err
+	}
+	bookKey, err := s.keyOf(ctx, tx, bookID)
+	if err != nil {
+		return err
+	}
+	choice := identityOf(record.SourceMainVersion, workKey.String())
+	earlier, err := claimsFrom(ctx, tx, workID, []string{record.SourceMainVersion}, choice)
+	if err != nil {
+		return err
+	}
+	if err := s.takeOffTheItem(ctx, tx, earlier); err != nil {
+		return err
+	}
+	if _, err := s.put(ctx, tx, choice, reading.MainVersion{Book: bookKey.String(), ChosenBy: chosenBy}); err != nil {
+		return err
+	}
+	return s.settle(ctx, tx, choice)
+}
+
+func (s *Store) worksOf(ctx context.Context, q queryer, bookID int64) ([]int64, error) {
+	return s.itemIDsWith(ctx, q, `SELECT to_id FROM relation WHERE type = ? AND from_id = ? ORDER BY to_id`, kind.LinkVersionOf, bookID)
+}
+
+func (s *Store) versionsLoggedThenOldestFirst(ctx context.Context, q queryer, workID int64) ([]int64, error) {
+	return s.itemIDsWith(ctx, q, `
+		SELECT from_id FROM relation WHERE type = ? AND to_id = ?
+		ORDER BY from_id NOT IN (SELECT item_id FROM shown_entry), from_id`, kind.LinkVersionOf, workID)
+}
+
+const mainVersionsChosen = `
+	SELECT w.item_id, b.item_id
+	FROM item_identity w
+	JOIN record_claim c ON c.source = w.source AND c.external_id = w.external_id
+	JOIN record_reading r ON r.source = w.source AND r.external_id = w.external_id
+	JOIN item_identity b
+	  ON b.source = substr(json_extract(r.reading, '$.book'), 1, instr(json_extract(r.reading, '$.book'), ':') - 1)
+	 AND b.external_id = substr(json_extract(r.reading, '$.book'), instr(json_extract(r.reading, '$.book'), ':') + 1)
+	WHERE w.source = ?
+	  AND EXISTS (SELECT 1 FROM relation v WHERE v.type = ? AND v.from_id = b.item_id AND v.to_id = w.item_id)`
+
+const apsNewestChoiceThenTheOldestRating = `
+	ORDER BY json_extract(r.reading, '$.chosen_by') = ? DESC,
+	         CASE WHEN json_extract(r.reading, '$.chosen_by') = ? THEN c.changed_at END DESC,
+	         c.changed_at, c.external_id`
+
+func (s *Store) chosenMainVersion(ctx context.Context, q queryer, workID int64) (int64, error) {
+	chosen, err := chosenMainVersions(ctx, q, " AND w.item_id = ?", workID)
+	if err != nil {
+		return 0, err
+	}
+	main, found := chosen[workID]
+	if !found {
+		return 0, ErrNotFound
+	}
+	return main, nil
+}
+
+func chosenMainVersions(ctx context.Context, q queryer, narrowed string, narrowedArgs ...any) (map[int64]int64, error) {
+	args := append([]any{record.SourceMainVersion, kind.LinkVersionOf}, narrowedArgs...)
+	args = append(args, reading.MainByAP, reading.MainByAP)
+	rows, err := q.QueryContext(ctx, mainVersionsChosen+narrowed+apsNewestChoiceThenTheOldestRating, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	mainOf := map[int64]int64{}
+	for rows.Next() {
+		var workID, bookID int64
+		if err := rows.Scan(&workID, &bookID); err != nil {
+			return nil, err
+		}
+		if _, decided := mainOf[workID]; !decided {
+			mainOf[workID] = bookID
+		}
+	}
+	return mainOf, rows.Err()
+}
+
+func (s *Store) rankOnlyTheMainVersionBeside(ctx context.Context, tx *sql.Tx, k kind.Kind, itemID int64) error {
+	if k.Name != kind.Book {
+		return nil
+	}
+	works, err := s.worksOf(ctx, tx, itemID)
+	if err != nil {
+		return err
+	}
+	return s.rankOnlyTheMainVersions(ctx, tx, works)
+}
+
+func (s *Store) rankOnlyTheMainVersionsAfter(ctx context.Context, tx *sql.Tx, dirty []record.Identity) error {
+	changed := []int64{}
+	for _, id := range dirty {
+		works, err := s.worksTouchedBy(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		changed = append(changed, works...)
+	}
+	slices.Sort(changed)
+	return s.rankOnlyTheMainVersions(ctx, tx, slices.Compact(changed))
+}
+
+func (s *Store) worksTouchedBy(ctx context.Context, tx *sql.Tx, id record.Identity) ([]int64, error) {
+	if !slices.Contains([]string{record.SourceBookVersion, record.SourceBookWork, record.SourceMainVersion}, id.Source) {
+		return nil, nil
+	}
+	itemID, err := s.itemOf(ctx, tx, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil || id.Source != record.SourceBookVersion {
+		return []int64{itemID}, err
+	}
+	works, err := s.worksOf(ctx, tx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	speakingFor, err := s.worksNamingAsMain(ctx, tx, itemID)
+	return slices.Concat(works, speakingFor), err
+}
+
+func (s *Store) worksNamingAsMain(ctx context.Context, q queryer, bookID int64) ([]int64, error) {
+	return s.itemIDsWith(ctx, q, `
+		SELECT DISTINCT w.item_id FROM item_identity b
+		JOIN record_reading r ON r.source = ? AND json_extract(r.reading, '$.book') = b.source || ':' || b.external_id
+		JOIN item_identity w ON w.source = r.source AND w.external_id = r.external_id
+		WHERE b.item_id = ?`, record.SourceMainVersion, bookID)
+}
+
+func (s *Store) rankOnlyTheMainVersions(ctx context.Context, tx *sql.Tx, workIDs []int64) error {
+	for _, workID := range workIDs {
+		if err := s.rankOnlyTheMainVersion(ctx, tx, workID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) rankOnlyTheMainVersion(ctx context.Context, tx *sql.Tx, workID int64) error {
+	main, err := s.chosenMainVersion(ctx, tx, workID)
+	if errors.Is(err, ErrNotFound) {
+		return s.chooseTheFirstRated(ctx, tx, workID)
+	}
+	if err != nil {
+		return err
+	}
+	book, _ := kind.Get(kind.Book)
+	versions, err := s.versionsLoggedThenOldestFirst(ctx, tx, workID)
+	if err != nil {
+		return err
+	}
+	for _, version := range versions {
+		if version == main {
+			continue
+		}
+		if err := leaveRanking(ctx, tx, book, version); err != nil {
+			return err
+		}
+	}
+	_, placed, err := currentSpot(ctx, tx, main, book.RankedAxis)
+	if err != nil || placed {
+		return err
+	}
+	return joinRankingAtBottom(ctx, tx, book, main)
+}
+
+func (s *Store) chooseTheFirstRated(ctx context.Context, tx *sql.Tx, workID int64) error {
+	rated, err := s.itemIDsWith(ctx, tx, `
+		SELECT r.from_id FROM relation r JOIN score s ON s.item_id = r.from_id
+		WHERE r.type = ? AND r.to_id = ?
+		GROUP BY r.from_id ORDER BY max(s.position IS NOT NULL) DESC, r.from_id LIMIT 1`, kind.LinkVersionOf, workID)
+	if err != nil || len(rated) == 0 {
+		return err
+	}
+	return s.chooseMainVersion(ctx, tx, workID, rated[0], reading.MainByFirstRating)
+}
+
+func holdsBooks(kindName string) bool {
+	return kindName == kind.Book || kindName == everyKind
+}
+
+func (s *Store) versionsNotAskedToScore(ctx context.Context) ([]int64, error) {
+	mainOf, err := chosenMainVersions(ctx, s.db, "")
+	if err != nil {
+		return nil, err
+	}
+	toScore, toScoreArgs := inStatusToScore()
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT r.to_id, i.id FROM relation r
+		JOIN item i ON i.id = r.from_id
+		JOIN entry_status st ON st.item_id = i.id
+		WHERE r.type = ? AND `+shownItems+` AND `+toScore+` AND NOT `+scoredByAp+`
+		ORDER BY r.to_id, i.id`, append([]any{kind.LinkVersionOf}, toScoreArgs...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	unasked := []int64{}
+	for rows.Next() {
+		var workID, bookID int64
+		if err := rows.Scan(&workID, &bookID); err != nil {
+			return nil, err
+		}
+		asked, decided := mainOf[workID]
+		if !decided {
+			mainOf[workID], asked = bookID, bookID
+		}
+		if asked != bookID {
+			unasked = append(unasked, bookID)
+		}
+	}
+	return unasked, rows.Err()
+}
+
+func (s *Store) oneVersionPerWork(ctx context.Context, kindName string, reach Reach, order []int64) ([]int64, error) {
+	if len(order) == 0 || !holdsBooks(kindName) {
+		return order, nil
+	}
+	shown := order
+	if reach != EveryShown {
+		var err error
+		if shown, err = s.readPublicOrder(ctx, kindName, EveryShown); err != nil {
+			return nil, err
+		}
+	}
+	workOf, err := s.workOfEachVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	mainOf, err := chosenMainVersions(ctx, s.db, "")
+	if err != nil {
+		return nil, err
+	}
+	speaking := map[int64]int64{}
+	for _, id := range slices.Sorted(slices.Values(shown)) {
+		workID, isVersion := workOf[id]
+		if !isVersion {
+			continue
+		}
+		if _, spoken := speaking[workID]; !spoken || mainOf[workID] == id {
+			speaking[workID] = id
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(order), func(id int64) bool {
+		workID, isVersion := workOf[id]
+		return isVersion && speaking[workID] != id
+	}), nil
+}
+
+func (s *Store) workOfEachVersion(ctx context.Context) (map[int64]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT from_id, min(to_id) FROM relation WHERE type = ? GROUP BY from_id`, kind.LinkVersionOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	workOf := map[int64]int64{}
+	for rows.Next() {
+		var bookID, workID int64
+		if err := rows.Scan(&bookID, &workID); err != nil {
+			return nil, err
+		}
+		workOf[bookID] = workID
+	}
+	return workOf, rows.Err()
+}

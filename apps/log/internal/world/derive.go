@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-var DeriveKeys = []string{"about", "kind", "links", "suppressed", "artist_ids", "track_ids", "tmdb_link"}
+var DeriveKeys = []string{"about", "kind", "links", "suppressed", "artist_ids", "track_ids", "tmdb_link", "main", "with", "work", "contains", "read_in"}
 
 type AssertedLink struct {
 	From     record.Identity
@@ -55,7 +55,7 @@ func Derive(id record.Identity, reading map[string]any) Derivation {
 	case record.SourceLetterboxd:
 		return deriveLetterboxd(reading)
 	case record.SourceLetterboxdTake:
-		return Derivation{About: parseAll(id.ExternalID)}
+		return aboutTheIdentityIn(id)
 	case record.SourceSpotifyArtist:
 		return Derivation{Kind: kind.Artist}
 	case record.SourceSpotifyAlbum:
@@ -69,6 +69,19 @@ func Derive(id record.Identity, reading map[string]any) Derivation {
 		return Derivation{Kind: kind.Artist}
 	case record.SourceDiscogsTake:
 		return Derivation{About: identitiesOf(record.SourceDiscogsRelease, stringOf(reading["release_id"]))}
+	case record.SourceStoryGraph:
+		return Derivation{Kind: kind.Book}
+	case record.SourceStoryGraphTake, record.SourceBookEdition, record.SourceFinna,
+		record.SourceMainVersion, record.SourceFinnaTitle, record.SourceOpenLibrary:
+		return aboutTheIdentityIn(id)
+	case record.SourceBookCredits:
+		return deriveBookCredits(id, reading)
+	case record.SourceBookVersion:
+		return deriveBookVersion(id, reading)
+	case record.SourceBookWork, record.SourceWikidata:
+		return Derivation{Kind: kind.Work}
+	case record.SourceAuthorName, record.SourceWikidataAuthor:
+		return Derivation{Kind: kind.Author}
 	case record.SourceAP:
 		return deriveAp(id, reading)
 	case record.SourceMatched, record.SourceLegacy:
@@ -80,6 +93,10 @@ func Derive(id record.Identity, reading map[string]any) Derivation {
 		}
 	}
 	return Derivation{}
+}
+
+func aboutTheIdentityIn(id record.Identity) Derivation {
+	return Derivation{About: parseAll(id.ExternalID)}
 }
 
 func deriveLetterboxd(reading map[string]any) Derivation {

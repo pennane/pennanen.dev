@@ -432,7 +432,7 @@ func (s *Store) AllKindSettings(ctx context.Context) (map[string]KindSettings, e
 		return nil, err
 	}
 	all := map[string]KindSettings{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		settings, err := s.kindSettings(ctx, k, axes)
 		if err != nil {
 			return nil, err

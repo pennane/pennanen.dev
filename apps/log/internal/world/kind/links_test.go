@@ -11,7 +11,7 @@ func TestAnOrderedLinkTypeIsPartOfOnly(t *testing.T) {
 	if !known || partOf.Order != kind.Ordered {
 		t.Fatalf("part-of = %+v known %v", partOf, known)
 	}
-	for _, name := range []string{kind.LinkBy, kind.LinkWith} {
+	for _, name := range []string{kind.LinkBy, kind.LinkWith, kind.LinkVersionOf, kind.LinkContains, kind.LinkReadIn} {
 		linkType, known := kind.LinkTypeOf(name)
 		if !known || linkType.Order != kind.Unordered {
 			t.Fatalf("%s = %+v known %v", name, linkType, known)

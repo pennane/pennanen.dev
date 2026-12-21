@@ -157,7 +157,7 @@ func (s *settling) keptOf(items []int64) (int64, error) {
 	return items[0], nil
 }
 
-var foldingSources = []string{record.SourceSpotifyRelease, record.SourceDiscogsRelease, record.SourceDiscogsArtist}
+var foldingSources = []string{record.SourceSpotifyRelease, record.SourceDiscogsRelease, record.SourceDiscogsArtist, record.SourceWikidata, record.SourceWikidataAuthor}
 
 func foldableGroup(g []record.Identity) bool {
 	return slices.ContainsFunc(g, func(id record.Identity) bool { return slices.Contains(foldingSources, id.Source) })

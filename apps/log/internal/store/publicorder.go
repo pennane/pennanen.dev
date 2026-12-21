@@ -8,6 +8,8 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
+const everyKind = ""
+
 type orderKey struct {
 	kind  string
 	reach Reach
@@ -32,6 +34,9 @@ func (s *Store) publicOrder(ctx context.Context, kindName string, reach Reach) (
 		return order, nil
 	}
 	order, err := s.readPublicOrder(ctx, kindName, reach)
+	if err == nil {
+		order, err = s.oneVersionPerWork(ctx, kindName, reach, order)
+	}
 	if err != nil {
 		return nil, err
 	}

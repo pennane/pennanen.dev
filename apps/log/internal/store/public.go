@@ -86,7 +86,7 @@ func (s *Store) CountPublic(ctx context.Context, kindName string, among Among) (
 
 func (s *Store) KindsWithSomethingPublic(ctx context.Context) ([]string, error) {
 	withPublic := []string{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		order, err := s.publicOrder(ctx, k.Name, EveryShown)
 		if err != nil {
 			return nil, err
@@ -136,7 +136,8 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 	if err != nil {
 		return "", nil, err
 	}
-	where, args := []string{shownItems}, []any{}
+	neverListed, args := notOfANeverListedKind()
+	where := []string{shownItems, neverListed}
 	if kindName != "" {
 		where, args = append(where, "i.kind = ?"), append(args, kindName)
 	}
@@ -156,6 +157,16 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 		where, args = append(where, tiered), append(args, tieredArgs...)
 	}
 	return strings.Join(where, " AND "), args, nil
+}
+
+func notOfANeverListedKind() (string, []any) {
+	args := []any{}
+	for _, k := range kind.All() {
+		if k.Listing == kind.NeverListed {
+			args = append(args, k.Name)
+		}
+	}
+	return "i.kind NOT IN (" + placeholders(len(args)) + ")", args
 }
 
 func listedWhere(k kind.Kind, settings KindSettings) (string, []any) {

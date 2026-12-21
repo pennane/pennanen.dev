@@ -178,8 +178,8 @@ func TestNothingSaidIsUntriaged(t *testing.T) {
 	}
 }
 
-func TestEveryKindHasUntriaged(t *testing.T) {
-	for _, k := range kind.All() {
+func TestEveryListedKindHasUntriaged(t *testing.T) {
+	for _, k := range kind.Listed() {
 		if !k.HasStatus(kind.Untriaged) {
 			t.Errorf("%s has no %s", k.Name, kind.Untriaged)
 		}
