@@ -59,8 +59,11 @@
 
 .score {
   display: inline-flex;
-  align-items: baseline;
   gap: 0.3rem;
+}
+
+.scores .score {
+  align-items: baseline;
 }
 
 .axis {
