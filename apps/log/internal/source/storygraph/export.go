@@ -5,7 +5,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
-	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -35,11 +35,11 @@ const (
 	columnReview       = "Review"
 
 	byteOrderMark = "\xef\xbb\xbf"
-	exportLimit   = 16 << 20
 
 	anyNumberOfFields = -1
 	dateLayout        = "2006/01/02"
 	translatorTag     = "translator"
+	maxStars          = 5
 )
 
 var requiredColumns = []string{columnTitle, columnAuthors, columnStatus}
@@ -62,7 +62,7 @@ var formats = map[string]reading.Format{
 type row map[string]string
 
 func ParseExport(export []byte) ([]books.ShelvedBook, error) {
-	reader := csv.NewReader(io.LimitReader(bytes.NewReader(bytes.TrimPrefix(export, []byte(byteOrderMark))), exportLimit))
+	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(export, []byte(byteOrderMark))))
 	reader.FieldsPerRecord = anyNumberOfFields
 	records, err := reader.ReadAll()
 	if err != nil {
@@ -162,7 +162,14 @@ func ratingOf(text string) (*float64, error) {
 	if err != nil {
 		return nil, fmt.Errorf("star rating %q is not a number", text)
 	}
+	if !isQuarterStars(rating) {
+		return nil, fmt.Errorf("star rating %q is not between 0 and 5 in quarter steps", text)
+	}
 	return &rating, nil
+}
+
+func isQuarterStars(rating float64) bool {
+	return rating >= 0 && rating <= maxStars && rating*4 == math.Trunc(rating*4)
 }
 
 func dateOf(text string) (string, error) {

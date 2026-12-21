@@ -59,10 +59,11 @@ func TestAFormatBecomesOneOfOurFormats(t *testing.T) {
 
 func TestTheISBNColumnYieldsAnISBN13OrNothing(t *testing.T) {
 	for listed, want := range map[string]string{
-		"951200755X":    "9789512007554",
-		"9789512007555": "",
-		"b2f0c1d2-uid":  "",
-		"":              "",
+		"951200755X":      "9789512007554",
+		"9789512007555":   "",
+		"b9-512-007-55-4": "",
+		"b2f0c1d2-uid":    "",
+		"":                "",
 	} {
 		if got := parseOne(t, fields{title: "T", authors: "A", status: "read", isbn: listed}).ISBN; got != want {
 			t.Errorf("%q: isbn = %q, want %q", listed, got, want)
@@ -162,6 +163,11 @@ func TestABadRowFailsTheWholeFileNamingTheRow(t *testing.T) {
 	cases := map[string]string{
 		"unknown status": header + fields{title: "Good", authors: "A", status: "read"}.line() + fields{title: "Rutto", authors: "A", status: "abandoned"}.line(),
 		"bad rating":     header + fields{title: "Good", authors: "A", status: "read"}.line() + fields{title: "Rutto", authors: "A", status: "read", rating: "lots"}.line(),
+		"nan rating":     header + fields{title: "Good", authors: "A", status: "read"}.line() + fields{title: "Rutto", authors: "A", status: "read", rating: "NaN"}.line(),
+		"inf rating":     header + fields{title: "Good", authors: "A", status: "read"}.line() + fields{title: "Rutto", authors: "A", status: "read", rating: "Inf"}.line(),
+		"negative":       header + fields{title: "Good", authors: "A", status: "read"}.line() + fields{title: "Rutto", authors: "A", status: "read", rating: "-1"}.line(),
+		"over five":      header + fields{title: "Good", authors: "A", status: "read"}.line() + fields{title: "Rutto", authors: "A", status: "read", rating: "5.25"}.line(),
+		"not a quarter":  header + fields{title: "Good", authors: "A", status: "read"}.line() + fields{title: "Rutto", authors: "A", status: "read", rating: "3.1"}.line(),
 		"bad date":       header + fields{title: "Good", authors: "A", status: "read"}.line() + fields{title: "Rutto", authors: "A", status: "read", added: "22.2.2026"}.line(),
 		"cut short":      header + fields{title: "Good", authors: "A", status: "read"}.line() + "Rutto,Albert Camus\n",
 	}

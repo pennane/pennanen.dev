@@ -5,11 +5,14 @@ import (
 	"strings"
 )
 
-var nonISBNCharacters = regexp.MustCompile(`[^0-9X]`)
+var isbnShape = regexp.MustCompile(`^[0-9-]+[0-9Xx]$`)
 
 func ISBNDigits(listed string) string {
 	first, _, _ := strings.Cut(strings.TrimSpace(listed), " ")
-	return nonISBNCharacters.ReplaceAllString(strings.ToUpper(first), "")
+	if !isbnShape.MatchString(first) {
+		return ""
+	}
+	return strings.ReplaceAll(strings.ToUpper(first), "-", "")
 }
 
 func ValidISBN(digits string) bool {
