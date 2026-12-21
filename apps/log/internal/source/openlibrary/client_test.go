@@ -2,6 +2,7 @@ package openlibrary_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -161,5 +162,33 @@ func TestAFailingOpenLibraryIsAnError(t *testing.T) {
 	client.BaseURL = server.URL
 	if _, err := client.Search(context.Background(), "x"); err == nil {
 		t.Error("want an error")
+	}
+}
+
+func TestAnEditionIsFetchedAgainByItsKey(t *testing.T) {
+	var asked url.Values
+	client := clientAnswering(t, rutto, func(r *http.Request) { asked = r.URL.Query() })
+	found, err := client.Edition(context.Background(), "/books/OL64016528M")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked.Get("q") != "edition_key:OL64016528M" || !strings.Contains(asked.Get("fields"), "editions.isbn") {
+		t.Errorf("asked %v", asked)
+	}
+	if found.Key != "/books/OL64016528M" || found.Title != "Rutto" || found.ISBN != "9789511242192" || !reflect.DeepEqual(found.Authors, []string{"Albert Camus", "Juha Mannerkorpi"}) {
+		t.Errorf("found = %+v", found)
+	}
+}
+
+func TestAnEditionOpenLibraryNoLongerShowsIsNotFound(t *testing.T) {
+	asked := 0
+	client := clientAnswering(t, rutto, func(r *http.Request) { asked++ })
+	for _, key := range []string{"/books/OL999M", "/works/OL1W", "/books/OL1M OR x", ""} {
+		if _, err := client.Edition(context.Background(), key); !errors.Is(err, openlibrary.ErrNoEdition) {
+			t.Errorf("%q: err = %v", key, err)
+		}
+	}
+	if asked != 1 {
+		t.Errorf("asked %d times, want only for the well-formed key", asked)
 	}
 }

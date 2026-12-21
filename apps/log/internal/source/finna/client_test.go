@@ -3,6 +3,7 @@ package finna_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -295,5 +296,40 @@ func TestAWriterIsNotTheirOwnTranslator(t *testing.T) {
 func TestNoRecordHasABlankISBN(t *testing.T) {
 	if (finna.Record{ISBNs: []string{"sid."}}).HasISBN("") {
 		t.Error("an unreadable isbn is taken for a blank one")
+	}
+}
+
+func TestARecordIsFetchedAgainByItsID(t *testing.T) {
+	var asked *http.Request
+	client := finnaServer(t, func(r *http.Request) { asked = r })
+	found, err := client.Record(context.Background(), "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.ID != "b" || found.Title != "Toinen" {
+		t.Errorf("record = %+v", found)
+	}
+	if asked.URL.Path != "/v1/record" || asked.URL.Query().Get("id") != "b" || !strings.Contains(asked.URL.RawQuery, "field%5B%5D=nonPresenterAuthors") {
+		t.Errorf("asked %s", asked.URL)
+	}
+}
+
+func TestARecordFinnaNoLongerHasIsNotFound(t *testing.T) {
+	client := finnaServer(t, nil)
+	if _, err := client.Record(context.Background(), "gone"); !errors.Is(err, finna.ErrNoRecord) {
+		t.Errorf("err = %v", err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	defer server.Close()
+	missing := finna.NewClient()
+	missing.BaseURL = server.URL
+	if _, err := missing.Record(context.Background(), "gone"); !errors.Is(err, finna.ErrNoRecord) {
+		t.Errorf("a 404: err = %v", err)
+	}
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
+	defer failing.Close()
+	missing.BaseURL = failing.URL
+	if _, err := missing.Record(context.Background(), "b"); err == nil || errors.Is(err, finna.ErrNoRecord) {
+		t.Errorf("a failing finna: err = %v", err)
 	}
 }

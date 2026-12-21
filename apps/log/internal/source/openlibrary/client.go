@@ -163,6 +163,30 @@ func (c *Client) Search(ctx context.Context, query string) ([]Found, error) {
 	return found, nil
 }
 
+var (
+	ErrNoEdition = errors.New("open library has no such edition")
+	editionKey   = regexp.MustCompile(`^/books/(OL[0-9]+M)$`)
+)
+
+func (c *Client) Edition(ctx context.Context, key string) (Found, error) {
+	id := editionKey.FindStringSubmatch(key)
+	if id == nil {
+		return Found{}, fmt.Errorf("open library edition %q: %w", key, ErrNoEdition)
+	}
+	works, err := c.search(ctx, url.Values{"q": {"edition_key:" + id[1]}}, editionFields)
+	if err != nil {
+		return Found{}, fmt.Errorf("open library edition %s: %w", key, err)
+	}
+	for _, work := range works {
+		for _, edition := range work.Editions.Docs {
+			if edition.Key == key {
+				return edition.found(work), nil
+			}
+		}
+	}
+	return Found{}, fmt.Errorf("open library edition %s: %w", key, ErrNoEdition)
+}
+
 func (c *Client) FirstYear(ctx context.Context, title, author string) (string, error) {
 	works, err := c.search(ctx, url.Values{"title": {title}, "author": {author}}, workFields)
 	if err != nil {

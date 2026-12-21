@@ -96,17 +96,43 @@ func (c *Client) Search(ctx context.Context, query string) ([]Record, error) {
 	return records, nil
 }
 
+var ErrNoRecord = errors.New("finna has no such record")
+
+func (c *Client) Record(ctx context.Context, id string) (Record, error) {
+	records, err := c.recordsAt(ctx, "/v1/record", url.Values{"id": {id}})
+	var status statusError
+	if errors.As(err, &status) && status == http.StatusNotFound {
+		return Record{}, fmt.Errorf("finna record %s: %w", id, ErrNoRecord)
+	}
+	if err != nil {
+		return Record{}, fmt.Errorf("finna record %s: %w", id, err)
+	}
+	at := slices.IndexFunc(records, func(r Record) bool { return r.ID == id })
+	if at < 0 {
+		return Record{}, fmt.Errorf("finna record %s: %w", id, ErrNoRecord)
+	}
+	return records[at], nil
+}
+
 func (c *Client) records(ctx context.Context, q url.Values) ([]Record, error) {
 	q.Set("limit", recordLimit)
+	return c.recordsAt(ctx, "/v1/search", q)
+}
+
+func (c *Client) recordsAt(ctx context.Context, path string, q url.Values) ([]Record, error) {
 	q["field[]"] = requestedFields
 	var body struct {
 		Records []Record `json:"records"`
 	}
-	if err := c.getJSON(ctx, "/v1/search?"+q.Encode(), &body); err != nil {
+	if err := c.getJSON(ctx, path+"?"+q.Encode(), &body); err != nil {
 		return nil, err
 	}
 	return body.Records, nil
 }
+
+type statusError int
+
+func (s statusError) Error() string { return fmt.Sprintf("status %d", int(s)) }
 
 func (c *Client) getJSON(ctx context.Context, path string, into any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+path, nil)
@@ -129,7 +155,7 @@ func (c *Client) getJSON(ctx context.Context, path string, into any) error {
 		return err
 	}
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("status %d", res.StatusCode)
+		return statusError(res.StatusCode)
 	}
 	return json.Unmarshal(body, into)
 }
