@@ -10,6 +10,9 @@ import (
 )
 
 func (s *Store) AddRelation(ctx context.Context, r Relation) error {
+	if err := notSetByABookVersion(r.Type); err != nil {
+		return err
+	}
 	if err := editable(r); err != nil {
 		return err
 	}
@@ -23,6 +26,9 @@ func (s *Store) AddRelation(ctx context.Context, r Relation) error {
 }
 
 func (s *Store) RemoveRelation(ctx context.Context, r Relation) error {
+	if err := notSetByABookVersion(r.Type); err != nil {
+		return err
+	}
 	return s.inTxThenPropose(ctx, func(tx *sql.Tx) error {
 		if err := requireRelation(ctx, tx, r); err != nil {
 			return err

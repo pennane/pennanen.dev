@@ -127,6 +127,27 @@ func (f *shelf) wantTierWithoutPlace(itemID int64, division string) {
 	}
 }
 
+func (f *shelf) wantWaitingForAScore(want ...int64) {
+	f.t.Helper()
+	filter := store.ItemFilter{Kind: kind.Book, Needs: store.NeedsScore}
+	views, err := f.s.ListItems(f.ctx, filter)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	count, err := f.s.CountItems(f.ctx, filter)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	got := []int64{}
+	for _, v := range views {
+		got = append(got, v.ID)
+	}
+	slices.Sort(got)
+	if count != len(got) || !slices.Equal(got, want) {
+		f.t.Errorf("%v wait for a score, counted %d, want %v", got, count, want)
+	}
+}
+
 func (f *shelf) mainVersionClaims() map[string]reading.MainVersion {
 	f.t.Helper()
 	recorded, err := f.s.RecordedClaims(f.ctx, record.SourceMainVersion)
@@ -352,39 +373,12 @@ func TestOnlyOneVersionOfAWorkWaitsForAScore(t *testing.T) {
 	f.work("w2")
 	wanted, older, newer, lone := f.version("k1", "w1"), f.version("k2", "w1"), f.version("k3", "w1"), f.version("k4", "w2")
 	f.change(wanted, store.EntryChange{Status: ptr(kind.Want)})
-	filter := store.ItemFilter{Kind: kind.Book, Needs: store.NeedsScore}
-	waiting := func() []int64 {
-		t.Helper()
-		views, err := f.s.ListItems(f.ctx, filter)
-		if err != nil {
-			t.Fatal(err)
-		}
-		count, err := f.s.CountItems(f.ctx, filter)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if count != len(views) {
-			t.Errorf("counted %d of %d", count, len(views))
-		}
-		ids := []int64{}
-		for _, v := range views {
-			ids = append(ids, v.ID)
-		}
-		slices.Sort(ids)
-		return ids
-	}
 
-	if got := waiting(); !slices.Equal(got, []int64{older, lone}) {
-		t.Errorf("before a rating %v wait, want %v", got, []int64{older, lone})
-	}
+	f.wantWaitingForAScore(older, lone)
 	f.makeMain(newer)
-	if got := waiting(); !slices.Equal(got, []int64{newer, lone}) {
-		t.Errorf("with a chosen main version %v wait, want %v", got, []int64{newer, lone})
-	}
+	f.wantWaitingForAScore(newer, lone)
 	f.rate(newer, "a")
-	if got := waiting(); !slices.Equal(got, []int64{lone}) {
-		t.Errorf("after rating the main version %v wait, want %v", got, []int64{lone})
-	}
+	f.wantWaitingForAScore(lone)
 }
 
 func TestSwitchingMainMovesThePlace(t *testing.T) {
@@ -619,4 +613,55 @@ func TestAWorkIsKnownButNeverLoggedOrListed(t *testing.T) {
 	if listed, err := f.s.ListEntries(f.ctx, kind.Work, "", store.EveryEntry); err != nil || len(listed) != 0 {
 		t.Errorf("entries of works = %v, %v", listed, err)
 	}
+}
+
+func TestOnlyABookVersionClaimSetsWhatABookIsAVersionOfContainsOrWasReadIn(t *testing.T) {
+	f := newShelf(t)
+	firstWork, secondWork, story := f.work("w1"), f.work("w2"), f.work("w3")
+	first, second := f.version("k1", "w1"), f.version("k2", "w2")
+	f.put(record.SourceBookVersion, "storygraph:k2", reading.BookVersion{Work: "book-work:w2", Contains: []string{"book-work:w3"}, ReadIn: "storygraph:k1"})
+	f.rate(first, "a")
+	f.rate(second, "a")
+	before := f.view(second).Relations
+
+	for _, stands := range []store.Relation{
+		{FromID: second, Type: kind.LinkVersionOf, ToID: secondWork},
+		{FromID: second, Type: kind.LinkContains, ToID: story},
+		{FromID: second, Type: kind.LinkReadIn, ToID: first},
+	} {
+		if err := f.s.RemoveRelation(f.ctx, stands); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("removing %s: %v", stands.Type, err)
+		}
+	}
+	for _, wanted := range []store.Relation{
+		{FromID: second, Type: kind.LinkVersionOf, ToID: firstWork},
+		{FromID: first, Type: kind.LinkContains, ToID: story},
+		{FromID: first, Type: kind.LinkReadIn, ToID: second},
+	} {
+		if err := f.s.AddRelation(f.ctx, wanted); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("adding %s: %v", wanted.Type, err)
+		}
+	}
+
+	if after := f.view(second).Relations; !reflect.DeepEqual(after, before) {
+		t.Errorf("relations = %v, want %v", after, before)
+	}
+	f.wantVersions(firstWork, first)
+	f.wantVersions(secondWork, second)
+	f.wantPlaces("a", first, second)
+}
+
+func TestADismissedMainVersionLeavesTheNextVersionToBeScored(t *testing.T) {
+	f := newShelf(t)
+	work := f.work("w1")
+	main, next, newest := f.version("k1", "w1"), f.version("k2", "w1"), f.version("k3", "w1")
+	f.rate(main, "a")
+	f.wantWaitingForAScore()
+
+	f.change(main, store.EntryChange{Dismissal: ptr(store.Dismissed)})
+	f.wantWaitingForAScore(next)
+	f.wantVersions(work, main, next, newest)
+
+	f.change(main, store.EntryChange{Dismissal: ptr(store.Kept)})
+	f.wantWaitingForAScore(main)
 }

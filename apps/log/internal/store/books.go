@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
@@ -87,6 +88,15 @@ func (s *Store) chooseMainVersion(ctx context.Context, tx *sql.Tx, workID, bookI
 		return err
 	}
 	return s.settle(ctx, tx, choice)
+}
+
+var linkTypesOfABookVersion = []string{kind.LinkVersionOf, kind.LinkContains, kind.LinkReadIn}
+
+func notSetByABookVersion(linkType string) error {
+	if slices.Contains(linkTypesOfABookVersion, linkType) {
+		return fmt.Errorf("%w: only a book's version record sets its %s links", ErrInvalid, linkType)
+	}
+	return nil
 }
 
 func (s *Store) worksOf(ctx context.Context, q queryer, bookID int64) ([]int64, error) {
@@ -256,6 +266,11 @@ func (s *Store) versionsNotAskedToScore(ctx context.Context) ([]int64, error) {
 	if err != nil {
 		return nil, err
 	}
+	logged, err := s.itemIDs(ctx, `SELECT e.item_id FROM shown_entry e JOIN item i ON i.id = e.item_id WHERE i.kind = ?`, kind.Book)
+	if err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(mainOf, func(_, main int64) bool { return !slices.Contains(logged, main) })
 	toScore, toScoreArgs := inStatusToScore()
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT r.to_id, i.id FROM relation r
