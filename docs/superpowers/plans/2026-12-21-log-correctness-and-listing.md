@@ -4,7 +4,7 @@
 
 **Goal:** Stop take loss and public leaks in the log, cut dormant code, and replace five copies of the listed and order rules with one Listing module.
 
-**Architecture:** Fixes land first, each as a small PR with a failing test. Then `internal/listing` becomes the only module that decides what is listed, in what order and at what place. Every public builder takes a `listing.Entry` that only that package can make. The site and Go change their wire shape in three steps, so no deploy order can break a page rebuild.
+**Architecture:** Fixes land first, each as a small stage with a failing test. Then `internal/listing` becomes the only module that decides what is listed, in what order and at what place. Every public builder takes a `listing.Entry` that only that package can make. The site and Go change their wire shape in three steps, so no deploy order can break a page rebuild.
 
 **Tech Stack:** Go 1.27, `modernc.org/sqlite`, `net/http`; Next.js site with zod schemas, TypeScript, oxlint.
 
@@ -20,8 +20,8 @@
 - The site has no test runner. Check the site with `pnpm --filter site lint` and `pnpm --filter site exec tsc --noEmit`.
 - Commit messages follow the repo style: `log: <what is now true>` or `site: <what is now true>`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Do not push. The owner pushes.
-- One PR per `## PR` heading below. Each PR ships on its own and leaves the live site working. Do not start a PR before the one it depends on is deployed.
-- Go (VPS) and the site (Vercel) deploy separately. Each PR's **Ships** line gives the deploy order. When a PR changes both, the side that ships first goes in its own first commit, so the owner can deploy it alone.
+- Work goes straight to `main`, with no pull requests. Each `## Stage` heading below is one stage: a run of commits that leaves `main` deployable and the live site working. Do not start a stage before the one it depends on is deployed.
+- Go (VPS) and the site (Vercel) deploy separately. Each stage's **Ships** line gives the deploy order. When a stage changes both, the side that ships first goes in its own first commit, so the owner can deploy it alone.
 - Go's request decoder rejects unknown fields (`api.go:394`). Before Go stops reading a field, the site stops sending it. Before Go stops sending a field, the site stops requiring it.
 - A change to a reader needs `ReadersVersion` bumped, and a change to a derive needs `DeriveVersion` bumped.
 
@@ -35,7 +35,7 @@
 
 ---
 
-## PR 1: takes are never lost
+## Stage 1: takes are never lost
 
 **Ships:** Go only. Depends on nothing.
 
@@ -110,7 +110,7 @@
 - [ ] **Step 4: Run** `go test ./...`. Expected: PASS.
 - [ ] **Step 5: Commit** `log: a kind move at start ranks the item like any other move`.
 
-## PR 2: history plays fill gaps
+## Stage 2: history plays fill gaps
 
 **Ships:** Go only. Depends on nothing.
 
@@ -132,7 +132,7 @@
 - [ ] **Step 6: Update the streaming-history bullet in `docs/log/GLOSSARY.md` and the decision in ADR 13:** history plays fill gaps, skipped when an hourly play of the same track ends within 30 s.
 - [ ] **Step 7: Commit** `log: the streaming history fills gaps in the hourly plays`.
 
-## PR 3: two public leaks
+## Stage 3: two public leaks
 
 **Ships:** site first, then Go. The site commit of Task 7 deploys before the Go commits. Task 6 is safe in any order, because the site always sends `kind`.
 
@@ -163,7 +163,7 @@
 - [ ] **Step 4: Run** `go test ./...`. Expected: PASS.
 - [ ] **Step 5: Commit** `log: a public take sends only the fields its kind declares`.
 
-## PR 4: cuts
+## Stage 4: cuts
 
 **Ships:** site first, then Go. The site commit of Task 9 deploys before the Go commits. Tasks 8, 10 and 11 are Go only.
 
@@ -216,9 +216,9 @@
 - [ ] **Step 3: Run** `go test ./...`. Expected: PASS.
 - [ ] **Step 4: Commit** `log: the old tables that nothing reads are gone`.
 
-## PR 5: the Listing module, Go side
+## Stage 5: the Listing module, Go side
 
-**Ships:** Go only. Depends on PR 3. The old site keeps working: `rank`, `order` and `among=tiered` still answer until PR 7.
+**Ships:** Go only. Depends on stage 3. The old site keeps working: `rank`, `order` and `among=tiered` still answer until stage 7.
 
 ### Task 12: Pin the paging defect
 
@@ -300,9 +300,9 @@ func (l Listing) HeardThroughAlbums() []Entry
 **Files:**
 - Create: `apps/log/internal/store/listing.go`, `apps/log/internal/store/listing_test.go`
 - Modify: `apps/log/internal/store/publicorder.go` (the cache keeps `listing.Listing` by kind)
-- Delete from `apps/log/internal/store/public.go`: `publicWhere`, `listedWhere`, `listedOrKeptByAp`, `bandedWhere`, `tieredWhere`, `shownWhenAutoOf`. Keep `Tiered` until PR 7: it now answers with the listing entries that have a score on one of the kind's tier axes, in listing order.
+- Delete from `apps/log/internal/store/public.go`: `publicWhere`, `listedWhere`, `listedOrKeptByAp`, `bandedWhere`, `tieredWhere`, `shownWhenAutoOf`. Keep `Tiered` until stage 7: it now answers with the listing entries that have a score on one of the kind's tier axes, in listing order.
 - Modify: `apps/log/internal/store/timeline.go` (`timelineRanked` reads `HeardThroughAlbums`), `apps/log/internal/store/genres.go`
-- Delete: `bandOf` in `apps/log/internal/store/reads.go` if `attachReadScores` can read the band from the listing row; otherwise leave it and note why in the PR text.
+- Delete: `bandOf` in `apps/log/internal/store/reads.go` if `attachReadScores` can read the band from the listing row; otherwise leave it and note why in the commit message.
 
 **Interfaces:**
 - Produces: `func (s *Store) Listing(ctx context.Context, k kind.Kind) (listing.Listing, error)`. `PublicItems`, `CountPublic`, `PublicIDs`, `KindsWithSomethingPublic` read it. `MadeBy` intersects `MadeOfKind` with `Listing.Entries()` in that order.
@@ -320,7 +320,7 @@ func (l Listing) HeardThroughAlbums() []Entry
 
 **Interfaces:**
 - Consumes: `listing.Entry`, `Store.Listing`.
-- Produces: `PublicItem` gains `Place int` (`json:"place"`) and `Of int` (`json:"of"`), and keeps `rank` and `order` until PR 7. The item page gains `Neighbours struct { Previous, Next *PublicLink }` (`json:"neighbours"`), where `PublicLink` is `{ Title, Slug, Kind }`. `publicItem`, list rows, parts, wholes, creators, editions and works take `listing.Entry`; a part with no entry becomes the title-and-duration part.
+- Produces: `PublicItem` gains `Place int` (`json:"place"`) and `Of int` (`json:"of"`), and keeps `rank` and `order` until stage 7. The item page gains `Neighbours struct { Previous, Next *PublicLink }` (`json:"neighbours"`), where `PublicLink` is `{ Title, Slug, Kind }`. `publicItem`, list rows, parts, wholes, creators, editions and works take `listing.Entry`; a part with no entry becomes the title-and-duration part.
 
 - [ ] **Step 1: Add `TestEveryIdInAPublicResponseIsListed`.** Seed listed and unlisted albums, tracks and artists. Fetch the kind lists, every listed item page, and parse every id and slug from each body. Expect every one to be in `Store.Listing` of its kind.
 - [ ] **Step 2: Add `TestAnUnlistedTrackOnAnAlbumHasOnlyTitleAndDuration`** and **`TestAnArtistsPlayHistoryCountsListedTracksOnly`.**
@@ -343,9 +343,9 @@ func (l Listing) HeardThroughAlbums() []Entry
 - [ ] **Step 2: Run, expect FAIL, implement, run `go test ./...`, expect PASS.**
 - [ ] **Step 3: Commit** `log: admin rows say whether the entry is listed`.
 
-## PR 6: the site reads the listing
+## Stage 6: the site reads the listing
 
-**Ships:** site only. Depends on PR 5 being deployed.
+**Ships:** site only. Depends on stage 5 being deployed.
 
 ### Task 17: Lists, tiers, overview, neighbours and sitemap use the place
 
@@ -369,9 +369,9 @@ func (l Listing) HeardThroughAlbums() []Entry
 - [ ] **Step 2: Run the site checks.** Expected: no errors.
 - [ ] **Step 3: Commit** `site: admin shows the presence the log decides`.
 
-## PR 7: Go drops the old fields
+## Stage 7: Go drops the old fields
 
-**Ships:** site first, then Go. Depends on PR 6 being deployed. The site commit removes `rank` and `order` from the schema; then Go stops sending them.
+**Ships:** site first, then Go. Depends on stage 6 being deployed. The site commit removes `rank` and `order` from the schema; then Go stops sending them.
 
 ### Task 19: Remove `rank`, `order` and the `tiered` reach
 
@@ -385,9 +385,9 @@ func (l Listing) HeardThroughAlbums() []Entry
 - [ ] **Step 3: Remove the `target` marker from ADR 19's status.**
 - [ ] **Step 4: Commit** `log: pages get a place, never a rank`.
 
-## PR 8: ADR lines name their tests
+## Stage 8: ADR lines name their tests
 
-**Ships:** tests and docs only. Depends on PR 7.
+**Ships:** tests and docs only. Depends on stage 7.
 
 ### Task 20: A test checks the ADR test names
 
@@ -400,13 +400,13 @@ func (l Listing) HeardThroughAlbums() []Entry
 
 - [ ] **Step 1: Write `TestEveryAdrDecisionNamesARealTestOrATarget`.** It reads `../../docs/log/adr/*.md`, takes each bullet under `## Decision`, and fails when a bullet has neither a test name nor `target`, or when a named test is not declared as `func TestName(` in any `_test.go` under `apps/log`.
 - [ ] **Step 2: Run it.** Expected: FAIL, listing every bullet.
-- [ ] **Step 3: Add the names, one ADR per commit.** For each bullet, search the `_test.go` files under `apps/log` for a test whose name or assertions check that decision. Where no test exists and the code does the decision, write the test. Where the code does not do it, write `target`. Keep the existing `target` markers that PRs 1 to 7 did not remove.
+- [ ] **Step 3: Add the names, one ADR per commit.** For each bullet, search the `_test.go` files under `apps/log` for a test whose name or assertions check that decision. Where no test exists and the code does the decision, write the test. Where the code does not do it, write `target`. Keep the existing `target` markers that stages 1 to 7 did not remove.
 - [ ] **Step 4: Run** `go test ./...`. Expected: PASS.
 - [ ] **Step 5: Commit** `docs: every log decision names the test that checks it`.
 
-## PR 9: one baseline migration
+## Stage 9: one baseline migration
 
-**Ships:** Go only. Depends on PR 4 (migrations 0027 to 0029 exist) and the owner's test against a copy of the live database.
+**Ships:** Go only. Depends on stage 4 (migrations 0027 to 0029 exist) and the owner's test against a copy of the live database.
 
 ### Task 21: Squash migrations 0001 to 0029
 
@@ -419,5 +419,5 @@ func (l Listing) HeardThroughAlbums() []Entry
 - [ ] **Step 2: Add `TestABaselineDatabaseMatchesAMigratedOne`** before deleting the old files: the schema of a fresh baseline database equals the schema of one migrated 0001 to 0029. Run it. Expected: PASS.
 - [ ] **Step 3: Make `migrate` skip the baseline when `user_version` is 29 or more,** and set `user_version` to 30 after the baseline on a fresh database.
 - [ ] **Step 4: Delete the old migrations and their tests, and the equality test.** Run `go test ./...`. Expected: PASS.
-- [ ] **Step 5: Ask the owner to copy the live database, run the new binary against the copy, and confirm it starts and serves `/public/kinds/game`.** Do not merge without that yes.
+- [ ] **Step 5: Ask the owner to copy the live database, run the new binary against the copy, and confirm it starts and serves `/public/kinds/game`.** Do not commit it without that yes.
 - [ ] **Step 6: Commit** `log: the schema starts from one baseline`.
