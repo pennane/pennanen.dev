@@ -367,6 +367,7 @@ type KnownBook struct {
 	Format     reading.Format
 	WorkID     int64
 	DateAdded  string
+	Dismissal  DismissalChange
 }
 
 func (s *Store) KnownBooks(ctx context.Context, rowSource string) ([]KnownBook, error) {
@@ -395,10 +396,11 @@ func (s *Store) booksAsShown(ctx context.Context) ([]KnownBook, error) {
 	book, _ := kind.Get(kind.Book)
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT i.id, coalesce(v.verdicts, '{}'), (
-			SELECT k.source || ':' || k.external_id FROM item_identity k WHERE k.item_id = i.id ORDER BY k.id LIMIT 1)
+			SELECT k.source || ':' || k.external_id FROM item_identity k WHERE k.item_id = i.id ORDER BY k.id LIMIT 1),
+			CASE WHEN EXISTS (SELECT 1 FROM dismissal d WHERE d.item_id = i.id) THEN ? ELSE ? END
 		FROM item i
 		LEFT JOIN item_verdict v ON v.item_id = i.id
-		WHERE i.kind = ? ORDER BY i.id`, kind.Book)
+		WHERE i.kind = ? ORDER BY i.id`, Dismissed, Kept, kind.Book)
 	if err != nil {
 		return nil, err
 	}
@@ -407,7 +409,8 @@ func (s *Store) booksAsShown(ctx context.Context) ([]KnownBook, error) {
 	for rows.Next() {
 		var itemID int64
 		var stored, storedKey string
-		if err := rows.Scan(&itemID, &stored, &storedKey); err != nil {
+		var dismissal DismissalChange
+		if err := rows.Scan(&itemID, &stored, &storedKey, &dismissal); err != nil {
 			return nil, err
 		}
 		key, err := record.ParseIdentity(storedKey)
@@ -420,12 +423,13 @@ func (s *Store) booksAsShown(ctx context.Context) ([]KnownBook, error) {
 		}
 		authors, _ := shown.Values["authors"].([]string)
 		known = append(known, KnownBook{
-			ItemID:  itemID,
-			Key:     key,
-			ISBN:    text(shown.Values, "isbn"),
-			Title:   text(shown.Values, kind.FieldTitle),
-			Authors: authors,
-			Format:  reading.Format(text(shown.Values, "format")),
+			ItemID:    itemID,
+			Key:       key,
+			ISBN:      text(shown.Values, "isbn"),
+			Title:     text(shown.Values, kind.FieldTitle),
+			Authors:   authors,
+			Format:    reading.Format(text(shown.Values, "format")),
+			Dismissal: dismissal,
 		})
 	}
 	return known, rows.Err()

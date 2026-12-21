@@ -11,6 +11,7 @@ import (
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
+	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 )
 
@@ -57,10 +58,34 @@ const (
 	apsEditionReplaced editionFate = "aps-edition-replaced"
 )
 
+type shelfMove string
+
+const (
+	shelfFirstSeen shelfMove = "first-seen"
+	shelfMoved     shelfMove = "moved"
+	shelfStayed    shelfMove = "stayed"
+)
+
+type apsStatusFate string
+
+const (
+	apsStatusUntouched apsStatusFate = "untouched"
+	apsStatusReplaced  apsStatusFate = "replaced"
+	apsStatusHolds     apsStatusFate = "holds"
+)
+
+type apsStatus struct {
+	fate      apsStatusFate
+	chosen    string
+	onTheSite string
+}
+
 type Written struct {
-	Row     rowChange
-	Edition editionFate
-	Credits CreditsState
+	Row       rowChange
+	Edition   editionFate
+	Credits   CreditsState
+	apsStatus apsStatus
+	dismissal store.DismissalChange
 }
 
 func (r *Recorded) LogAsNew(ctx context.Context, w *store.BookWriter, row ShelvedBook) (Written, error) {
@@ -120,13 +145,20 @@ func (r *Recorded) mintedRow() record.Identity {
 }
 
 func (r *Recorded) writeAround(ctx context.Context, w *store.BookWriter, row ShelvedBook, rowKey record.Identity, book store.KnownBook) (Written, error) {
-	written := Written{Row: rowUnchanged, Edition: editionKept}
+	written := Written{Row: rowUnchanged, Edition: editionKept, dismissal: book.Dismissal}
 	bookID, err := w.ItemOf(ctx, rowKey)
 	if err != nil {
 		return written, err
 	}
-	takeChange, err := r.writeTake(ctx, w, row, rowKey)
+	take, move, err := r.takeOf(row, rowKey)
 	if err != nil {
+		return written, err
+	}
+	takeChange, err := r.writeTake(ctx, w, take, rowKey)
+	if err != nil {
+		return written, err
+	}
+	if written.apsStatus, err = whatBecomesOfApsStatus(ctx, w, bookID, take, move); err != nil {
 		return written, err
 	}
 	workChange, err := giveItAWork(ctx, w, row, book)
@@ -144,21 +176,47 @@ func (r *Recorded) writeAround(ctx context.Context, w *store.BookWriter, row She
 	return written, nil
 }
 
-func (r *Recorded) writeTake(ctx context.Context, w *store.BookWriter, row ShelvedBook, rowKey record.Identity) (rowChange, error) {
+func (r *Recorded) takeOf(row ShelvedBook, rowKey record.Identity) (reading.BookSiteTake, shelfMove, error) {
+	take := reading.BookSiteTake{Shelf: row.Shelf, ShelfSince: firstDated(row), Rating: row.Rating, Review: row.Review, LastRead: row.LastRead, DateAdded: row.DateAdded}
 	stored, isKnown := r.takes[rowKey.String()]
-	since := firstDated(row)
-	if isKnown {
-		var before reading.BookSiteTake
-		if err := json.Unmarshal(stored, &before); err != nil {
-			return "", fmt.Errorf("the take of %s: %w", rowKey, err)
-		}
-		since = before.ShelfSince
-		if before.Shelf != row.Shelf {
-			since = r.today
-		}
+	if !isKnown {
+		return take, shelfFirstSeen, nil
 	}
-	take := reading.BookSiteTake{Shelf: row.Shelf, ShelfSince: since, Rating: row.Rating, Review: row.Review, LastRead: row.LastRead, DateAdded: row.DateAdded}
-	same, err := isWhatWasRecorded(take, stored)
+	var before reading.BookSiteTake
+	if err := json.Unmarshal(stored, &before); err != nil {
+		return take, "", fmt.Errorf("the take of %s: %w", rowKey, err)
+	}
+	if before.Shelf != row.Shelf {
+		take.ShelfSince = r.today
+		return take, shelfMoved, nil
+	}
+	take.ShelfSince = before.ShelfSince
+	return take, shelfStayed, nil
+}
+
+func whatBecomesOfApsStatus(ctx context.Context, w *store.BookWriter, bookID int64, take reading.BookSiteTake, move shelfMove) (apsStatus, error) {
+	untouched := apsStatus{fate: apsStatusUntouched}
+	onTheSite, says := statusOfShelf[take.Shelf]
+	if move == shelfStayed || !says {
+		return untouched, nil
+	}
+	standing, err := w.StatusOf(ctx, bookID)
+	if err != nil || standing.DecidedBy != record.SourceAP || standing.Status == onTheSite {
+		return untouched, err
+	}
+	met := apsStatus{fate: apsStatusHolds, chosen: standing.Status, onTheSite: onTheSite}
+	if rule.Normalized(take.ShelfSince) > standing.DecidedAt {
+		met.fate = apsStatusReplaced
+		return met, nil
+	}
+	if move == shelfFirstSeen {
+		return untouched, nil
+	}
+	return met, nil
+}
+
+func (r *Recorded) writeTake(ctx context.Context, w *store.BookWriter, take reading.BookSiteTake, rowKey record.Identity) (rowChange, error) {
+	same, err := isWhatWasRecorded(take, r.takes[rowKey.String()])
 	if err != nil || same {
 		return rowUnchanged, err
 	}
@@ -194,16 +252,24 @@ func (r *Recorded) settleEdition(ctx context.Context, w *store.BookWriter, row S
 		if err := json.Unmarshal(stored, &chosen); err != nil {
 			return "", fmt.Errorf("the edition of %s: %w", book.Key, err)
 		}
-		if row.ISBN == chosen.ISBN && row.Title == chosen.Title && row.Format == chosen.Format {
-			return editionKept, nil
-		}
 		if chosen.ChosenOn != reading.EditionFromBookSite {
+			if isTheEdition(row, chosen) {
+				return editionKept, nil
+			}
 			fate = apsEditionReplaced
 		}
 	}
 	return fate, w.ChooseEdition(ctx, book.ItemID, reading.BookEdition{
 		Title: row.Title, Translators: row.Translators, ISBN: row.ISBN, Format: row.Format, ChosenOn: reading.EditionFromBookSite,
 	})
+}
+
+func isTheEdition(row ShelvedBook, chosen reading.BookEdition) bool {
+	onTheRow, onTheChosen := reading.ISBN13(row.ISBN), reading.ISBN13(chosen.ISBN)
+	if onTheRow != "" && onTheChosen != "" {
+		return onTheRow == onTheChosen
+	}
+	return isTheSameText(row.Title, chosen.Title) && canBeOneFormat(row.Format, chosen.Format)
 }
 
 func siteRowOf(row ShelvedBook) reading.BookSiteRow {

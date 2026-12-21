@@ -7,6 +7,7 @@ import (
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
+	"github.com/pennane/pennanen.dev/apps/log/internal/take"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
@@ -37,6 +38,22 @@ func (w *BookWriter) PutClaimAbout(ctx context.Context, id, about record.Identit
 
 func (w *BookWriter) ItemOf(ctx context.Context, id record.Identity) (int64, error) {
 	return w.store.itemOf(ctx, w.tx, id)
+}
+
+type StandingStatus struct {
+	Status    string
+	DecidedBy string
+	DecidedAt string
+}
+
+func (w *BookWriter) StatusOf(ctx context.Context, itemID int64) (StandingStatus, error) {
+	var standing StandingStatus
+	err := w.tx.QueryRowContext(ctx, `SELECT status, decided_by, coalesce(decided_at, '') FROM entry_status WHERE item_id = ?`, itemID).
+		Scan(&standing.Status, &standing.DecidedBy, &standing.DecidedAt)
+	if isNoRows(err) {
+		return StandingStatus{Status: kind.Untriaged, DecidedBy: take.Nobody}, nil
+	}
+	return standing, err
 }
 
 func (w *BookWriter) ChooseEdition(ctx context.Context, bookID int64, edition reading.BookEdition) error {

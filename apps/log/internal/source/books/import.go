@@ -109,7 +109,15 @@ func (r *importReport) add(row ShelvedBook, written Written) {
 	r.counts[countOf[written.Row]]++
 	if written.Credits == CreditsUnclear {
 		r.counts[CountAuthorsUnclear]++
-		r.problems = append(r.problems, unclearAuthors(row))
+		if written.dismissal != store.Dismissed {
+			r.problems = append(r.problems, unclearAuthors(row))
+		}
+	}
+	switch written.apsStatus.fate {
+	case apsStatusReplaced:
+		r.problems = append(r.problems, fmt.Sprintf("%s: %s, chosen in the log, gave way to %s from the book site", row.Title, written.apsStatus.chosen, written.apsStatus.onTheSite))
+	case apsStatusHolds:
+		r.problems = append(r.problems, fmt.Sprintf("%s: moved to %s on the book site, but %s was chosen in the log later the same day and stays", row.Title, written.apsStatus.onTheSite, written.apsStatus.chosen))
 	}
 	if written.Edition == apsEditionReplaced {
 		r.problems = append(r.problems, fmt.Sprintf("%s: its edition changed on the book site, so the one chosen in the log gave way", row.Title))
@@ -142,7 +150,9 @@ func (r *importReport) addMissing(known []store.KnownBook, found []Recognised) {
 			continue
 		}
 		r.counts[CountMissing]++
-		r.problems = append(r.problems, fmt.Sprintf("%s: missing from the file, kept as it was", book.Title))
+		if book.Dismissal != store.Dismissed {
+			r.problems = append(r.problems, fmt.Sprintf("%s: missing from the file, kept as it was", book.Title))
+		}
 	}
 }
 

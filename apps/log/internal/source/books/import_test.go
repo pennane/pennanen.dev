@@ -365,15 +365,105 @@ func TestApsNewerStatusHoldsAgainstTheSameFile(t *testing.T) {
 	l := openLibrary(t)
 	l.imports(plagueRow)
 	l.chooseStatus(l.book("The Plague").ID, kind.Dropped)
-	if err := l.store.ProposeAll(l.ctx); err != nil {
-		t.Fatal(err)
-	}
 	before := l.everythingStored()
 
 	l.day = tomorrow()
-	l.imports(plagueRow)
+	if report := l.imports(plagueRow); len(report.Problems) != 0 {
+		t.Errorf("problems = %v", report.Problems)
+	}
 	l.wantDecided(l.book("The Plague"), kind.Dropped, record.SourceAP)
 	l.wantStored(before)
+}
+
+func TestAnAuthorAlreadyFollowsApsStatusWhenTheSameFileComesAgain(t *testing.T) {
+	l := openLibrary(t)
+	l.imports(castleRow)
+	l.chooseStatus(l.book("Linna").ID, kind.Read)
+	l.wantDecided(l.author("Franz Kafka"), kind.Read, books.RuleAuthorsBooks)
+	before := l.everythingStored()
+
+	l.wantCounts(l.imports(castleRow), map[string]int{books.CountSeen: 1, books.CountUnchanged: 1})
+	l.wantStored(before)
+}
+
+func TestAShelfThatMeetsApsStatusSaysWhatHappened(t *testing.T) {
+	today := time.Now().UTC().Format(time.DateOnly)
+	for _, c := range []struct {
+		name      string
+		apSays    string
+		day       string
+		moved     books.ShelvedBook
+		status    string
+		decidedBy string
+		told      []string
+	}{
+		{"a shelf moved after ap's word replaces it", kind.Dropped, tomorrow(), on(reading.ShelfRead, castleRow), kind.Read, record.SourceStoryGraph, []string{"Linna", kind.Dropped, kind.Read, "gave way"}},
+		{"ap's word later the same day holds", kind.Dropped, today, on(reading.ShelfRead, castleRow), kind.Dropped, record.SourceAP, []string{"Linna", kind.Dropped, kind.Read, "stays"}},
+		{"a shelf moved to what ap said", kind.Read, tomorrow(), on(reading.ShelfRead, castleRow), kind.Read, record.SourceStoryGraph, nil},
+		{"a shelf that says nothing any more", kind.Dropped, tomorrow(), on(reading.ShelfNone, castleRow), kind.Dropped, record.SourceAP, nil},
+		{"a shelf that did not move", kind.Dropped, tomorrow(), lastRead("2026-01-01", castleRow), kind.Dropped, record.SourceAP, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l := openLibrary(t)
+			l.imports(castleRow)
+			l.chooseStatus(l.book("Linna").ID, c.apSays)
+			l.day = c.day
+			report := l.imports(c.moved)
+
+			l.wantDecided(l.book("Linna"), c.status, c.decidedBy)
+			if c.told == nil && len(report.Problems) == 0 {
+				return
+			}
+			if c.told == nil || len(report.Problems) != 1 {
+				t.Fatalf("problems = %v, want one naming %v", report.Problems, c.told)
+			}
+			for _, word := range c.told {
+				if !strings.Contains(report.Problems[0], word) {
+					t.Errorf("%q does not name %q", report.Problems[0], word)
+				}
+			}
+			if again := l.imports(c.moved); len(again.Problems) != 0 {
+				t.Errorf("the same file says it again: %v", again.Problems)
+			}
+		})
+	}
+}
+
+func TestAStatusOfApsAlreadyReplacedIsNotReportedAgain(t *testing.T) {
+	l := openLibrary(t)
+	l.imports(castleRow)
+	l.chooseStatus(l.book("Linna").ID, kind.Dropped)
+	l.day = tomorrow()
+	l.imports(on(reading.ShelfReading, castleRow))
+	if report := l.imports(on(reading.ShelfRead, castleRow)); len(report.Problems) != 0 {
+		t.Errorf("problems = %v", report.Problems)
+	}
+}
+
+func TestAFirstRowNewerThanApsStatusSaysSo(t *testing.T) {
+	l := openLibrary(t)
+	id, err := l.store.CreateItem(l.ctx, kind.Book, "Linna", map[string]any{"authors": []any{"Franz Kafka"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.chooseStatus(id, kind.Want)
+	report := l.imports(lastRead(tomorrow(), on(reading.ShelfRead, castleRow)))
+	l.wantDecided(l.view(id), kind.Read, record.SourceStoryGraph)
+	if len(report.Problems) != 1 || !strings.Contains(report.Problems[0], "gave way") {
+		t.Errorf("problems = %v", report.Problems)
+	}
+}
+
+func TestADismissedBookAsksNothingOfAp(t *testing.T) {
+	l := openLibrary(t)
+	l.imports(plagueRow, ravenRow)
+	l.dismiss(l.book("The Plague").ID)
+	l.dismiss(l.book("Korppi ja kultakuoriainen").ID)
+	report := l.imports(ravenRow)
+	l.wantCounts(report, map[string]int{books.CountSeen: 1, books.CountUnchanged: 1, books.CountMissing: 1, books.CountAuthorsUnclear: 1})
+	if len(report.Problems) != 0 {
+		t.Errorf("problems = %v", report.Problems)
+	}
 }
 
 func TestABlankShelfIsLoggedUntriaged(t *testing.T) {
@@ -480,6 +570,75 @@ func TestASiteCatchingUpWithApsEditionChangesNothingOnIt(t *testing.T) {
 	}
 	if len(report.Problems) != 0 {
 		t.Errorf("problems = %v", report.Problems)
+	}
+}
+
+func (l *library) moveOnto(itemID int64, row books.ShelvedBook) {
+	l.t.Helper()
+	importer := &books.Importer{Store: l.store, Today: func() string { return l.day }}
+	recorded, err := importer.Recorded(l.ctx, bookSite)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	if err := l.store.WriteBooks(l.ctx, func(w *store.BookWriter) error {
+		_, err := recorded.MoveOnto(l.ctx, w, row, itemID)
+		return err
+	}); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func TestApsEditionStaysWhileTheSiteNamesTheSameOne(t *testing.T) {
+	romaani := typedRutto
+	romaani.Title = "Rutto : romaani"
+	hyphenated := typedRutto
+	hyphenated.ISBN = "978-951-123-456-2"
+	withoutISBN := typedRutto
+	withoutISBN.ISBN = ""
+	notAnISBN := typedRutto
+	notAnISBN.ISBN = "9789511234563"
+	bare := withISBN(ruttoRow, "")
+	for _, c := range []struct {
+		name    string
+		chosen  reading.BookEdition
+		changed books.ShelvedBook
+		kept    bool
+	}{
+		{"another subtitle, one isbn", romaani, ruttoRow, true},
+		{"a hyphenated isbn", hyphenated, ruttoRow, true},
+		{"one isbn in another format", typedRutto, inFormat(ruttoRow, reading.FormatEBook), true},
+		{"no isbn on ap's, one title", withoutISBN, ruttoRow, true},
+		{"no valid isbn on ap's, one title", notAnISBN, ruttoRow, true},
+		{"no isbn on the site, title in other letters", typedRutto, withISBN(on(reading.ShelfRead, shelved("RUTTO!", "Albert Camus")), ""), true},
+		{"no isbn on the site, format unknown", typedRutto, inFormat(bare, reading.FormatUnknown), true},
+		{"two isbns under one title", typedRutto, withISBN(ruttoRow, kafkaISBN13), false},
+		{"no isbn on the site, another title", romaani, bare, false},
+		{"no isbn on the site, another format", typedRutto, inFormat(bare, reading.FormatAudio), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l := openLibrary(t)
+			l.imports(plagueRow)
+			book := l.book("The Plague").ID
+			l.chooseEdition(book, c.chosen)
+			l.moveOnto(book, c.changed)
+			want := c.chosen
+			if !c.kept {
+				want = reading.BookEdition{Title: c.changed.Title, ISBN: c.changed.ISBN, Format: c.changed.Format, ChosenOn: reading.EditionFromBookSite}
+			}
+			if got := l.edition(book); !reflect.DeepEqual(got, want) {
+				t.Errorf("edition = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestASiteEditionFollowsTheSitesNewTitle(t *testing.T) {
+	l := openLibrary(t)
+	l.imports(plagueRow)
+	l.imports(withISBN(plagueRow, ruttoISBN))
+	l.imports(ruttoRow)
+	if got := l.edition(l.book("Rutto").ID); got.Title != "Rutto" || got.ISBN != ruttoISBN {
+		t.Errorf("edition = %+v", got)
 	}
 }
 
