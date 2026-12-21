@@ -58,24 +58,44 @@ func (s *Store) RetitleWorkSlugs(ctx context.Context) error {
 		return err
 	}
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		works, err := s.itemIDsWith(ctx, tx, `SELECT id FROM item WHERE kind = ? AND slug_standing = ? ORDER BY id`, kind.Work, world.SlugProvisional)
-		if err != nil {
+		return s.retitleWorkSlugs(ctx, tx)
+	})
+}
+
+func (w *BookWriter) TitlesLookedUp(ctx context.Context, workIDs []int64) error {
+	if err := w.store.retitleWorkSlugs(ctx, w.tx); err != nil {
+		return err
+	}
+	for _, workID := range workIDs {
+		if _, err := w.tx.ExecContext(ctx, `UPDATE item SET slug_standing = ? WHERE id = ? AND slug_standing = ?`, world.SlugProvisional, workID, world.SlugAwaitingTitles); err != nil {
 			return err
 		}
-		for moved := slugMoved; moved == slugMoved; {
-			moved = slugStayed
-			for _, workID := range works {
-				move, err := s.retitleWorkSlug(ctx, tx, workID)
-				if err != nil {
-					return err
-				}
-				if move == slugMoved {
-					moved = slugMoved
-				}
+	}
+	return nil
+}
+
+func (s *Store) WorksAwaitingTitles(ctx context.Context) ([]int64, error) {
+	return s.itemIDs(ctx, `SELECT id FROM item WHERE kind = ? AND slug_standing = ? ORDER BY id`, kind.Work, world.SlugAwaitingTitles)
+}
+
+func (s *Store) retitleWorkSlugs(ctx context.Context, tx *sql.Tx) error {
+	works, err := s.itemIDsWith(ctx, tx, `SELECT id FROM item WHERE kind = ? AND slug_standing <> ? ORDER BY id`, kind.Work, world.SlugFixed)
+	if err != nil {
+		return err
+	}
+	for moved := slugMoved; moved == slugMoved; {
+		moved = slugStayed
+		for _, workID := range works {
+			move, err := s.retitleWorkSlug(ctx, tx, workID)
+			if err != nil {
+				return err
+			}
+			if move == slugMoved {
+				moved = slugMoved
 			}
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 type slugMove string

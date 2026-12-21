@@ -6,18 +6,37 @@ import (
 	"slices"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
 type SlugStanding string
 
 const (
-	SlugProvisional SlugStanding = "provisional"
-	SlugFixed       SlugStanding = "fixed"
+	SlugAwaitingTitles SlugStanding = "awaiting-titles"
+	SlugProvisional    SlugStanding = "provisional"
+	SlugFixed          SlugStanding = "fixed"
 )
 
 const noItem int64 = 0
 
-var reservedSlugs = []string{"page", "to-read"}
+const (
+	listingPages = "page"
+	readingList  = "to-read"
+)
+
+func reservedSlugs(kindName string) []string {
+	if kindName == kind.Work {
+		return []string{listingPages, readingList}
+	}
+	return []string{listingPages}
+}
+
+func standingOfANewSlug(kindName string) SlugStanding {
+	if kindName == kind.Work {
+		return SlugAwaitingTitles
+	}
+	return SlugProvisional
+}
 
 func FreeSlug(ctx context.Context, q record.Queryer, kindName, base string) (string, error) {
 	return SlugFreeFor(ctx, q, noItem, kindName, base)
@@ -29,7 +48,7 @@ func SlugFreeFor(ctx context.Context, q record.Queryer, itemID int64, kindName, 
 		if attempt > 1 {
 			slug = fmt.Sprintf("%s-%d", base, attempt)
 		}
-		if slices.Contains(reservedSlugs, slug) {
+		if slices.Contains(reservedSlugs(kindName), slug) {
 			continue
 		}
 		var taken int
@@ -49,9 +68,10 @@ func (s *settling) foldAddress(target, folded int64) error {
 		`DELETE FROM item WHERE id = ? RETURNING slug, slug_standing`, folded).Scan(&slug, &standing); err != nil {
 		return err
 	}
-	_, err := s.q.ExecContext(s.ctx, `
-		UPDATE item SET slug = ?1, slug_standing = ?2
-		WHERE id = ?3 AND slug_standing = ?4 AND (?2 = ?5 OR length(slug) > length(?1))`,
-		slug, standing, target, SlugProvisional, SlugFixed)
+	if standing == SlugFixed {
+		_, err := s.q.ExecContext(s.ctx, `UPDATE item SET slug = ?, slug_standing = ? WHERE id = ? AND slug_standing <> ?`, slug, SlugFixed, target, SlugFixed)
+		return err
+	}
+	_, err := s.q.ExecContext(s.ctx, `UPDATE item SET slug = ?1 WHERE id = ?2 AND slug_standing <> ?3 AND length(slug) > length(?1)`, slug, target, SlugFixed)
 	return err
 }

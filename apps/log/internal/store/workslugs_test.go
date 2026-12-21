@@ -28,6 +28,44 @@ func (f *shelf) titled(workID int64, english string) {
 	}
 }
 
+func (f *shelf) lookedUp(workIDs ...int64) {
+	f.t.Helper()
+	if err := f.s.WriteBooks(f.ctx, func(w *store.BookWriter) error { return w.TitlesLookedUp(f.ctx, workIDs) }); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestAPublicWorksAddressMayChangeUntilItsTitlesAreLookedUp(t *testing.T) {
+	f := newShelf(t)
+	work := f.work("w")
+	public := store.Public
+	f.change(f.version("a", "w"), store.EntryChange{Visibility: &public})
+	f.titled(work, "The Plague")
+	if err := f.s.RetitleWorkSlug(f.ctx, work); err != nil {
+		t.Fatal(err)
+	}
+	f.wantSlug(work, "the-plague")
+	f.titled(work, "Plague")
+	f.lookedUp(work)
+	f.wantSlug(work, "plague")
+	f.titled(work, "Pest")
+	if err := f.s.RetitleWorkSlug(f.ctx, work); err != nil {
+		t.Fatal(err)
+	}
+	f.wantSlug(work, "plague")
+}
+
+func TestOnlyAWorkMayNotTakeTheAddressOfTheReadingList(t *testing.T) {
+	f := newShelf(t)
+	for kindName, want := range map[string]string{kind.Game: "to-read", kind.Author: "to-read"} {
+		id, err := f.s.CreateItem(f.ctx, kindName, "To Read", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.wantSlug(id, want)
+	}
+}
+
 func TestAWorkTakesItsAddressFromItsEnglishTitleElseItsMainVersions(t *testing.T) {
 	f := newShelf(t)
 	work := f.work("w")
@@ -71,6 +109,7 @@ func TestAnAddressIsFixedBeforeAPublicVersionIsHiddenByAnyWay(t *testing.T) {
 			work := f.work("w")
 			book := f.version("a", "w")
 			public := store.Public
+			f.lookedUp(work)
 			f.change(book, store.EntryChange{Visibility: &public})
 
 			hide(f, book)
@@ -78,7 +117,7 @@ func TestAnAddressIsFixedBeforeAPublicVersionIsHiddenByAnyWay(t *testing.T) {
 			if err := f.s.RetitleWorkSlug(f.ctx, work); err != nil {
 				t.Fatal(err)
 			}
-			f.wantSlug(work, "work-w")
+			f.wantSlug(work, "book-a")
 		})
 	}
 }
@@ -87,6 +126,7 @@ func TestAnAddressIsFixedBeforeTheBookSettingsHideAVersion(t *testing.T) {
 	f := newShelf(t)
 	work := f.work("w")
 	f.version("a", "w")
+	f.lookedUp(work)
 	book, _ := kind.Get(kind.Book)
 	settings, err := f.s.KindSettings(f.ctx, book)
 	if err != nil {
@@ -102,7 +142,7 @@ func TestAnAddressIsFixedBeforeTheBookSettingsHideAVersion(t *testing.T) {
 	if err := f.s.RetitleWorkSlug(f.ctx, work); err != nil {
 		t.Fatal(err)
 	}
-	f.wantSlug(work, "work-w")
+	f.wantSlug(work, "book-a")
 }
 
 func TestAFixedAddressSurvivesAFoldWhicheverWorkIsLeft(t *testing.T) {
@@ -111,12 +151,13 @@ func TestAFixedAddressSurvivesAFoldWhicheverWorkIsLeft(t *testing.T) {
 			f := newShelf(t)
 			works := map[string]int64{"a": f.work("a"), "b": f.work("b longer")}
 			books := map[string]int64{"a": f.version("a", "a"), "b": f.version("b", "b longer")}
+			f.lookedUp(works["a"], works["b"])
 			shown := store.Public
 			f.change(books[public], store.EntryChange{Visibility: &shown})
 			if err := f.s.FixPublishedWorkSlugs(f.ctx); err != nil {
 				t.Fatal(err)
 			}
-			address := map[string]string{"a": "work-a", "b": "work-b-longer"}[public]
+			address := map[string]string{"a": "book-a", "b": "book-b"}[public]
 			id := record.Identity{Source: record.SourceWikidata, ExternalID: "Q1"}
 			for _, key := range []string{"a", "b"} {
 				if err := f.s.WriteBooks(f.ctx, func(w *store.BookWriter) error {

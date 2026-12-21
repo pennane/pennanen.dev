@@ -123,7 +123,8 @@ id and entry and goes to the bottom of its division.
 
 **Fold**: two items found to share an identity becoming one, such as
 editions of one release. The one ap wrote on keeps its id, under the shorter
-slug, but the slug of a work that has been public goes first. When ap wrote on both, they stay apart. _Replaces merge and parked
+slug, but a fixed slug goes first. A work's slug is fixed once its titles
+have been looked up and one of its versions has been public. When ap wrote on both, they stay apart. _Replaces merge and parked
 entry, which were never built._
 
 **Link** — `from, to, type, origin`, plus a position for ordered types. The

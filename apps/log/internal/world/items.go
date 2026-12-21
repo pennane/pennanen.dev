@@ -219,7 +219,7 @@ func (s *settling) create(g []record.Identity) error {
 	if err != nil {
 		return err
 	}
-	result, err := s.q.ExecContext(s.ctx, `INSERT INTO item (kind, slug) VALUES (?, ?)`, kindName, slug)
+	result, err := s.q.ExecContext(s.ctx, `INSERT INTO item (kind, slug, slug_standing) VALUES (?, ?, ?)`, kindName, slug, standingOfANewSlug(kindName))
 	if err != nil {
 		return err
 	}
