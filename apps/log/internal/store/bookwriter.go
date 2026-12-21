@@ -16,7 +16,15 @@ type BookWriter struct {
 	tx    *sql.Tx
 }
 
+func (s *Store) HoldBooks() (release func()) {
+	s.books.Lock()
+	return s.books.Unlock
+}
+
 func (s *Store) WriteBooks(ctx context.Context, work func(w *BookWriter) error) error {
+	if err := s.FixPublishedWorkSlugs(ctx); err != nil {
+		return err
+	}
 	return s.inTx(ctx, func(tx *sql.Tx) error { return work(&BookWriter{store: s, tx: tx}) })
 }
 

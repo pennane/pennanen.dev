@@ -458,6 +458,11 @@ func (s *Store) SetKindSettings(ctx context.Context, k kind.Kind, settings KindS
 	if err != nil {
 		return settings, err
 	}
+	if k.Name == kind.Book {
+		if err := s.FixPublishedWorkSlugs(ctx); err != nil {
+			return settings, err
+		}
+	}
 	if err := s.writeSetting(ctx, kindSettingsKey(k), settings); err != nil {
 		return settings, err
 	}

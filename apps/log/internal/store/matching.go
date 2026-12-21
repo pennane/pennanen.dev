@@ -48,17 +48,19 @@ func (s *Store) KnownOfKind(ctx context.Context, kindName string, holding string
 }
 
 func (s *Store) MatchOnto(ctx context.Context, id record.Identity, itemID int64) error {
-	return s.inTx(ctx, func(tx *sql.Tx) error {
-		matched, err := s.putMatched(ctx, tx, itemID, id)
-		if err != nil {
-			return err
-		}
-		onTheItem, err := claimsOn(ctx, tx, itemID)
-		if err != nil {
-			return err
-		}
-		return s.settle(ctx, tx, append(onTheItem, id, matched)...)
-	})
+	return s.inTx(ctx, func(tx *sql.Tx) error { return s.matchOnto(ctx, tx, id, itemID) })
+}
+
+func (s *Store) matchOnto(ctx context.Context, tx *sql.Tx, id record.Identity, itemID int64) error {
+	matched, err := s.putMatched(ctx, tx, itemID, id)
+	if err != nil {
+		return err
+	}
+	onTheItem, err := claimsOn(ctx, tx, itemID)
+	if err != nil {
+		return err
+	}
+	return s.settle(ctx, tx, append(onTheItem, id, matched)...)
 }
 
 func (s *Store) RecordedClaims(ctx context.Context, source string) (map[string]json.RawMessage, error) {

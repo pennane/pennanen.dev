@@ -29,6 +29,11 @@ func (s *Store) ChangeEntries(ctx context.Context, itemIDs []int64, change Entry
 	if err != nil {
 		return err
 	}
+	if change.Status != nil || change.Visibility != nil || change.Dismissal != nil {
+		if err := s.fixWorkSlugsBeforeHiding(ctx, itemIDs); err != nil {
+			return err
+		}
+	}
 	if err := s.inTx(ctx, func(tx *sql.Tx) error {
 		for _, id := range itemIDs {
 			if err := s.changeEntry(ctx, tx, axes, settings, id, change); err != nil {

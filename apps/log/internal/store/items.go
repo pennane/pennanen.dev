@@ -23,6 +23,7 @@ type Store struct {
 	proposers []rule.Proposer
 	orders    publicOrders
 	passes    sync.Mutex
+	books     sync.Mutex
 	timelines untilNextCommit[string, *KindTimeline]
 	genres    untilNextCommit[struct{}, *ArtistGenres]
 }
