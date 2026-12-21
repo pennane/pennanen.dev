@@ -43,12 +43,12 @@ func (h *ByHand) Add(ctx context.Context, book HandBook) (int64, Arrival, error)
 		return 0, "", err
 	}
 	sought := ShelvedBook{Title: book.Edition.Title, ISBN: book.Edition.ISBN, Format: book.Edition.Format, Authors: append([]string{book.Main}, book.With...)}
-	if itemID, found := InTheLog(sought, known); found {
-		return itemID, AlreadyInTheLog, nil
-	}
 	workID, shared, err := h.workToJoin(ctx, book.SameWorkAs)
 	if err != nil {
 		return 0, "", err
+	}
+	if itemID, found := InTheLog(sought, known); found {
+		return itemID, AlreadyInTheLog, h.refuseAnotherWork(ctx, itemID, workID)
 	}
 	if len(shared) == 0 && reading.Normalized(book.Main) == "" {
 		return 0, "", fmt.Errorf("%w: name the book's author", store.ErrInvalid)
@@ -76,6 +76,17 @@ func (h *ByHand) Add(ctx context.Context, book HandBook) (int64, Arrival, error)
 		return w.SetCredits(ctx, bookID, reading.BookCredits{Main: book.Main, With: book.With, SettledBy: reading.SettledByAP})
 	})
 	return bookID, ArrivedAsNew, err
+}
+
+func (h *ByHand) refuseAnotherWork(ctx context.Context, itemID, workID int64) error {
+	if workID == 0 {
+		return nil
+	}
+	placed, err := h.Store.PlacementOf(ctx, itemID)
+	if err != nil || placed.Work == workID {
+		return err
+	}
+	return fmt.Errorf("%w: book %d is already in the log as a version of another work; decide its work instead", store.ErrConflict, itemID)
 }
 
 func (h *ByHand) workToJoin(ctx context.Context, sameWorkAs int64) (int64, []reading.BookCredits, error) {
@@ -154,8 +165,19 @@ func (h *ByHand) ChooseEdition(ctx context.Context, bookID int64, edition readin
 		if err := w.ChooseEdition(ctx, bookID, edition); err != nil {
 			return err
 		}
+		if found == nil {
+			return forgetTheRecord(ctx, w, bookID)
+		}
 		return keepTheRecord(ctx, w, bookID, found)
 	})
+}
+
+func forgetTheRecord(ctx context.Context, w *store.BookWriter, bookID int64) error {
+	key, err := w.KeyOfABook(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	return w.RemoveClaimsAbout(ctx, key, record.Identity{Source: record.SourceFinna, ExternalID: key.String()})
 }
 
 func (h *ByHand) JoinTheWorkOf(ctx context.Context, bookID, otherID int64) ([]string, error) {
@@ -196,23 +218,7 @@ func worksOfBoth(ctx context.Context, w *store.BookWriter, bookIDs ...int64) ([]
 }
 
 func (h *ByHand) Separate(ctx context.Context, bookID int64) error {
-	return h.Store.WriteBooks(ctx, func(w *store.BookWriter) error {
-		placed, err := w.PlacementOf(ctx, bookID)
-		if err != nil {
-			return err
-		}
-		title, err := w.TitleOf(ctx, bookID)
-		if err != nil {
-			return err
-		}
-		if placed.Work, err = w.NewWork(ctx, title); err != nil {
-			return err
-		}
-		if err := w.AnswerNoMatch(ctx, placed.Work, record.SourceWikidata); err != nil {
-			return err
-		}
-		return w.Place(ctx, bookID, placed)
-	})
+	return h.Store.WriteBooks(ctx, func(w *store.BookWriter) error { return w.Separate(ctx, bookID) })
 }
 
 func (h *ByHand) ReadIn(ctx context.Context, bookID, collectionID int64) error {

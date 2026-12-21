@@ -169,11 +169,14 @@ func (s *Server) fetchFromOpenLibrary(ctx context.Context, ref, key string) (fet
 	if err != nil {
 		return fetched{}, catalogueDown{name: "Open Library", err: err}
 	}
-	writers := []string{}
-	if len(found.Authors) > 0 {
-		writers = found.Authors[:1]
+	return fetched{edition: found.Edition(), writers: onlyIfAlone(found.Authors)}, nil
+}
+
+func onlyIfAlone(authors []string) []string {
+	if len(authors) == 1 {
+		return authors
 	}
-	return fetched{edition: found.Edition(), writers: writers}, nil
+	return []string{}
 }
 
 type typedEdition struct {
@@ -270,7 +273,7 @@ func (s *Server) addBook(w http.ResponseWriter, r *http.Request) {
 	if arrival == books.ArrivedAsNew {
 		status = http.StatusCreated
 		defer s.startIfConfigured(r.Context(), books.FactsSyncName)
-		if !s.authorsFollow(w, r, "the book is added") {
+		if !s.authorsFollow(w, r, "the book is added", []string{}) {
 			return
 		}
 	}
@@ -278,10 +281,13 @@ func (s *Server) addBook(w http.ResponseWriter, r *http.Request) {
 	respond(w, status, view, err)
 }
 
-func (s *Server) authorsFollow(w http.ResponseWriter, r *http.Request, saved string) bool {
+func (s *Server) authorsFollow(w http.ResponseWriter, r *http.Request, saved string, problems []string) bool {
 	if err := s.Store.Propose(context.WithoutCancel(r.Context()), books.AuthorProposer.Source); err != nil {
 		slog.Error(saved+", but the author rule did not run", "err", err)
-		writeError(w, http.StatusInternalServerError, saved+", but the authors' statuses are not up to date yet; they catch up the next time the rules run")
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"error":    saved + ", but the authors' statuses are not up to date yet; they catch up the next time the rules run",
+			"problems": problems,
+		})
 		return false
 	}
 	return true
@@ -447,6 +453,7 @@ func (s *Server) chooseBookEdition(w http.ResponseWriter, r *http.Request) {
 		respondAboutBooks(w, 0, nil, err)
 		return
 	}
+	s.startIfConfigured(r.Context(), books.FactsSyncName)
 	s.answerWithEditionPage(w, r, bookID)
 }
 
@@ -457,11 +464,7 @@ func (s *Server) chooseFetchedEdition(ctx context.Context, bookID int64, ref str
 	}
 	release := s.Store.HoldBooks()
 	defer release()
-	if err := s.byHand().ChooseEdition(ctx, bookID, found.edition, found.record); err != nil {
-		return err
-	}
-	s.startIfConfigured(ctx, books.FactsSyncName)
-	return nil
+	return s.byHand().ChooseEdition(ctx, bookID, found.edition, found.record)
 }
 
 func (s *Server) chooseTypedEdition(ctx context.Context, bookID int64, typed typedEdition) error {
@@ -509,7 +512,7 @@ func (s *Server) decideBookWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.startIfConfigured(r.Context(), books.FactsSyncName)
-	if s.authorsFollow(w, r, "the work is saved") {
+	if s.authorsFollow(w, r, "the work is saved", problems) {
 		writeJSON(w, http.StatusOK, answerView{Problems: problems})
 	}
 }

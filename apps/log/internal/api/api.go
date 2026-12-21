@@ -273,7 +273,12 @@ func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.mutated(w, s.Store.DeleteItem(r.Context(), id))
+	release, err := s.Store.HoldBooksIfOneOfThem(r.Context(), id)
+	defer release()
+	if err == nil {
+		err = s.Store.DeleteItem(r.Context(), id)
+	}
+	s.mutated(w, err)
 }
 
 func (s *Server) changeFields(w http.ResponseWriter, r *http.Request) {
@@ -282,7 +287,12 @@ func (s *Server) changeFields(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readJSON(w, r, &changes) {
 		return
 	}
-	s.mutatedItem(w, r, id, s.Store.ChangeOverride(r.Context(), id, changes))
+	release, err := s.Store.HoldBooksIfOneOfThem(r.Context(), id)
+	defer release()
+	if err == nil {
+		err = s.Store.ChangeOverride(r.Context(), id, changes)
+	}
+	s.mutatedItem(w, r, id, err)
 }
 
 func (s *Server) changeEntry(w http.ResponseWriter, r *http.Request) {
