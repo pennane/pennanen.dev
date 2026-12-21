@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
@@ -257,5 +258,32 @@ func TestATitleCorrectedOnAVersionLeavesNoOlderOneOnTheBook(t *testing.T) {
 		if got := b.shown(id)[kind.FieldEnglishTitle]; got != "The Castle" {
 			t.Errorf("item %d english title = %v", id, got)
 		}
+	}
+}
+
+func TestConfirmingNeverDropsTheFinnaRecord(t *testing.T) {
+	b := newBooksServer(t)
+	b.knowCatalogues()
+	b.importFile(storyGraphFile(storyGraphRow("Taru", "J. R. R. Tolkien", taruISBN, "read")))
+	guessed := b.idOf("Taru")
+	guessedKey := b.keyOf(guessed)
+	if err := b.st.WriteBooks(t.Context(), func(w *store.BookWriter) error {
+		return w.PutClaim(t.Context(), record.Identity{Source: record.SourceFinna, ExternalID: guessedKey.String()}, json.RawMessage(taruRecord))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	chosen := b.added(`{"ref":"finna:helmet.2"}`)
+	records := func(bookID int64) int {
+		t.Helper()
+		return b.count(`SELECT count(*) FROM record_claim WHERE source = ? AND external_id = ?`, record.SourceFinna, b.keyOf(bookID).String())
+	}
+	for name, bookID := range map[string]int64{"the suggestion": guessed, "a chosen finna edition": chosen} {
+		b.put(fmt.Sprintf("/admin/books/%d/edition", bookID), `{"confirm":"suggested"}`, http.StatusOK)
+		if records(bookID) != 1 {
+			t.Errorf("confirming %s left %d finna records", name, records(bookID))
+		}
+	}
+	if page := b.edition(chosen); page.Edition.ChosenOn != "finna" {
+		t.Errorf("a chosen finna edition confirmed is %+v", page.Edition)
 	}
 }
