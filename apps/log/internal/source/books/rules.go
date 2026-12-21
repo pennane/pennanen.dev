@@ -16,7 +16,7 @@ const RuleAuthorsBooks = "authors-books"
 
 var (
 	ShelfProposer  = rule.Proposer{Source: "book-shelves", Propose: proposeFromShelves}
-	AuthorProposer = rule.Proposer{Source: "book-authors", Propose: proposeFromBooks}
+	AuthorProposer = rule.Proposer{Source: "book-authors", Follows: kind.Book, Propose: proposeFromBooks}
 )
 
 var statusOfShelf = map[reading.Shelf]string{

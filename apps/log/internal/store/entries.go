@@ -29,14 +29,20 @@ func (s *Store) ChangeEntries(ctx context.Context, itemIDs []int64, change Entry
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
+	if err := s.inTx(ctx, func(tx *sql.Tx) error {
 		for _, id := range itemIDs {
 			if err := s.changeEntry(ctx, tx, axes, settings, id, change); err != nil {
 				return fmt.Errorf("item %d: %w", id, err)
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	if change.Status != nil || change.Dismissal != nil {
+		s.proposeFollowing(context.WithoutCancel(ctx), itemIDs)
+	}
+	return nil
 }
 
 func normalizedChange(change EntryChange) (EntryChange, error) {

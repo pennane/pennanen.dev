@@ -25,6 +25,33 @@ func (s *Store) Propose(ctx context.Context, source string) error {
 	return s.reported(rule.Run(ctx, s.db, s.proposers[i], string(NewEntryVisibility), w))
 }
 
+func (s *Store) proposeFollowing(ctx context.Context, changed []int64) {
+	for _, p := range s.proposers {
+		if p.Follows == "" {
+			continue
+		}
+		followed, err := s.holdsKind(ctx, changed, p.Follows)
+		if err == nil && followed {
+			err = s.Propose(ctx, p.Source)
+		}
+		if err != nil {
+			slog.Error("the change is saved, but the rules that follow it failed", "source", p.Source, "err", err)
+		}
+	}
+}
+
+func (s *Store) holdsKind(ctx context.Context, itemIDs []int64, kindName string) (bool, error) {
+	found := 0
+	err := forChunks(itemIDs, func(chunk []int64) error {
+		var inChunk int
+		err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM item WHERE kind = ? AND id IN (`+placeholders(len(chunk))+`)`,
+			append([]any{kindName}, int64sAsArgs(chunk)...)...).Scan(&inChunk)
+		found += inChunk
+		return err
+	})
+	return found > 0, err
+}
+
 func (s *Store) ProposeAll(ctx context.Context) error {
 	s.passes.Lock()
 	defer s.passes.Unlock()

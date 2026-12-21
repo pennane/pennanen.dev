@@ -6,6 +6,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/books"
+	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/take"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
@@ -45,11 +46,13 @@ func TestAnAuthorFollowsApsWordOnABookAndIgnoresDismissedOnes(t *testing.T) {
 	l := openLibrary(t)
 	l.imports(kafkas("Linna", reading.ShelfWant, addedInMay), kafkas("Amerikka", reading.ShelfReading, addedInJune))
 	l.chooseStatus(l.book("Linna").ID, kind.Read)
-	l.dismiss(l.book("Amerikka").ID)
-	if err := l.store.ProposeAll(l.ctx); err != nil {
-		t.Fatal(err)
-	}
+	amerikka := l.book("Amerikka").ID
+	l.dismiss(amerikka)
 	l.wantDecided(l.author("Franz Kafka"), kind.Read, books.RuleAuthorsBooks)
+
+	restored := store.Kept
+	l.change(amerikka, store.EntryChange{Dismissal: &restored})
+	l.wantDecided(l.author("Franz Kafka"), kind.Reading, books.RuleAuthorsBooks)
 }
 
 func TestACoAuthorFollowsTheBookToo(t *testing.T) {
