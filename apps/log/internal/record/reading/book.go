@@ -26,6 +26,7 @@ const (
 	EditionFromOpenLibrary EditionOrigin = "open-library"
 	EditionFromBookSite    EditionOrigin = "book-site"
 	EditionTyped           EditionOrigin = "typed"
+	EditionConfirmed       EditionOrigin = "confirmed"
 )
 
 type BookEdition struct {

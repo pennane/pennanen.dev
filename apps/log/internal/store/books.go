@@ -480,3 +480,122 @@ func (s *Store) siteRowsOldestFirst(ctx context.Context, rowSource string) (map[
 	}
 	return rowsOf, rows.Err()
 }
+
+type BookEditionStanding string
+
+const (
+	EditionGuessed BookEditionStanding = "guessed"
+	EditionChosen  BookEditionStanding = "chosen"
+)
+
+type EditionNow struct {
+	Standing BookEditionStanding
+	Edition  reading.BookEdition
+	Record   json.RawMessage
+}
+
+func (s *Store) EditionOf(ctx context.Context, bookID int64, rowSources []string) (EditionNow, error) {
+	key, err := s.keyOfABook(ctx, s.db, bookID)
+	if err != nil {
+		return EditionNow{}, err
+	}
+	now := EditionNow{Standing: EditionChosen}
+	var stored string
+	err = s.db.QueryRowContext(ctx, `SELECT data FROM record_claim WHERE source = ? AND external_id = ?`, record.SourceFinna, key.String()).Scan(&stored)
+	if err != nil && !isNoRows(err) {
+		return EditionNow{}, err
+	}
+	now.Record = json.RawMessage(stored)
+	chosen, err := storedData(ctx, s.db, identityOf(record.SourceBookEdition, key.String()), &now.Edition)
+	if err != nil || chosen == present {
+		return now, err
+	}
+	now.Standing = EditionGuessed
+	row, err := s.newestSiteRow(ctx, bookID, rowSources)
+	if err != nil {
+		return EditionNow{}, err
+	}
+	now.Edition = reading.BookEdition{Title: row.Title, Translators: row.Translators, ISBN: row.ISBN, Format: row.Format, ChosenOn: reading.EditionFromBookSite}
+	if now.Edition.Title == "" {
+		shown, err := verdictsOf(ctx, s.db, bookID)
+		if err != nil {
+			return EditionNow{}, err
+		}
+		now.Edition.Title = verdict.Title(shown)
+	}
+	return now, nil
+}
+
+func (s *Store) newestSiteRow(ctx context.Context, bookID int64, rowSources []string) (reading.BookSiteRow, error) {
+	var row reading.BookSiteRow
+	if len(rowSources) == 0 {
+		return row, nil
+	}
+	var stored string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT c.data FROM record_claim c JOIN item_identity i ON i.source = c.source AND i.external_id = c.external_id
+		WHERE i.item_id = ? AND c.source IN (`+placeholders(len(rowSources))+`)
+		ORDER BY c.changed_at DESC, c.external_id DESC LIMIT 1`, append([]any{bookID}, stringsAsArgs(rowSources)...)...).Scan(&stored)
+	if isNoRows(err) {
+		return row, nil
+	}
+	if err != nil {
+		return row, err
+	}
+	return row, json.Unmarshal([]byte(stored), &row)
+}
+
+type Surroundings struct {
+	WorkID   int64
+	Versions []int64
+	Contents []int64
+	ReadIn   int64
+	AlsoIn   []int64
+}
+
+func (s *Store) SurroundingsOf(ctx context.Context, bookID int64) (Surroundings, error) {
+	placed, err := s.PlacementOf(ctx, bookID)
+	if err != nil {
+		return Surroundings{}, err
+	}
+	around := Surroundings{WorkID: placed.Work, Contents: placed.Contains, ReadIn: placed.ReadIn, Versions: []int64{}, AlsoIn: []int64{}}
+	if placed.Work == 0 {
+		return around, nil
+	}
+	if around.Versions, err = s.VersionsOf(ctx, placed.Work); err != nil {
+		return around, err
+	}
+	around.AlsoIn, err = s.itemIDsWith(ctx, s.db, `SELECT from_id FROM relation WHERE type = ? AND to_id = ? ORDER BY from_id`, kind.LinkContains, placed.Work)
+	return around, err
+}
+
+var claimsOfABookByHand = []string{record.SourceBookEdition, record.SourceBookCredits, record.SourceBookVersion, record.SourceFinna}
+
+func isABooksOwnClaim(k kind.Kind, id record.Identity) bool {
+	return k.Name == kind.Book && slices.Contains(claimsOfABookByHand, id.Source)
+}
+
+func (s *Store) deleteWorksLeftEmpty(ctx context.Context, tx *sql.Tx, works []int64) error {
+	for _, workID := range works {
+		var linked int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM relation WHERE to_id = ?`, workID).Scan(&linked); err != nil {
+			return err
+		}
+		if linked > 0 {
+			continue
+		}
+		claims, err := claimsOn(ctx, tx, workID)
+		if err != nil {
+			return err
+		}
+		for _, id := range claims {
+			if _, err := s.records.RemoveClaim(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM item WHERE id = ?`, workID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
