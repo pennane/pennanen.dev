@@ -237,7 +237,10 @@ func (s *Server) answerHeldBook(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.proposeBooks(r.Context()); err != nil {
 		slog.Error("the answer is saved, but the rules did not run", "err", err)
-		writeError(w, http.StatusInternalServerError, "the answer is saved, but the statuses are not up to date yet; they catch up the next time the rules run")
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"error":    "the answer is saved, but the statuses are not up to date yet; they catch up the next time the rules run",
+			"problems": problems,
+		})
 		return
 	}
 	writeJSON(w, http.StatusOK, answerView{Problems: problems})

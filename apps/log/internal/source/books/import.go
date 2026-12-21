@@ -122,7 +122,7 @@ func (written Written) Problems(row ShelvedBook) []string {
 	case apsStatusReplaced:
 		problems = append(problems, fmt.Sprintf("%s: %s, chosen in the log, gave way to %s from the book site", row.Title, written.apsStatus.chosen, written.apsStatus.onTheSite))
 	case apsStatusHolds:
-		problems = append(problems, fmt.Sprintf("%s: moved to %s on the book site, but %s was chosen in the log later the same day and stays", row.Title, written.apsStatus.onTheSite, written.apsStatus.chosen))
+		problems = append(problems, fmt.Sprintf("%s: moved to %s on the book site, but %s was chosen in the log after that and stays", row.Title, written.apsStatus.onTheSite, written.apsStatus.chosen))
 	}
 	if written.Edition == apsEditionReplaced {
 		problems = append(problems, fmt.Sprintf("%s: its edition changed on the book site, so the one chosen in the log gave way", row.Title))

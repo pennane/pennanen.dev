@@ -673,6 +673,27 @@ func TestAFailedRulePassAfterASavedAnswerSaysTheAnswerIsSaved(t *testing.T) {
 	}
 }
 
+func TestAFailedRulePassStillTellsWhatGaveWay(t *testing.T) {
+	b := newBooksServer(t)
+	plague, held := b.swappedAfterApsOwnChoices()
+	b.shelves.broken = errors.New("the rules stopped")
+	code, body := b.answer(held.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
+	var failure struct {
+		Error    string   `json:"error"`
+		Problems []string `json:"problems"`
+	}
+	if err := json.Unmarshal([]byte(body), &failure); err != nil || code != http.StatusInternalServerError || !strings.Contains(failure.Error, "saved") {
+		t.Fatalf("answer: %d %s", code, body)
+	}
+	want := []string{
+		"Rutto: moved to read on the book site, but dropped was chosen in the log after that and stays",
+		"Rutto: its edition changed on the book site, so the one chosen in the log gave way",
+	}
+	if !slices.Equal(failure.Problems, want) {
+		t.Errorf("problems = %q, want %q", failure.Problems, want)
+	}
+}
+
 func TestAFailedRulePassAfterSavedCreditsSaysTheyAreSaved(t *testing.T) {
 	b := newBooksServer(t)
 	b.importFile(ravenFile)
@@ -724,7 +745,7 @@ func TestAnAnswerDatesTheShelfWithTheDayTheRowWasHeld(t *testing.T) {
 		b.holdDay(held.ID, "2020-01-01")
 		view := b.answered(held.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
 		b.wantStatus("the-plague", kind.Dropped)
-		if !problemNamed(view.Problems, "stays") {
+		if !problemNamed(view.Problems, "Rutto: moved to read on the book site, but dropped was chosen in the log after that and stays") {
 			t.Errorf("problems = %v, want one saying ap's status stays", view.Problems)
 		}
 	})
@@ -734,7 +755,7 @@ func TestAnAnswerDatesTheShelfWithTheDayTheRowWasHeld(t *testing.T) {
 		b.holdDay(held.ID, "2099-01-01")
 		view := b.answered(held.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
 		b.wantStatus("the-plague", kind.Read)
-		if !problemNamed(view.Problems, "gave way to read") {
+		if !problemNamed(view.Problems, "Rutto: dropped, chosen in the log, gave way to read from the book site") {
 			t.Errorf("problems = %v, want one saying ap's status gave way", view.Problems)
 		}
 	})

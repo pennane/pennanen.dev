@@ -397,8 +397,8 @@ func TestAShelfThatMeetsApsStatusSaysWhatHappened(t *testing.T) {
 		decidedBy string
 		told      []string
 	}{
-		{"a shelf moved after ap's word replaces it", kind.Dropped, tomorrow(), on(reading.ShelfRead, castleRow), kind.Read, record.SourceStoryGraph, []string{"Linna", kind.Dropped, kind.Read, "gave way"}},
-		{"ap's word later the same day holds", kind.Dropped, today, on(reading.ShelfRead, castleRow), kind.Dropped, record.SourceAP, []string{"Linna", kind.Dropped, kind.Read, "stays"}},
+		{"a shelf moved after ap's word replaces it", kind.Dropped, tomorrow(), on(reading.ShelfRead, castleRow), kind.Read, record.SourceStoryGraph, []string{"Linna: dropped, chosen in the log, gave way to read from the book site"}},
+		{"ap's word later the same day holds", kind.Dropped, today, on(reading.ShelfRead, castleRow), kind.Dropped, record.SourceAP, []string{"Linna: moved to read on the book site, but dropped was chosen in the log after that and stays"}},
 		{"a shelf moved to what ap said", kind.Read, tomorrow(), on(reading.ShelfRead, castleRow), kind.Read, record.SourceStoryGraph, nil},
 		{"a shelf that says nothing any more", kind.Dropped, tomorrow(), on(reading.ShelfNone, castleRow), kind.Dropped, record.SourceAP, nil},
 		{"a shelf that did not move", kind.Dropped, tomorrow(), lastRead("2026-01-01", castleRow), kind.Dropped, record.SourceAP, nil},
