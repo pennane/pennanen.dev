@@ -3,7 +3,10 @@ package reading
 import (
 	"encoding/json"
 	"errors"
+	"html"
+	"regexp"
 	"slices"
+	"strings"
 )
 
 type Format string
@@ -173,7 +176,7 @@ func readBookSiteTake(raw json.RawMessage) (map[string]any, error) {
 	values := map[string]any{
 		"shelf":       string(take.Shelf),
 		"shelf_since": take.ShelfSince,
-		"review":      take.Review,
+		"review":      plainText(take.Review),
 		"last_read":   take.LastRead,
 		"date_added":  take.DateAdded,
 	}
@@ -281,4 +284,16 @@ func readWikidataAuthor(raw json.RawMessage) (map[string]any, error) {
 		"died":    author.Died,
 		"country": author.Country,
 	}), nil
+}
+
+var (
+	lineBreakTags = regexp.MustCompile(`(?i)<br\s*/?>|</(?:p|div|li|h[1-6])>`)
+	markupTags    = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
+	blankLineRuns = regexp.MustCompile(`\n{3,}`)
+)
+
+func plainText(review string) string {
+	withBreaks := lineBreakTags.ReplaceAllString(review, "\n")
+	unmarked := html.UnescapeString(markupTags.ReplaceAllString(withBreaks, ""))
+	return strings.TrimSpace(blankLineRuns.ReplaceAllString(unmarked, "\n\n"))
 }

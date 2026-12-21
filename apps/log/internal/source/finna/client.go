@@ -134,54 +134,8 @@ func (c *Client) getJSON(ctx context.Context, path string, into any) error {
 	return json.Unmarshal(body, into)
 }
 
-var nonISBNCharacters = regexp.MustCompile(`[^0-9X]`)
-
-func isbnOf(listed string) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(listed), " ")
-	return nonISBNCharacters.ReplaceAllString(strings.ToUpper(first), "")
-}
-
-func validISBN(isbn string) bool {
-	switch len(isbn) {
-	case 10:
-		return validISBN10(isbn)
-	case 13:
-		return validISBN13(isbn)
-	}
-	return false
-}
-
-func validISBN10(isbn string) bool {
-	sum := 0
-	for i, digit := range isbn {
-		value := int(digit - '0')
-		if digit == 'X' && i == 9 {
-			value = 10
-		} else if digit < '0' || digit > '9' {
-			return false
-		}
-		sum += value * (10 - i)
-	}
-	return sum%11 == 0
-}
-
-func validISBN13(isbn string) bool {
-	sum := 0
-	for i, digit := range isbn {
-		if digit < '0' || digit > '9' {
-			return false
-		}
-		weight := 1
-		if i%2 == 1 {
-			weight = 3
-		}
-		sum += int(digit-'0') * weight
-	}
-	return sum%10 == 0
-}
-
 func (r Record) hasISBN(isbn string) bool {
-	return slices.ContainsFunc(r.ISBNs, func(listed string) bool { return isbnOf(listed) == isbn })
+	return slices.ContainsFunc(r.ISBNs, func(listed string) bool { return reading.ISBNDigits(listed) == isbn })
 }
 
 const (
@@ -273,7 +227,7 @@ func (r Record) pages() int {
 
 func (r Record) isbn() string {
 	for _, listed := range r.ISBNs {
-		if isbn := isbnOf(listed); validISBN(isbn) {
+		if isbn := reading.ISBNDigits(listed); reading.ValidISBN(isbn) {
 			return isbn
 		}
 	}
