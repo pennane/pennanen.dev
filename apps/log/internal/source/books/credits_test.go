@@ -33,3 +33,32 @@ func TestSettledCredits(t *testing.T) {
 		})
 	}
 }
+
+func TestCreditsFromWriters(t *testing.T) {
+	for name, c := range map[string]struct {
+		listed, writers []string
+		main            string
+	}{
+		"the one listed name that wrote it":            {[]string{"Eero Ahmavaara", "Edgar Allan Poe"}, []string{"Edgar Allan Poe"}, "Edgar Allan Poe"},
+		"role-less strangers beside the writer":        {[]string{"Eero Ahmavaara", "Edgar Allan Poe"}, []string{"Edgar Allan Poe", "Lars Svedberg"}, "Edgar Allan Poe"},
+		"two listed names among the writers":           {[]string{"Juha Mannerkorpi", "Albert Camus"}, []string{"Albert Camus", "Juha Mannerkorpi"}, ""},
+		"no listed name among the writers":             {[]string{"A. One", "B. Two"}, []string{"C. Three"}, ""},
+		"no writers":                                   {[]string{"A. One", "B. Two"}, nil, ""},
+		"initials":                                     {[]string{"J. A. Hollo", "Fedor Dostojevski"}, []string{"F. M. Dostojevski"}, "Fedor Dostojevski"},
+		"initials that fit two listed names":           {[]string{"Juha Mannerkorpi", "Jukka Mannerkorpi"}, []string{"J. Mannerkorpi"}, ""},
+		"another first name":                           {[]string{"Mihail Dostojevski", "J. A. Hollo"}, []string{"Fedor Dostojevski"}, ""},
+		"the writer may be the name spelt another way": {[]string{"Juhani Konkka", "Fyodor Dostoevsky"}, []string{"Fjodor Dostojevski", "Juhani Konkka"}, ""},
+		"case and accents":                             {[]string{"Eero Ahmavaara", "Emile Zola"}, []string{"ÉMILE ZOLA"}, "Emile Zola"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			credits, state := books.CreditsFromWriters(c.listed, c.writers)
+			want, wantState := reading.BookCredits{}, books.CreditsUnclear
+			if c.main != "" {
+				want, wantState = reading.BookCredits{Main: c.main, SettledBy: reading.SettledByCatalogue}, books.CreditsSettled
+			}
+			if state != wantState || !reflect.DeepEqual(credits, want) {
+				t.Errorf("got %+v, %s", credits, state)
+			}
+		})
+	}
+}
