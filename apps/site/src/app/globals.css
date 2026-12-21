@@ -109,7 +109,6 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: var(--font-inter);
   letter-spacing: -0.05rem;
   color: var(--foreground-secondary);
   color: transparent;
@@ -161,9 +160,14 @@ a:hover {
 }
 
 time {
-  width: 6.25rem;
+  width: 5.5rem;
   flex-shrink: 0;
-  line-height: 1;
+  white-space: nowrap;
+  font-family: var(--font-inter);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045rem;
+  line-height: 1rem;
 }
 
 article {

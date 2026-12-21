@@ -1,4 +1,16 @@
+.link a,
+.link h4 {
+  text-box: normal;
+}
+
 .link img {
   height: 1lh;
   width: 1lh;
+  flex-shrink: 0;
+}
+
+.link h4 {
+  --wrapped-title-lift: -1px;
+  --single-line-height: calc(1lh + 2 * var(--glyph-overhang));
+  translate: 0 max(var(--wrapped-title-lift), var(--single-line-height) - 100%);
 }

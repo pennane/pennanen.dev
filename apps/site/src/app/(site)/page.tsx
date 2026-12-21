@@ -13,7 +13,7 @@ export default async function Page() {
   const jsonLd = generateHomepageJsonLd(await getFeaturedProjects(), getBlogPosts())
 
   return (
-    <Stack className={styles.page} gap={Gap.large}>
+    <Stack className={styles.page} gap={{ row: Gap.large, column: '1.5rem' }}>
       <Stack className={styles.head} gap={Gap.large}>
         <Stack gap={Gap.small}>
           <h1>Arttu Pennanen</h1>

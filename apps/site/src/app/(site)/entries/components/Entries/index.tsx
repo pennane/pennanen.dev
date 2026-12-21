@@ -7,7 +7,7 @@ export const Entries = () => {
   return (
     <Stack>
       <h3>Entries</h3>
-      <Stack gap={'.75rem'}>
+      <Stack>
         {projects.map((post) => (
           <BlogLink key={post.slug} post={post} />
         ))}

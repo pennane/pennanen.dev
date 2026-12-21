@@ -8,10 +8,10 @@ import styles from './projectlink.module.css'
 
 export const ProjectLink = ({ project }: { project: Project }) => {
   return (
-    <Stack horizontal alignItems="center" gap={Gap.small} className={styles['link']}>
+    <Stack horizontal alignItems="flex-start" gap={Gap.mSmall} className={styles['link']}>
       <time>{formatDate(project.date)}</time>
       <Link href={`/${project.id}`}>
-        <Stack horizontal alignItems="center" gap={Gap.medium}>
+        <Stack horizontal alignItems="flex-start" gap={Gap.medium}>
           <Image
             alt=""
             src={project.icon}
