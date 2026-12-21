@@ -355,3 +355,65 @@ func TestAdminNamesTheAddressOfABooksWork(t *testing.T) {
 		}
 	}
 }
+
+func (b *booksServer) hideReadBooksBySettings() {
+	b.t.Helper()
+	book, _ := kind.Get(kind.Book)
+	settings, err := b.st.KindSettings(b.t.Context(), book)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	settings.StatusesShown = []string{kind.Reading}
+	if _, err := b.st.SetKindSettings(b.t.Context(), book, settings); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+func TestAnAuthorShowsOnlyThroughAPublicBookUnlessApSaysSo(t *testing.T) {
+	for _, hidden := range []struct {
+		name string
+		hide func(b *booksServer, linna int64)
+	}{
+		{"a private book", func(b *booksServer, linna int64) { b.entry(linna, `{"visibility":"private"}`) }},
+		{"a book hidden by the book settings", func(b *booksServer, _ int64) { b.hideReadBooksBySettings() }},
+	} {
+		t.Run(hidden.name, func(t *testing.T) {
+			b := newBooksServer(t)
+			linna := b.typed("Linna", "Franz Kafka")
+			b.entry(linna, `{"status":"read"}`)
+			hidden.hide(b, linna)
+			b.wantNoPage("author", "franz-kafka")
+			if listed := b.publicList("kind=author"); len(listed) != 0 {
+				t.Errorf("authors listed = %v", slugsOf(listed))
+			}
+			if n := b.shownCount("author"); n != 0 {
+				t.Errorf("%d authors shown", n)
+			}
+			b.entry(b.authorAt("franz-kafka"), `{"visibility":"public"}`)
+			if author := b.page("author", "franz-kafka"); author.Slug != "franz-kafka" {
+				t.Errorf("author ap made public = %+v", author)
+			}
+		})
+	}
+}
+
+func TestAnAuthorOfAPublicBookShows(t *testing.T) {
+	b := newBooksServer(t)
+	b.entry(b.typed("Linna", "Franz Kafka"), `{"status":"read"}`)
+	if listed := b.publicList("kind=author"); len(listed) != 1 || listed[0].Slug != "franz-kafka" {
+		t.Errorf("authors listed = %v", slugsOf(listed))
+	}
+}
+
+func TestAnAuthorHiddenByTheirBooksTakesNoPlaceInTheRanking(t *testing.T) {
+	b := newBooksServer(t)
+	hidden := b.typed("Linna", "Franz Kafka")
+	shown := b.typed("Rutto", "Albert Camus")
+	b.entry(hidden, `{"status":"read","visibility":"private"}`)
+	b.entry(shown, `{"status":"read"}`)
+	b.entry(b.authorAt("franz-kafka"), `{"scores":{"prestige":"s"}}`)
+	b.entry(b.authorAt("albert-camus"), `{"scores":{"prestige":"a"}}`)
+	if author := b.page("author", "albert-camus"); author.Rank == nil || author.Rank.Place != 1 || author.Rank.Of != 1 {
+		t.Errorf("rank = %+v", author.Rank)
+	}
+}

@@ -123,8 +123,12 @@ func (s *Server) publicRanks(r *http.Request, kindName string) (map[int64]Public
 	if err != nil {
 		return nil, err
 	}
+	throughBooks, err := s.authorsShownThroughTheirBooks(r, k)
+	if err != nil {
+		return nil, err
+	}
 	shown := slices.DeleteFunc(standings, func(st store.Standing) bool {
-		return st.Rank == 0 || !shows(k.Name, st.Status, st.Visibility)
+		return st.Rank == 0 || !shows(k.Name, st.Status, st.Visibility) || !throughBooks(st.ItemID)
 	})
 	slices.SortFunc(shown, func(a, b store.Standing) int { return cmp.Compare(a.Rank, b.Rank) })
 	for i, st := range shown {

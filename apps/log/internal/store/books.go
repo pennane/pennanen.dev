@@ -806,3 +806,14 @@ func (s *Store) attachWorkSlugs(ctx context.Context, ids []int64, byID map[int64
 	}
 	return rows.Err()
 }
+
+func (s *Store) authorsShownThroughTheirBooks(ctx context.Context) (string, []any, error) {
+	books, err := s.readPublicOrder(ctx, kind.Book, EveryShown)
+	if err != nil {
+		return "", nil, err
+	}
+	return `(i.kind != ? OR e.visibility = ? OR EXISTS (
+		SELECT 1 FROM relation ar WHERE ar.to_id = i.id AND ar.type IN (?, ?)
+		AND ar.from_id IN (` + placeholders(len(books)) + `)))`,
+		append([]any{kind.Author, Public, kind.LinkBy, kind.LinkWith}, int64sAsArgs(books)...), nil
+}

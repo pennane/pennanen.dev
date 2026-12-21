@@ -558,7 +558,7 @@ func TestAnUnratedMainVersionKeepsItsWorkOutOfTheTiers(t *testing.T) {
 	}
 }
 
-func TestAReadAuthorShowsAndAPrivateBookDoesNot(t *testing.T) {
+func TestAReadAuthorWithoutAPublicBookAndAPrivateBookShowNothing(t *testing.T) {
 	f := newShelf(t)
 	f.work("w1")
 	f.version("k1", "w1")
@@ -566,7 +566,7 @@ func TestAReadAuthorShowsAndAPrivateBookDoesNot(t *testing.T) {
 	f.change(author, store.EntryChange{Status: ptr(kind.Read)})
 
 	public, err := f.s.KindsWithSomethingPublic(f.ctx)
-	if err != nil || !slices.Equal(public, []string{kind.Author}) {
+	if err != nil || len(public) != 0 {
 		t.Errorf("public kinds = %v, %v", public, err)
 	}
 	for name, want := range map[string][]string{kind.Book: {kind.Reading, kind.Read, kind.Dropped}, kind.Author: {kind.Reading, kind.Read}} {

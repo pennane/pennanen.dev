@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
@@ -11,6 +12,17 @@ import (
 func photoIsTheirPicture(kindName string) bool {
 	k, known := kind.Get(kindName)
 	return known && len(k.Pictures()) == 0
+}
+
+func (s *Server) authorsShownThroughTheirBooks(r *http.Request, k kind.Kind) (func(itemID int64) bool, error) {
+	if k.Name != kind.Author {
+		return func(int64) bool { return true }, nil
+	}
+	shown, err := s.Store.PublicOrder(r.Context(), k.Name, store.Everything)
+	if err != nil {
+		return nil, err
+	}
+	return func(itemID int64) bool { return slices.Contains(shown, itemID) }, nil
 }
 
 type bookAddresses map[int64]store.BookAddress

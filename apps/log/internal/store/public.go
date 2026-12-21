@@ -145,6 +145,13 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 	if kindName != "" {
 		where, args = append(where, "i.kind = ?"), append(args, kindName)
 	}
+	if kindName != kind.Book {
+		throughBooks, throughArgs, err := s.authorsShownThroughTheirBooks(ctx)
+		if err != nil {
+			return "", nil, err
+		}
+		where, args = append(where, throughBooks), append(args, throughArgs...)
+	}
 	shownWhenAuto, autoArgs := shownWhenAutoOf(settings, kindName)
 	where = append(where, "(e.visibility = ? OR (e.visibility = ? AND ("+shownWhenAuto+" OR "+owned+")))")
 	args = append(append(args, Public, Auto), autoArgs...)
