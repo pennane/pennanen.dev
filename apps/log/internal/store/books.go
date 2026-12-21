@@ -354,17 +354,18 @@ func (s *Store) workOfEachVersion(ctx context.Context) (map[int64]int64, error) 
 }
 
 type KnownBook struct {
-	ItemID    int64
-	Rows      []record.Identity
-	RowISBN   string
-	RowTitle  string
-	RowFormat reading.Format
-	ISBN      string
-	Title     string
-	Authors   []string
-	Format    reading.Format
-	WorkID    int64
-	DateAdded string
+	ItemID     int64
+	Rows       []record.Identity
+	RowISBN    string
+	RowTitle   string
+	RowAuthors []string
+	RowFormat  reading.Format
+	ISBN       string
+	Title      string
+	Authors    []string
+	Format     reading.Format
+	WorkID     int64
+	DateAdded  string
 }
 
 func (s *Store) KnownBooks(ctx context.Context, rowSource string) ([]KnownBook, error) {
@@ -430,13 +431,8 @@ type siteRow struct {
 
 func (b *KnownBook) add(row siteRow) {
 	b.Rows = append(b.Rows, row.identity)
-	b.RowISBN, b.RowTitle, b.RowFormat = row.said.ISBN, row.said.Title, row.said.Format
+	b.RowISBN, b.RowTitle, b.RowAuthors, b.RowFormat = row.said.ISBN, row.said.Title, row.said.Authors, row.said.Format
 	b.DateAdded = row.dateAdded
-	for _, name := range row.said.Authors {
-		if !slices.Contains(b.Authors, name) {
-			b.Authors = append(b.Authors, name)
-		}
-	}
 }
 
 func (s *Store) siteRowsOldestFirst(ctx context.Context, rowSource string) (map[int64][]siteRow, error) {

@@ -26,6 +26,8 @@ type Recognised struct {
 type fits func(ShelvedBook, store.KnownBook) bool
 
 var waysToBeTheSameBestFirst = []fits{
+	isItsUnchangedRowAddedOnTheSameDay,
+	isItsUnchangedRow,
 	hasTheISBNOfItsRow,
 	hasTheISBNApChose,
 	hasTheTitleOfItsRow,
@@ -121,6 +123,18 @@ func (r *recognition) booksWhere(kept func(store.KnownBook) bool) []store.KnownB
 	return slices.DeleteFunc(slices.Clone(r.known), func(book store.KnownBook) bool { return !kept(book) })
 }
 
+func isItsUnchangedRowAddedOnTheSameDay(row ShelvedBook, book store.KnownBook) bool {
+	return isItsUnchangedRow(row, book) && row.DateAdded == book.DateAdded
+}
+
+func isItsUnchangedRow(row ShelvedBook, book store.KnownBook) bool {
+	return len(book.Rows) > 0 &&
+		row.ISBN == book.RowISBN &&
+		row.Title == book.RowTitle &&
+		row.Format == book.RowFormat &&
+		slices.Equal(row.Authors, book.RowAuthors)
+}
+
 func hasTheISBNOfItsRow(row ShelvedBook, book store.KnownBook) bool {
 	return isTheSameISBN(row.ISBN, book.RowISBN)
 }
@@ -133,7 +147,7 @@ func hasTheTitleOfItsRow(row ShelvedBook, book store.KnownBook) bool {
 	return book.Format != reading.FormatTheatre &&
 		canBeOneFormat(row.Format, book.RowFormat) &&
 		isTheSameText(row.Title, book.RowTitle) &&
-		(shareAnAuthor(row.Authors, book.Authors) || nobodyIsNamed(row.Authors, book.Authors))
+		sharesAnAuthor(row, book)
 }
 
 func hasTheTitleShownOfABookWithARow(row ShelvedBook, book store.KnownBook) bool {
@@ -143,11 +157,11 @@ func hasTheTitleShownOfABookWithARow(row ShelvedBook, book store.KnownBook) bool
 func hasTheTitleShown(row ShelvedBook, book store.KnownBook) bool {
 	return canBeOneFormat(row.Format, book.Format) &&
 		isTheSameText(row.Title, book.Title) &&
-		shareAnAuthor(row.Authors, book.Authors)
+		sharesAnAuthor(row, book)
 }
 
 func couldBeASwapOf(row ShelvedBook, book store.KnownBook) bool {
-	return row.DateAdded != "" && row.DateAdded == book.DateAdded && shareAnAuthor(row.Authors, book.Authors)
+	return row.DateAdded != "" && row.DateAdded == book.DateAdded && sharesAnAuthor(row, book)
 }
 
 func isTheSameISBN(a, b string) bool {
@@ -160,14 +174,11 @@ func isTheSameText(a, b string) bool {
 	return normalized != "" && normalized == reading.Normalized(b)
 }
 
-func shareAnAuthor(a, b []string) bool {
-	return slices.ContainsFunc(a, func(name string) bool {
-		return slices.ContainsFunc(b, func(other string) bool { return isTheSameText(name, other) })
+func sharesAnAuthor(row ShelvedBook, book store.KnownBook) bool {
+	namedForTheBook := slices.Concat(book.Authors, book.RowAuthors)
+	return slices.ContainsFunc(row.Authors, func(name string) bool {
+		return slices.ContainsFunc(namedForTheBook, func(other string) bool { return isTheSameText(name, other) })
 	})
-}
-
-func nobodyIsNamed(a, b []string) bool {
-	return len(a) == 0 && len(b) == 0
 }
 
 func canBeOneFormat(a, b reading.Format) bool {

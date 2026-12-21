@@ -700,9 +700,9 @@ func TestAKnownBookTellsWhatItsRowSaidAndWhatApChose(t *testing.T) {
 
 	f.wantKnownBooks(store.KnownBook{
 		ItemID: book, Rows: storyGraphRow("k1"),
-		RowISBN: "9780141185132", RowTitle: "The Plague", RowFormat: reading.FormatPrint,
+		RowISBN: "9780141185132", RowTitle: "The Plague", RowAuthors: []string{"Stuart Gilbert", "Albert Camus"}, RowFormat: reading.FormatPrint,
 		ISBN: "9789511234562", Title: "Rutto", Format: reading.FormatAudio,
-		Authors: []string{"Albert Camus", "A. Friend", "Stuart Gilbert"},
+		Authors: []string{"Albert Camus", "A. Friend"},
 		WorkID:  work, DateAdded: "2024-05-01",
 	})
 }
@@ -713,7 +713,7 @@ func TestAGuessedBookIsKnownByItsRowAlone(t *testing.T) {
 
 	f.wantKnownBooks(store.KnownBook{
 		ItemID: book, Rows: storyGraphRow("k1"), RowISBN: "9789511234562", RowTitle: "Korppi",
-		Title: "Korppi", Authors: []string{"Eero Ahmavaara", "Edgar Allan Poe"},
+		RowAuthors: []string{"Eero Ahmavaara", "Edgar Allan Poe"}, Title: "Korppi",
 	})
 }
 

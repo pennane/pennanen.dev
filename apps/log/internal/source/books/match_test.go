@@ -42,16 +42,17 @@ func addedOn(row books.ShelvedBook, date string) books.ShelvedBook {
 
 func importedFrom(itemID int64, row books.ShelvedBook) store.KnownBook {
 	return store.KnownBook{
-		ItemID:    itemID,
-		Rows:      []record.Identity{{Source: record.SourceStoryGraph, ExternalID: "k" + string(rune('0'+itemID))}},
-		RowISBN:   row.ISBN,
-		RowTitle:  row.Title,
-		RowFormat: row.Format,
-		Title:     row.Title,
-		Authors:   row.Authors,
-		Format:    row.Format,
-		WorkID:    100 + itemID,
-		DateAdded: row.DateAdded,
+		ItemID:     itemID,
+		Rows:       []record.Identity{{Source: record.SourceStoryGraph, ExternalID: "k" + string(rune('0'+itemID))}},
+		RowISBN:    row.ISBN,
+		RowTitle:   row.Title,
+		RowAuthors: row.Authors,
+		RowFormat:  row.Format,
+		Title:      row.Title,
+		Authors:    row.Authors,
+		Format:     row.Format,
+		WorkID:     100 + itemID,
+		DateAdded:  row.DateAdded,
 	}
 }
 
@@ -61,6 +62,11 @@ func addedByHand(itemID int64, title string, format reading.Format, authors ...s
 
 func corrected(book store.KnownBook, title, isbn string, format reading.Format) store.KnownBook {
 	book.Title, book.ISBN, book.Format = title, isbn, format
+	return book
+}
+
+func creditedTo(book store.KnownBook, authors ...string) store.KnownBook {
+	book.Authors = authors
 	return book
 }
 
@@ -131,6 +137,12 @@ func TestRecognise(t *testing.T) {
 			[]books.Recognised{same(1)},
 		},
 		{
+			"a row that gained an isbn is found by its old title although ap chose another edition",
+			[]books.ShelvedBook{plague},
+			[]store.KnownBook{corrected(importedFrom(1, shelved("The Plague", "Albert Camus")), "Rutto", ruttoISBN, reading.FormatAudio)},
+			[]books.Recognised{same(1)},
+		},
+		{
 			"the row's own isbn finds the book ap corrected",
 			[]books.ShelvedBook{plague},
 			[]store.KnownBook{corrected(importedFrom(1, plague), "Rutto", ruttoISBN, reading.FormatPrint)},
@@ -190,7 +202,7 @@ func TestRecognise(t *testing.T) {
 		{
 			"two rows claiming one book are both for ap",
 			[]books.ShelvedBook{shelved("Rutto", "Albert Camus"), shelved("RUTTO", "Albert Camus")},
-			[]store.KnownBook{importedFrom(1, shelved("Rutto", "Albert Camus"))},
+			[]store.KnownBook{addedByHand(1, "Rutto", reading.FormatPrint, "Albert Camus")},
 			[]books.Recognised{ambiguous(1), ambiguous(1)},
 		},
 		{
@@ -272,8 +284,14 @@ func TestRecognise(t *testing.T) {
 			[]books.Recognised{isNew},
 		},
 		{
-			"a book ap made a theatre entry is not matched by title to its old row, but held as a swap",
+			"an unchanged row finds the book ap made a theatre entry",
 			[]books.ShelvedBook{muodonmuutos},
+			[]store.KnownBook{corrected(importedFrom(1, muodonmuutos), "Muodonmuutos", "", reading.FormatTheatre)},
+			[]books.Recognised{same(1)},
+		},
+		{
+			"a changed row does not match a theatre entry by title, but is held as a swap",
+			[]books.ShelvedBook{shelved("MUODONMUUTOS", "Franz Kafka")},
 			[]store.KnownBook{corrected(importedFrom(1, muodonmuutos), "Muodonmuutos", "", reading.FormatTheatre)},
 			[]books.Recognised{swapped(1)},
 		},
@@ -314,10 +332,58 @@ func TestRecognise(t *testing.T) {
 			[]books.Recognised{same(1)},
 		},
 		{
-			"a row without authors does not take an authored book",
+			"an unchanged row without authors finds the book ap gave an author",
 			[]books.ShelvedBook{shelved("Kalevala")},
-			[]store.KnownBook{importedFrom(1, shelved("Kalevala", "Elias Lönnrot"))},
+			[]store.KnownBook{creditedTo(importedFrom(1, shelved("Kalevala")), "Elias Lönnrot")},
+			[]books.Recognised{same(1)},
+		},
+		{
+			"a row without authors does not take a book added by hand",
+			[]books.ShelvedBook{shelved("Kalevala")},
+			[]store.KnownBook{addedByHand(1, "Kalevala", reading.FormatPrint, "Elias Lönnrot")},
 			[]books.Recognised{isNew},
+		},
+		{
+			"an unchanged row keeps its book when a new row has the edition ap chose",
+			[]books.ShelvedBook{shelved("The Plague", "Albert Camus"), rutto},
+			[]store.KnownBook{corrected(importedFrom(1, shelved("The Plague", "Albert Camus")), "Rutto", ruttoISBN, reading.FormatPrint)},
+			[]books.Recognised{same(1), isNew},
+		},
+		{
+			"unchanged rows of one title, one without a format, find their own books",
+			[]books.ShelvedBook{inFormat(shelved("Rutto", "Albert Camus"), reading.FormatUnknown), shelved("Rutto", "Albert Camus")},
+			[]store.KnownBook{importedFrom(1, inFormat(shelved("Rutto", "Albert Camus"), reading.FormatUnknown)), importedFrom(2, shelved("Rutto", "Albert Camus"))},
+			[]books.Recognised{same(1), same(2)},
+		},
+		{
+			"an unchanged title without letters finds its book",
+			[]books.ShelvedBook{shelved("!!!", "???"), shelved("...", "???")},
+			[]store.KnownBook{importedFrom(1, shelved("...", "???")), importedFrom(2, shelved("!!!", "???"))},
+			[]books.Recognised{same(2), same(1)},
+		},
+		{
+			"rows alike except for the day added find their own books",
+			[]books.ShelvedBook{addedOn(shelved("Rutto", "Albert Camus"), addedInJune), shelved("Rutto", "Albert Camus")},
+			[]store.KnownBook{importedFrom(1, shelved("Rutto", "Albert Camus")), importedFrom(2, addedOn(shelved("Rutto", "Albert Camus"), addedInJune))},
+			[]books.Recognised{same(2), same(1)},
+		},
+		{
+			"a row whose day added changed finds the book its twin left",
+			[]books.ShelvedBook{addedOn(shelved("!!!"), "2024-07-01"), shelved("!!!")},
+			[]store.KnownBook{importedFrom(1, shelved("!!!")), importedFrom(2, addedOn(shelved("!!!"), addedInJune))},
+			[]books.Recognised{same(2), same(1)},
+		},
+		{
+			"rows alike in everything are for ap to tell apart",
+			[]books.ShelvedBook{shelved("Rutto", "Albert Camus"), shelved("Rutto", "Albert Camus")},
+			[]store.KnownBook{importedFrom(1, shelved("Rutto", "Albert Camus")), importedFrom(2, shelved("Rutto", "Albert Camus"))},
+			[]books.Recognised{ambiguous(1, 2), ambiguous(1, 2)},
+		},
+		{
+			"an author of the book's own row is shared although ap named another",
+			[]books.ShelvedBook{shelved("KORPPI", "Eero Ahmavaara")},
+			[]store.KnownBook{creditedTo(importedFrom(1, shelved("Korppi", "Eero Ahmavaara")), "Edgar Allan Poe")},
+			[]books.Recognised{same(1)},
 		},
 	}
 	for _, c := range cases {
@@ -364,45 +430,93 @@ func TestRecogniseIgnoresTheOrderOfKnownBooks(t *testing.T) {
 	}
 }
 
-func TestRecogniseGivesNoBookToTwoRows(t *testing.T) {
-	titles := []string{"Rutto", "The Plague", "Linna"}
-	authors := [][]string{{"Albert Camus"}, {"Franz Kafka"}, {"Franz Kafka", "Albert Camus"}, nil}
-	isbns := []string{"", camusISBN, ruttoISBN}
-	formats := []reading.Format{reading.FormatUnknown, reading.FormatPrint, reading.FormatAudio}
-	dice := rand.New(rand.NewPCG(3, 4))
-	anyRow := func() books.ShelvedBook {
-		return books.ShelvedBook{
-			Title: titles[dice.IntN(len(titles))], Authors: authors[dice.IntN(len(authors))], ISBN: isbns[dice.IntN(len(isbns))],
-			Format: formats[dice.IntN(len(formats))], DateAdded: []string{addedInMay, addedInJune}[dice.IntN(2)],
+type dice struct{ *rand.Rand }
+
+func oneOf[T any](d dice, choices ...T) T {
+	return choices[d.IntN(len(choices))]
+}
+
+func (d dice) row() books.ShelvedBook {
+	return books.ShelvedBook{
+		Title:     oneOf(d, "Rutto", "RUTTO", "The Plague", "!!!"),
+		Authors:   oneOf(d, []string{"Albert Camus"}, []string{"Franz Kafka"}, []string{"Franz Kafka", "Albert Camus"}, nil),
+		ISBN:      oneOf(d, "", camusISBN, ruttoISBN),
+		Format:    oneOf(d, reading.FormatUnknown, reading.FormatPrint, reading.FormatAudio),
+		DateAdded: oneOf(d, "", addedInMay, addedInJune),
+	}
+}
+
+func (d dice) differingRows(count int) []books.ShelvedBook {
+	rows := []books.ShelvedBook{}
+	for len(rows) < count {
+		row := d.row()
+		if !slices.ContainsFunc(rows, func(other books.ShelvedBook) bool { return reflect.DeepEqual(other, row) }) {
+			rows = append(rows, row)
 		}
 	}
+	return rows
+}
+
+func (d dice) changedByAp(book store.KnownBook) store.KnownBook {
+	chosen := d.row()
+	return store.KnownBook{
+		ItemID: book.ItemID, Rows: book.Rows, WorkID: book.WorkID, DateAdded: book.DateAdded,
+		RowISBN: book.RowISBN, RowTitle: book.RowTitle, RowAuthors: book.RowAuthors, RowFormat: book.RowFormat,
+		ISBN:    oneOf(d, book.ISBN, chosen.ISBN),
+		Title:   oneOf(d, book.Title, chosen.Title),
+		Authors: oneOf(d, book.Authors, chosen.Authors),
+		Format:  oneOf(d, book.Format, chosen.Format, reading.FormatTheatre),
+	}
+}
+
+func TestRecogniseFindsEveryUnchangedRowWhateverApChanged(t *testing.T) {
+	d := dice{rand.New(rand.NewPCG(5, 6))}
+	const imported, addedSince = 5, 2
 	for range 5000 {
-		rows := []books.ShelvedBook{anyRow(), anyRow(), anyRow(), anyRow()}
+		rows := d.differingRows(imported + addedSince)
+		known := []store.KnownBook{}
+		for i, row := range rows[:imported] {
+			known = append(known, d.changedByAp(importedFrom(int64(i+1), row)))
+		}
+		known = append(known, addedByHand(imported+1, "Rutto", reading.FormatPrint, "Albert Camus"))
+		unchanged := books.Recognise(rows[:imported], known)
+		besideNewRows := books.Recognise(rows, known)[:imported]
+		for i := range imported {
+			want := same(int64(i + 1))
+			if !reflect.DeepEqual(unchanged[i], want) || !reflect.DeepEqual(besideNewRows[i], want) {
+				t.Fatalf("row %d is %+v, beside new rows %+v, want %+v\nrows %+v\nknown %+v", i, unchanged[i], besideNewRows[i], want, rows, known)
+			}
+		}
+	}
+}
+
+func TestRecogniseGivesNoBookToTwoRows(t *testing.T) {
+	d := dice{rand.New(rand.NewPCG(3, 4))}
+	outcomes := map[books.Outcome]int{}
+	for range 5000 {
+		rows := []books.ShelvedBook{d.row(), d.row(), d.row(), d.row()}
 		known := []store.KnownBook{}
 		for itemID := range int64(3) {
-			seen, chosen := anyRow(), anyRow()
-			known = append(known, corrected(importedFrom(itemID+1, seen), chosen.Title, chosen.ISBN, chosen.Format))
+			known = append(known, d.changedByAp(importedFrom(itemID+1, d.row())))
 		}
-		namedBy := map[int64]int{}
-		sameTo := map[int64]int{}
-		for i, found := range books.Recognise(rows, known) {
-			switch found.Outcome {
-			case books.Same:
-				sameTo[found.ItemID]++
-				namedBy[found.ItemID]++
-			case books.Swapped, books.Ambiguous:
-				for _, candidate := range found.Candidates {
-					namedBy[candidate]++
-				}
-			case books.New:
-			default:
-				t.Fatalf("row %d has outcome %q", i, found.Outcome)
+		claims := map[int64]int{}
+		found := books.Recognise(rows, known)
+		for _, recognised := range found {
+			outcomes[recognised.Outcome]++
+			claims[recognised.ItemID]++
+			for _, candidate := range recognised.Candidates {
+				claims[candidate]++
 			}
 		}
-		for itemID, claims := range sameTo {
-			if claims != 1 || namedBy[itemID] != 1 {
-				t.Fatalf("book %d is the same as %d rows and named by %d\nrows %+v\nknown %+v", itemID, claims, namedBy[itemID], rows, known)
+		for _, recognised := range found {
+			if recognised.Outcome == books.Same && claims[recognised.ItemID] != 1 {
+				t.Fatalf("book %d is claimed %d times\nrows %+v\nknown %+v\nfound %+v", recognised.ItemID, claims[recognised.ItemID], rows, known, found)
 			}
+		}
+	}
+	for _, outcome := range []books.Outcome{books.Same, books.New, books.Swapped, books.Ambiguous} {
+		if outcomes[outcome] == 0 {
+			t.Errorf("no row came out %s", outcome)
 		}
 	}
 }
