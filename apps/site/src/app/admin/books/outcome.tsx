@@ -15,7 +15,7 @@ export const NOTHING_TO_SAY: string[] = []
 export const useOutcome = () => {
   const [outcome, setOutcome] = useState<Outcome>({ state: 'open' })
   const run = async <T,>(
-    said: string,
+    said: string | ((saved: T) => string),
     save: () => Promise<Saved<T>>,
     problemsOf: (saved: T) => string[]
   ): Promise<T | undefined> => {
@@ -23,7 +23,11 @@ export const useOutcome = () => {
     try {
       const answered = await save()
       if ('saved' in answered) {
-        setOutcome({ state: 'done', said, problems: problemsOf(answered.saved) })
+        setOutcome({
+          state: 'done',
+          said: typeof said === 'string' ? said : said(answered.saved),
+          problems: problemsOf(answered.saved)
+        })
         return answered.saved
       }
       setOutcome({ state: 'refused', error: answered.refused, problems: answered.problems })

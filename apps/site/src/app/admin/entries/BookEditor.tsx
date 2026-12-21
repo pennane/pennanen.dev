@@ -23,12 +23,14 @@ import {
   clearReadIn,
   decideBookWork,
   findBooks,
+  joinThisWork,
   makeMainVersion,
   setBookContents,
   setReadIn
 } from '../actions'
 import { isBusy, NOTHING_TO_SAY, OutcomeNote, useOutcome } from '../books/outcome'
 import type { BookSubject } from './Editor'
+import { isPlainClick } from './plainClick'
 import styles from './editor.module.css'
 
 const ORIGINS: Record<EditionOrigin, string> = {
@@ -84,6 +86,7 @@ const TypedEditionForm = ({
   const [isbn, setIsbn] = useState(initial.isbn ?? '')
   const [format, setFormat] = useState<BookFormat>(initial.format ?? 'print')
   const [language, setLanguage] = useState(initial.language ?? '')
+  const pagesAreANumber = /^\d*$/.test(pages.trim())
   const fields: [string, string, (value: string) => void][] = [
     ['title', title, setTitle],
     ['translators, separated by commas', translators, setTranslators],
@@ -98,12 +101,13 @@ const TypedEditionForm = ({
       className={styles.section}
       onSubmit={(event) => {
         event.preventDefault()
+        if (!pagesAreANumber) return
         onChoose({
           title: title.trim(),
           translators: listOf(translators),
           publisher: publisher.trim(),
           year: year.trim(),
-          pages: Number(pages) || 0,
+          pages: Number(pages.trim()),
           isbn: isbn.trim(),
           format,
           language: language.trim()
@@ -132,7 +136,12 @@ const TypedEditionForm = ({
           </button>
         ))}
       </div>
-      <button type="submit" className={styles.add} disabled={disabled || !title.trim()}>
+      {!pagesAreANumber && <p className={styles.problem}>pages is a whole number</p>}
+      <button
+        type="submit"
+        className={styles.add}
+        disabled={disabled || !title.trim() || !pagesAreANumber}
+      >
         this is my edition
       </button>
     </form>
@@ -182,14 +191,16 @@ const Edition = ({
         </>
       )}
       <div className={styles.chips}>
-        <button
-          type="button"
-          className={styles.chip}
-          disabled={isBusy(outcome)}
-          onClick={() => choose('edition confirmed', { confirm: 'suggested' })}
-        >
-          {page.suggested ? 'this is my edition: finna’s' : 'this is my edition'}
-        </button>
+        {page.standing === 'guessed' && (
+          <button
+            type="button"
+            className={styles.chip}
+            disabled={isBusy(outcome)}
+            onClick={() => choose('edition confirmed', { confirm: 'suggested' })}
+          >
+            {page.suggested ? 'this is my edition: finna’s' : 'this is my edition'}
+          </button>
+        )}
         <button
           type="button"
           className={styles.chip}
@@ -248,7 +259,7 @@ const WorkTitles = ({
   const [drafts, setDrafts] = useState(initial)
   const commit = async (field: SharedTitleField, label: string) => {
     const draft = drafts[field]?.trim() ?? ''
-    if (draft === (saved[field] ?? '')) return
+    if (isBusy(outcome) || draft === (saved[field] ?? '')) return
     const titles = await run(
       `${label} saved on the work`,
       () => changeSharedTitles(bookId, { [field]: draft === '' ? null : draft }),
@@ -280,7 +291,14 @@ const WorkTitles = ({
   )
 }
 
-type Finding = { state: 'idle' } | { state: 'found'; books: BookNamed[] }
+type Finding =
+  | { state: 'idle' }
+  | { state: 'finding'; query: string }
+  | { state: 'found'; query: string; books: BookNamed[] }
+  | { state: 'failed'; query: string; error: string }
+
+const isAskedAlready = (finding: Finding, query: string) =>
+  finding.state === 'finding' || (finding.state === 'found' && finding.query === query)
 
 const BookFinder = ({
   except,
@@ -296,9 +314,23 @@ const BookFinder = ({
   const [query, setQuery] = useState('')
   const [finding, setFinding] = useState<Finding>({ state: 'idle' })
   const find = async () => {
-    if (!query.trim()) return
-    const books = await findBooks(query.trim())
-    setFinding({ state: 'found', books: books.filter((b) => !except.includes(b.bookId)) })
+    const wanted = query.trim()
+    if (!wanted || isAskedAlready(finding, wanted)) return
+    setFinding({ state: 'finding', query: wanted })
+    try {
+      const found = await findBooks(wanted)
+      setFinding(
+        'saved' in found
+          ? {
+              state: 'found',
+              query: wanted,
+              books: found.saved.filter((b) => !except.includes(b.bookId))
+            }
+          : { state: 'failed', query: wanted, error: found.refused }
+      )
+    } catch (error) {
+      setFinding({ state: 'failed', query: wanted, error: String(error) })
+    }
   }
   return (
     <div className={styles.section}>
@@ -312,6 +344,8 @@ const BookFinder = ({
         }}
         onBlur={find}
       />
+      {finding.state === 'finding' && <p className={styles.note}>finding…</p>}
+      {finding.state === 'failed' && <p className={styles.problem}>{finding.error}</p>}
       {finding.state === 'found' && (
         <div className={styles.chips}>
           {finding.books.map((book) => (
@@ -338,12 +372,14 @@ const Versions = ({
   bookId,
   page,
   onPage,
-  onBook
+  onBook,
+  onOpen
 }: {
   bookId: number
   page: EditionPage
   onPage: (page: EditionPage) => void
   onBook: (book: BookSubject) => void
+  onOpen: (itemId: number) => void
 }) => {
   const { outcome, run } = useOutcome()
   const [tool, setTool] = useState<VersionTool>('none')
@@ -362,13 +398,28 @@ const Versions = ({
     }
   }
 
+  const takeIntoThisWork = async (other: BookNamed) => {
+    const decided = await run(
+      `${other.title}, already in your log, is now a version of this work`,
+      () => joinThisWork(bookId, other.bookId),
+      (answered) => answered.problems
+    )
+    if (decided) {
+      onBook(decided.book)
+      setTool('none')
+    }
+  }
+
   const addVersion = async (choice: BookChoice) => {
     if ('itemId' in choice) {
-      await joinTheWorkOf({ bookId: choice.itemId, title: choice.title })
+      await takeIntoThisWork({ bookId: choice.itemId, title: choice.title })
       return
     }
     const added = await run(
-      `${choice.title} added as another version`,
+      ({ added: { arrival } }) =>
+        arrival === 'already-in-log'
+          ? `${choice.title} was already in your log, so nothing was added`
+          : `${choice.title} added as another version`,
       () => addBookVersion(bookId, choice.source),
       () => NOTHING_TO_SAY
     )
@@ -407,7 +458,16 @@ const Versions = ({
       {others.length === 0 && <p className={styles.note}>the only version of its work</p>}
       {others.map((version) => (
         <p key={version.bookId} className={styles.note}>
-          <Link href={`/admin/entries/${version.bookId}`}>{version.title}</Link>
+          <Link
+            href={`/admin/entries/${version.bookId}`}
+            onClick={(event) => {
+              if (!isPlainClick(event)) return
+              event.preventDefault()
+              onOpen(version.bookId)
+            }}
+          >
+            {version.title}
+          </Link>
           {[version.format, version.language, version.version === 'main' && 'main version']
             .filter(Boolean)
             .map((detail) => ` · ${detail}`)}
@@ -622,11 +682,13 @@ const Contents = ({
 export const BookEditor = ({
   bookId,
   book,
-  onBook
+  onBook,
+  onOpen
 }: {
   bookId: number
   book: BookSubject
   onBook: (book: BookSubject) => void
+  onOpen: (itemId: number) => void
 }) => {
   const { page, titles } = book
   const onPage = (next: EditionPage) => onBook({ ...book, page: next })
@@ -639,7 +701,7 @@ export const BookEditor = ({
         initial={titles}
         versions={page.versions.length}
       />
-      <Versions bookId={bookId} page={page} onPage={onPage} onBook={onBook} />
+      <Versions bookId={bookId} page={page} onPage={onPage} onBook={onBook} onOpen={onOpen} />
       <Contents bookId={bookId} page={page} onPage={onPage} />
     </>
   )

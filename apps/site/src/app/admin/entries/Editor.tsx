@@ -126,6 +126,7 @@ export const Editor = ({
   onClose,
   onChange,
   onPlace,
+  onOpen,
   onRematched
 }: {
   subject: EntrySubject
@@ -135,6 +136,7 @@ export const Editor = ({
   onClose: () => void
   onChange: (change: EntryChange) => void
   onPlace: (rival: Rival, placement: Placement) => void
+  onOpen: (itemId: number) => void
   onRematched: (subject: EntrySubject) => void
 }) => {
   const [status, setStatus] = useState(entry.status)
@@ -290,7 +292,7 @@ export const Editor = ({
         />
       </Section>
 
-      {book && <BookEditor bookId={itemId} book={book} onBook={setBook} />}
+      {book && <BookEditor bookId={itemId} book={book} onBook={setBook} onOpen={onOpen} />}
 
       {kind.name === ALBUM && (
         <Section label="sleeve">

@@ -345,6 +345,14 @@ export async function addBook(book: BookToAdd) {
 
 export type VersionAdded = { added: AddedBook; book: BookSubject }
 
+export async function joinThisWork(bookId: number, otherId: number) {
+  await requireAdmin()
+  return refusedByTheLog<WorkDecided>(async () => ({
+    ...(await logAdmin.decideBookWork(otherId, { decision: 'same-work-as', bookId })),
+    book: await freshBook(bookId)
+  }))
+}
+
 export async function addBookVersion(bookId: number, source: BookSource) {
   await requireAdmin()
   return refusedByTheLog<VersionAdded>(async () => ({
@@ -398,13 +406,14 @@ export async function changeSharedTitles(
 
 const BOOKS_FOUND_SHOWN = 8
 
-export async function findBooks(query: string): Promise<BookNamed[]> {
+export async function findBooks(query: string) {
   await requireAdmin()
-  const items = await logAdmin.items({ kind: BOOK, q: query })
-  return items.slice(0, BOOKS_FOUND_SHOWN).map((item) => ({
-    bookId: item.id,
-    title: textField(item.verdicts.values, 'title') ?? item.slug
-  }))
+  return refusedByTheLog<BookNamed[]>(async () =>
+    (await logAdmin.items({ kind: BOOK, q: query })).slice(0, BOOKS_FOUND_SHOWN).map((item) => ({
+      bookId: item.id,
+      title: textField(item.verdicts.values, 'title') ?? item.slug
+    }))
+  )
 }
 
 export async function saveAxes(axes: Axis[]) {
