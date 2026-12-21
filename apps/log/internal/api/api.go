@@ -302,7 +302,12 @@ func (s *Server) changeEntry(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readJSON(w, r, &change) {
 		return
 	}
-	s.mutatedItem(w, r, id, s.Store.ChangeEntry(r.Context(), id, change))
+	release, err := s.Store.HoldBooksIfOneOfThem(r.Context(), id)
+	defer release()
+	if err == nil {
+		err = s.Store.ChangeEntry(r.Context(), id, change)
+	}
+	s.mutatedItem(w, r, id, err)
 }
 
 func (s *Server) changeEntries(w http.ResponseWriter, r *http.Request) {
@@ -313,7 +318,12 @@ func (s *Server) changeEntries(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	s.mutated(w, s.Store.ChangeEntries(r.Context(), body.ItemIDs, body.Change))
+	release, err := s.Store.HoldBooksIfAnyOfThem(r.Context(), body.ItemIDs)
+	defer release()
+	if err == nil {
+		err = s.Store.ChangeEntries(r.Context(), body.ItemIDs, body.Change)
+	}
+	s.mutated(w, err)
 }
 
 func (s *Server) addRelation(w http.ResponseWriter, r *http.Request) {

@@ -32,6 +32,19 @@ func (s *Store) HoldBooksIfOneOfThem(ctx context.Context, itemID int64) (release
 	return func() {}, nil
 }
 
+func (s *Store) HoldBooksIfAnyOfThem(ctx context.Context, itemIDs []int64) (release func(), err error) {
+	for _, itemID := range itemIDs {
+		k, err := lookupKind(ctx, s.db, itemID)
+		if err != nil {
+			return func() {}, err
+		}
+		if k.Name == kind.Book || k.Name == kind.Work {
+			return s.HoldBooks(), nil
+		}
+	}
+	return func() {}, nil
+}
+
 func (s *Store) WriteBooks(ctx context.Context, work func(w *BookWriter) error) error {
 	if err := s.FixPublishedWorkSlugs(ctx); err != nil {
 		return err
