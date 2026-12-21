@@ -250,8 +250,23 @@ const publicKindSchema = z.object({
   shown: z.number(),
   untriaged: z.number(),
   timeline: timelineSchema.optional().catch(undefined),
-  genres: genreTreeSchema.optional().catch(undefined)
+  genres: genreTreeSchema.optional().catch(undefined),
+  toRead: z.number().catch(0)
 })
+
+const wantedBookSchema = z.object({
+  fields: z
+    .record(z.unknown())
+    .nullish()
+    .transform((fields) => fields ?? {}),
+  by: z
+    .array(z.object({ title: z.string(), slug: optionalText }))
+    .nullish()
+    .transform((by) => by ?? []),
+  known: wholeSchema.nullish().transform((whole) => whole ?? undefined)
+})
+
+const readingListSchema = z.object({ items: z.array(wantedBookSchema) })
 
 export type ListeningWant = 'listening' | 'none'
 
@@ -267,6 +282,8 @@ export type PublicPage = z.infer<typeof publicPageSchema>
 export type PublicWorks = PublicPage['works'][number]
 
 export type PublicVersion = PublicPage['versions'][number]
+
+export type WantedBook = z.infer<typeof wantedBookSchema>
 
 export type PublicNamed = PublicPage['by'][number]
 
@@ -413,6 +430,12 @@ export const logPublic = {
     )
     if (!response.ok) throw failure(response)
     return publicKindSchema.parse(await response.json())
+  },
+  toRead: async (kind: string) => {
+    const response = await fetchPublic(`/public/kinds/${encodeURIComponent(kind)}/to-read`)
+    if (response.status === NOT_FOUND) return undefined
+    if (!response.ok) throw failure(response)
+    return readingListSchema.parse(await response.json()).items
   },
   items: (kind: string, page = 1) =>
     itemsAmong(kind, 'listed', LISTED_AT_MOST, (page - 1) * LISTED_AT_MOST),
