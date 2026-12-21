@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -12,6 +13,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/verdict"
 )
 
 func (s *Store) VersionsOf(ctx context.Context, workID int64) ([]int64, error) {
@@ -349,4 +351,124 @@ func (s *Store) workOfEachVersion(ctx context.Context) (map[int64]int64, error) 
 		workOf[bookID] = workID
 	}
 	return workOf, rows.Err()
+}
+
+type KnownBook struct {
+	ItemID    int64
+	Rows      []record.Identity
+	RowISBN   string
+	RowTitle  string
+	RowFormat reading.Format
+	ISBN      string
+	Title     string
+	Authors   []string
+	Format    reading.Format
+	WorkID    int64
+	DateAdded string
+}
+
+func (s *Store) KnownBooks(ctx context.Context, rowSource string) ([]KnownBook, error) {
+	known, err := s.booksAsShown(ctx)
+	if err != nil {
+		return nil, err
+	}
+	workOf, err := s.workOfEachVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rowsOf, err := s.siteRowsOldestFirst(ctx, rowSource)
+	if err != nil {
+		return nil, err
+	}
+	for i := range known {
+		known[i].WorkID = workOf[known[i].ItemID]
+		for _, row := range rowsOf[known[i].ItemID] {
+			known[i].add(row)
+		}
+	}
+	return known, nil
+}
+
+func (s *Store) booksAsShown(ctx context.Context) ([]KnownBook, error) {
+	book, _ := kind.Get(kind.Book)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT i.id, coalesce(v.verdicts, '{}') FROM item i
+		LEFT JOIN item_verdict v ON v.item_id = i.id
+		WHERE i.kind = ? ORDER BY i.id`, kind.Book)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	known := []KnownBook{}
+	for rows.Next() {
+		var itemID int64
+		var stored string
+		if err := rows.Scan(&itemID, &stored); err != nil {
+			return nil, err
+		}
+		shown, err := verdict.DecodeVerdicts(book, json.RawMessage(stored))
+		if err != nil {
+			return nil, fmt.Errorf("verdicts of item %d: %w", itemID, err)
+		}
+		authors, _ := shown.Values["authors"].([]string)
+		known = append(known, KnownBook{
+			ItemID:  itemID,
+			ISBN:    text(shown.Values, "isbn"),
+			Title:   text(shown.Values, kind.FieldTitle),
+			Authors: authors,
+			Format:  reading.Format(text(shown.Values, "format")),
+		})
+	}
+	return known, rows.Err()
+}
+
+type siteRow struct {
+	identity  record.Identity
+	said      reading.BookSiteRow
+	dateAdded string
+}
+
+func (b *KnownBook) add(row siteRow) {
+	b.Rows = append(b.Rows, row.identity)
+	b.RowISBN, b.RowTitle, b.RowFormat = row.said.ISBN, row.said.Title, row.said.Format
+	b.DateAdded = row.dateAdded
+	for _, name := range row.said.Authors {
+		if !slices.Contains(b.Authors, name) {
+			b.Authors = append(b.Authors, name)
+		}
+	}
+}
+
+func (s *Store) siteRowsOldestFirst(ctx context.Context, rowSource string) (map[int64][]siteRow, error) {
+	book, _ := kind.Get(kind.Book)
+	args := []any{}
+	for _, take := range book.Takes {
+		args = append(args, take.Source)
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT i.item_id, c.external_id, coalesce(r.reading, '{}'), coalesce(json_extract(t.reading, '$.date_added'), '')
+		FROM item_identity i
+		JOIN record_claim c ON c.source = i.source AND c.external_id = i.external_id
+		LEFT JOIN record_reading r ON r.source = c.source AND r.external_id = c.external_id
+		LEFT JOIN record_reading t ON t.source IN (`+placeholders(len(args))+`) AND t.external_id = c.source || ':' || c.external_id
+		WHERE c.source = ?
+		ORDER BY c.changed_at, c.external_id`, append(args, rowSource)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	rowsOf := map[int64][]siteRow{}
+	for rows.Next() {
+		var itemID int64
+		var stored string
+		row := siteRow{identity: record.Identity{Source: rowSource}}
+		if err := rows.Scan(&itemID, &row.identity.ExternalID, &stored, &row.dateAdded); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(stored), &row.said); err != nil {
+			return nil, fmt.Errorf("reading of %s: %w", row.identity, err)
+		}
+		rowsOf[itemID] = append(rowsOf[itemID], row)
+	}
+	return rowsOf, rows.Err()
 }

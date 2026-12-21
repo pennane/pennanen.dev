@@ -665,3 +665,97 @@ func TestADismissedMainVersionLeavesTheNextVersionToBeScored(t *testing.T) {
 	f.change(main, store.EntryChange{Dismissal: ptr(store.Kept)})
 	f.wantWaitingForAScore(main)
 }
+
+func (f *shelf) knownBooks() []store.KnownBook {
+	f.t.Helper()
+	known, err := f.s.KnownBooks(f.ctx, record.SourceStoryGraph)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return known
+}
+
+func (f *shelf) wantKnownBooks(want ...store.KnownBook) {
+	f.t.Helper()
+	if got := f.knownBooks(); !reflect.DeepEqual(got, want) {
+		f.t.Errorf("known books\ngot  %+v\nwant %+v", got, want)
+	}
+}
+
+func storyGraphRow(key string) []record.Identity {
+	return []record.Identity{{Source: record.SourceStoryGraph, ExternalID: key}}
+}
+
+func TestAKnownBookTellsWhatItsRowSaidAndWhatApChose(t *testing.T) {
+	f := newShelf(t)
+	work := f.work("w1")
+	if err := f.s.ChangeOverride(f.ctx, work, map[string]any{kind.FieldEnglishTitle: "The Plague of Oran"}); err != nil {
+		t.Fatal(err)
+	}
+	book := f.put(record.SourceStoryGraph, "k1", reading.BookSiteRow{Title: "The Plague", ISBN: "9780141185132", Format: reading.FormatPrint, Authors: []string{"Stuart Gilbert", "Albert Camus"}})
+	f.put(record.SourceStoryGraphTake, "storygraph:k1", reading.BookSiteTake{Shelf: reading.ShelfRead, DateAdded: "2024-05-01"})
+	f.put(record.SourceBookEdition, "storygraph:k1", reading.BookEdition{Title: "Rutto", ISBN: "9789511234562", Format: reading.FormatAudio, ChosenOn: reading.EditionTyped})
+	f.put(record.SourceBookCredits, "storygraph:k1", reading.BookCredits{Main: "Albert Camus", With: []string{"A. Friend"}, SettledBy: reading.SettledByAP})
+	f.put(record.SourceBookVersion, "storygraph:k1", reading.BookVersion{Work: "book-work:w1"})
+
+	f.wantKnownBooks(store.KnownBook{
+		ItemID: book, Rows: storyGraphRow("k1"),
+		RowISBN: "9780141185132", RowTitle: "The Plague", RowFormat: reading.FormatPrint,
+		ISBN: "9789511234562", Title: "Rutto", Format: reading.FormatAudio,
+		Authors: []string{"Albert Camus", "A. Friend", "Stuart Gilbert"},
+		WorkID:  work, DateAdded: "2024-05-01",
+	})
+}
+
+func TestAGuessedBookIsKnownByItsRowAlone(t *testing.T) {
+	f := newShelf(t)
+	book := f.put(record.SourceStoryGraph, "k1", reading.BookSiteRow{Title: "Korppi", ISBN: "9789511234562", Authors: []string{"Eero Ahmavaara", "Edgar Allan Poe"}})
+
+	f.wantKnownBooks(store.KnownBook{
+		ItemID: book, Rows: storyGraphRow("k1"), RowISBN: "9789511234562", RowTitle: "Korppi",
+		Title: "Korppi", Authors: []string{"Eero Ahmavaara", "Edgar Allan Poe"},
+	})
+}
+
+func TestABookWithoutARowOfTheSiteIsKnownWithoutOne(t *testing.T) {
+	f := newShelf(t)
+	byHand, err := f.s.CreateItem(f.ctx, kind.Book, "Linna", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := store.KeyOf(f.ctx, f.s, byHand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.put(record.SourceBookCredits, key.String(), reading.BookCredits{Main: "Franz Kafka", SettledBy: reading.SettledByAP})
+
+	f.wantKnownBooks(store.KnownBook{ItemID: byHand, Title: "Linna", Authors: []string{"Franz Kafka"}})
+}
+
+func TestKnownBooksKeepDismissedOnesAndLeaveOutWorksAndAuthors(t *testing.T) {
+	f := newShelf(t)
+	f.work("w1")
+	f.put(record.SourceAuthorName, "franz kafka", reading.AuthorName{Name: "Franz Kafka"})
+	kept, dismissed, unlogged := f.version("k1", "w1"), f.version("k2", "w1"), f.unloggedVersion("k3", "w1")
+	f.change(dismissed, store.EntryChange{Dismissal: ptr(store.Dismissed)})
+
+	got := []int64{}
+	for _, book := range f.knownBooks() {
+		got = append(got, book.ItemID)
+	}
+	if want := []int64{kept, dismissed, unlogged}; !slices.Equal(got, want) {
+		t.Errorf("known books = %v, want %v", got, want)
+	}
+}
+
+func TestKnownBooksOfAnotherSiteHoldNoRowsOfThisOne(t *testing.T) {
+	f := newShelf(t)
+	f.put(record.SourceStoryGraph, "k1", reading.BookSiteRow{Title: "Linna"})
+	known, err := f.s.KnownBooks(f.ctx, "another-site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(known) != 1 || len(known[0].Rows) != 0 || known[0].RowTitle != "" || known[0].Title != "Linna" {
+		t.Errorf("known books = %+v", known)
+	}
+}
