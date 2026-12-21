@@ -32,6 +32,14 @@ var bookSites = map[string]bookSite{
 	"storygraph": {site: storygraph.Site, read: storygraph.ParseExport},
 }
 
+func BookSites() []books.Site {
+	sites := []books.Site{}
+	for _, known := range bookSites {
+		sites = append(sites, known.site)
+	}
+	return sites
+}
+
 func bookSiteOfRows(rowSource string) (bookSite, bool) {
 	for _, known := range bookSites {
 		if known.site.Row == rowSource {
@@ -62,8 +70,8 @@ func (s *Server) importBooks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.booksBeingWritten.Lock()
-	defer s.booksBeingWritten.Unlock()
+	release := s.Store.HoldBooks()
+	defer release()
 	importer := &books.Importer{Store: s.Store}
 	run, err := syncs.New(r.Context(), BookImportSyncName, books.AuthorProposer.Source, func(ctx context.Context, p *syncs.Progress) error {
 		return importer.Import(ctx, p, site.site, rows)
@@ -72,7 +80,9 @@ func (s *Server) importBooks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, run.Run(context.WithoutCancel(r.Context())))
+	report := run.Run(context.WithoutCancel(r.Context()))
+	s.startIfConfigured(r.Context(), books.FactsSyncName)
+	writeJSON(w, http.StatusOK, report)
 }
 
 type bookSaid struct {
@@ -220,8 +230,8 @@ func (s *Server) answerHeldBook(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readJSON(w, r, &answer) {
 		return
 	}
-	s.booksBeingWritten.Lock()
-	defer s.booksBeingWritten.Unlock()
+	release := s.Store.HoldBooks()
+	defer release()
 	held, err := s.Store.HeldRow(r.Context(), id)
 	if err == nil {
 		err = answer.check(held.Candidates)
@@ -235,6 +245,7 @@ func (s *Server) answerHeldBook(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
+	defer s.startIfConfigured(r.Context(), books.FactsSyncName)
 	if err := s.proposeBooks(r.Context()); err != nil {
 		slog.Error("the answer is saved, but the rules did not run", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
@@ -259,32 +270,11 @@ func (s *Server) settleHeldBook(ctx context.Context, held store.HeldRow, answer 
 	if !known {
 		return nil, fmt.Errorf("held row %d is from %s, which has no reader", held.ID, held.RowSource)
 	}
-	var row books.ShelvedBook
-	if err := json.Unmarshal(held.Row, &row); err != nil {
-		return nil, fmt.Errorf("held row %d: %w", held.ID, err)
+	importer := &books.Importer{Store: s.Store}
+	if answer.Decision == decideSameEntry {
+		return importer.SettleAsSameEntry(ctx, site.site, held, *answer.ItemID)
 	}
-	recorded, err := (&books.Importer{Store: s.Store}).Recorded(ctx, site.site)
-	if err != nil {
-		return nil, err
-	}
-	onTheDayHeld := recorded.OnDay(held.HeldOn)
-	var written books.Written
-	err = s.Store.WriteBooks(ctx, func(w *store.BookWriter) error {
-		var err error
-		switch answer.Decision {
-		case decideSameEntry:
-			if written, err = onTheDayHeld.MoveOnto(ctx, w, row, *answer.ItemID); err == nil {
-				err = w.StopOfferingBookToOtherRows(ctx, held.ID, *answer.ItemID)
-			}
-		case decideAnotherVersion:
-			written, err = onTheDayHeld.LogAsNew(ctx, w, row)
-		}
-		if err != nil {
-			return err
-		}
-		return w.RemoveHeldRow(ctx, held.ID)
-	})
-	return written.Problems(row), err
+	return importer.SettleAsAnotherVersion(ctx, site.site, held)
 }
 
 func (s *Server) unclearAuthors(w http.ResponseWriter, r *http.Request) {
@@ -318,6 +308,8 @@ func (s *Server) putBookCredits(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readJSON(w, r, &body) {
 		return
 	}
+	release := s.Store.HoldBooks()
+	defer release()
 	credits := reading.BookCredits{Main: body.Main, With: body.With, SettledBy: reading.SettledByAP}
 	if err := s.Store.SetCredits(r.Context(), id, credits); err != nil {
 		respond(w, 0, nil, err)
@@ -329,4 +321,17 @@ func (s *Server) putBookCredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, creditsView{Main: credits.Main, With: orEmpty(credits.With), SettledBy: credits.SettledBy})
+}
+
+func (s *Server) uncheckedTitles(w http.ResponseWriter, r *http.Request) {
+	works, err := s.Store.WorksWithUncheckedTitles(r.Context())
+	respond(w, http.StatusOK, works, err)
+}
+
+func (s *Server) acceptTitles(w http.ResponseWriter, r *http.Request) {
+	if workID, ok := pathID(w, r); ok {
+		release := s.Store.HoldBooks()
+		defer release()
+		s.mutated(w, s.Store.AcceptWorkTitles(r.Context(), workID))
+	}
 }

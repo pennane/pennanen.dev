@@ -61,6 +61,9 @@ Admin routes need `Authorization: Bearer $LOG_ADMIN_TOKEN`.
 | `POST /admin/books/held/{id}` | `{decision: "same-entry", itemId}` (one of the row's candidates) or `{decision: "another-version"}`; 200 `{problems: []}` with the import's own lines for a status, shelf or edition that gave way (the shelf is dated the day the row was first held); an unknown decision, a field that does not belong to it or a book that is not a candidate is 422, a row already decided 404; when the rules fail after the answer is saved, 500 `{error, problems}` saying so, with the same `problems` |
 | `GET /admin/books/unclear-authors` | `[{itemId, title, names}]`: books whose row names no author or several, with no credits settled by ap or a catalogue; dismissed books left out |
 | `PUT /admin/books/{id}/credits` | `{main, with}`: credits settled by ap for every version of the work, then the author rule runs; answers `{main, with, settledBy}`; an empty main name, a blank name or a person named twice is 422, an item that is not a book 422 |
+| `GET /admin/books/unchecked-titles` | `[{workId, itemId, title, authors, englishTitle, originalTitle, firstYear}]`: each work once, while a title it shows is not ap's; `itemId`, `title` and `authors` are of a version that is not dismissed, and a title or year nobody knows is left out |
+| `POST /admin/books/{id}/titles/accept` | the work's id: the titles and first year it shows become ap's; 204, also when they already are; an item that is not a work is 422 |
+| `GET`/`POST /admin/sync/book-facts` | ask Finna, Wikidata and Open Library about the books: status / start; an import and a held-row answer start it too |
 | `GET /admin/spotify` | `{connection}`: `not-configured`, `not-connected` or `connected` |
 | `GET /admin/spotify/authorize?redirect_uri=&state=` | `{url}` to send the browser to on Spotify |
 | `POST /admin/spotify/connect` | `{code, redirectUri}`; 204 once connected, 400 with Spotify's text when it refuses the code |

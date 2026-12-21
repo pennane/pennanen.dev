@@ -232,6 +232,10 @@ func run() error {
 		slog.Warn("DISCOGS_USERNAME or DISCOGS_TOKEN missing; discogs sync disabled")
 	}
 
+	if err := addSync(books.FactsSyncName, books.AuthorProposer.Source, books.NewFacts(st, api.BookSites()).Work); err != nil {
+		return err
+	}
+
 	if target, configured := r2FromEnv(); configured {
 		b := &backup.Backup{DB: database, ScratchDir: filepath.Dir(dbPath), Target: target}
 		server.Backup = b.Run

@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/igdb"
@@ -34,8 +33,6 @@ type Server struct {
 	Backup         func(ctx context.Context) (string, error)
 	Images         *images.Bucket
 	Readiness      Readiness
-
-	booksBeingWritten sync.Mutex
 }
 
 func (s *Server) Handler() http.Handler {
@@ -91,6 +88,8 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("POST /admin/books/held/{id}", s.answerHeldBook)
 	admin.HandleFunc("GET /admin/books/unclear-authors", s.unclearAuthors)
 	admin.HandleFunc("PUT /admin/books/{id}/credits", s.putBookCredits)
+	admin.HandleFunc("GET /admin/books/unchecked-titles", s.uncheckedTitles)
+	admin.HandleFunc("POST /admin/books/{id}/titles/accept", s.acceptTitles)
 	admin.HandleFunc("GET /admin/spotify", s.spotifyConnection)
 	admin.HandleFunc("GET /admin/spotify/authorize", s.spotifyAuthorize)
 	admin.HandleFunc("POST /admin/spotify/connect", s.spotifyConnect)

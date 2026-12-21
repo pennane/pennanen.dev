@@ -46,12 +46,12 @@ func (s *Server) importLetterboxdExport(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	report := run.Run(context.WithoutCancel(r.Context()))
-	s.startTMDBMatch(r.Context())
+	s.startIfConfigured(r.Context(), tmdb.SyncName)
 	writeJSON(w, http.StatusOK, report)
 }
 
-func (s *Server) startTMDBMatch(ctx context.Context) {
-	i := slices.IndexFunc(s.Syncs, func(sync *syncs.Sync) bool { return sync.Name() == tmdb.SyncName })
+func (s *Server) startIfConfigured(ctx context.Context, syncName string) {
+	i := slices.IndexFunc(s.Syncs, func(sync *syncs.Sync) bool { return sync.Name() == syncName })
 	if i >= 0 {
 		s.Syncs[i].Start(context.WithoutCancel(ctx))
 	}
