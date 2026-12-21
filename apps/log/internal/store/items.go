@@ -118,14 +118,10 @@ func (s *Store) itemFromSource(ctx context.Context, tx *sql.Tx, source, external
 }
 
 func logByAp(ctx context.Context, q queryer, itemID int64) error {
-	k, err := lookupKind(ctx, q, itemID)
-	if err != nil {
-		return err
+	_, err := take.Log(ctx, q, itemID, record.SourceAP, string(NewEntryVisibility))
+	if errors.Is(err, take.ErrNeverLogged) {
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	if k.Listing == kind.NeverListed {
-		return fmt.Errorf("%w: a %s is only known, never logged", ErrInvalid, k.Name)
-	}
-	_, err = take.Log(ctx, q, itemID, record.SourceAP, string(NewEntryVisibility))
 	return err
 }
 
@@ -138,6 +134,10 @@ func (s *Store) FindByIdentity(ctx context.Context, source, externalID string) (
 }
 
 func (s *Store) PutClaim(ctx context.Context, id record.Identity, data any) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error { return s.putClaim(ctx, tx, id, data) })
+}
+
+func (s *Store) putClaim(ctx context.Context, tx *sql.Tx, id record.Identity, data any) error {
 	if id.ExternalID == "" {
 		return fmt.Errorf("%w: a claim from %s needs an external id", ErrInvalid, id.Source)
 	}
@@ -145,29 +145,31 @@ func (s *Store) PutClaim(ctx context.Context, id record.Identity, data any) erro
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
-		itemID, err := s.itemOf(ctx, tx, id)
-		if err == nil {
-			return s.putClaimOn(ctx, tx, itemID, id, raw)
-		}
-		if !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		if _, err := s.put(ctx, tx, id, raw); err != nil {
-			return err
-		}
-		if err := s.settle(ctx, tx, id); err != nil {
-			return err
-		}
-		_, err = s.itemOf(ctx, tx, id)
-		if errors.Is(err, ErrNotFound) {
-			return fmt.Errorf("%w: %s fits no kind", ErrInvalid, id)
-		}
+	itemID, err := s.itemOf(ctx, tx, id)
+	if err == nil {
+		return s.putClaimOn(ctx, tx, itemID, id, raw)
+	}
+	if !errors.Is(err, ErrNotFound) {
 		return err
-	})
+	}
+	if _, err := s.put(ctx, tx, id, raw); err != nil {
+		return err
+	}
+	if err := s.settle(ctx, tx, id); err != nil {
+		return err
+	}
+	_, err = s.itemOf(ctx, tx, id)
+	if errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%w: %s fits no kind", ErrInvalid, id)
+	}
+	return err
 }
 
 func (s *Store) PutClaimAbout(ctx context.Context, id, about record.Identity, data any) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error { return s.putClaimAbout(ctx, tx, id, about, data) })
+}
+
+func (s *Store) putClaimAbout(ctx context.Context, tx *sql.Tx, id, about record.Identity, data any) error {
 	if id.ExternalID == "" {
 		return fmt.Errorf("%w: a claim from %s needs an external id", ErrInvalid, id.Source)
 	}
@@ -175,13 +177,11 @@ func (s *Store) PutClaimAbout(ctx context.Context, id, about record.Identity, da
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
-		itemID, err := s.itemOf(ctx, tx, about)
-		if err != nil {
-			return err
-		}
-		return s.putClaimOn(ctx, tx, itemID, id, raw)
-	})
+	itemID, err := s.itemOf(ctx, tx, about)
+	if err != nil {
+		return err
+	}
+	return s.putClaimOn(ctx, tx, itemID, id, raw)
 }
 
 func (s *Store) RemoveClaim(ctx context.Context, id record.Identity) error {

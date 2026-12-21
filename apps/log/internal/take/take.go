@@ -2,10 +2,13 @@ package take
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
 type Logging string
@@ -17,7 +20,12 @@ const (
 
 const Nobody = "nobody"
 
+var ErrNeverLogged = errors.New("only known, never logged")
+
 func Log(ctx context.Context, q record.Queryer, itemID int64, loggedBy, visibility string) (Logging, error) {
+	if err := refuseAKindNeverLogged(ctx, q, itemID); err != nil {
+		return "", err
+	}
 	result, err := q.ExecContext(ctx,
 		`INSERT INTO entry (item_id, logged_by, visibility) VALUES (?, ?, ?) ON CONFLICT (item_id) DO NOTHING`,
 		itemID, loggedBy, visibility)
@@ -32,6 +40,17 @@ func Log(ctx context.Context, q record.Queryer, itemID int64, loggedBy, visibili
 		return AlreadyLogged, nil
 	}
 	return NewlyLogged, nil
+}
+
+func refuseAKindNeverLogged(ctx context.Context, q record.Queryer, itemID int64) error {
+	var name string
+	if err := q.QueryRowContext(ctx, `SELECT kind FROM item WHERE id = ?`, itemID).Scan(&name); err != nil {
+		return fmt.Errorf("kind of item %d: %w", itemID, err)
+	}
+	if k, known := kind.Get(name); known && k.Listing == kind.NeverListed {
+		return fmt.Errorf("item %d is a %s: %w", itemID, name, ErrNeverLogged)
+	}
+	return nil
 }
 
 func ChooseStatus(ctx context.Context, q record.Queryer, itemID int64, status, at string) error {
