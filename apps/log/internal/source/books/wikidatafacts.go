@@ -255,9 +255,23 @@ func (r *factsRun) matchAuthor(ctx context.Context, author store.Matchable, pers
 }
 
 func (r *factsRun) tellWhatGaveWay(words []store.GivenWay, because string) {
-	for _, word := range words {
-		r.progress.Problem("%s: its %s %s, chosen in the log, gave way to %s, since %s", word.Title, strings.ReplaceAll(word.Field, "_", " "), spoken(word.Value), spoken(word.To), because)
+	for _, line := range whatGaveWay(words, because) {
+		r.progress.Problem("%s", line)
 	}
+}
+
+const becauseOneWork = "the two books are one work"
+
+func whatGaveWay(words []store.GivenWay, because string) []string {
+	lines := []string{}
+	for _, word := range words {
+		lines = append(lines, fmt.Sprintf("%s: its %s %s, chosen in the log, gave way to %s, since %s", word.Title, strings.ReplaceAll(word.Field, "_", " "), spoken(word.Value), spoken(word.To), because))
+	}
+	return lines
+}
+
+func addressGone(title, gone, kept string) string {
+	return fmt.Sprintf("%s: /log/book/%s is gone, since it is the same work as /log/book/%s", title, gone, kept)
 }
 
 func spoken(value any) string {
@@ -278,9 +292,9 @@ func (r *factsRun) matchWork(ctx context.Context, workID int64, title string, fo
 	result := r.match(ctx, workID, title, CountWorksMatched, id, reading.WikidataWork{
 		EnglishTitle: found.EnglishTitle, OriginalTitle: found.OriginalTitle, FirstYear: found.FirstYear,
 	})
-	r.tellWhatGaveWay(result.GaveWay, "the two books are one work")
+	r.tellWhatGaveWay(result.GaveWay, becauseOneWork)
 	if result.GoneAddress != "" {
-		r.progress.Problem("%s: /log/book/%s is gone, since it is the same work as /log/book/%s", title, result.GoneAddress, result.Address)
+		r.progress.Problem("%s", addressGone(title, result.GoneAddress, result.Address))
 	}
 }
 

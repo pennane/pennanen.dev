@@ -99,12 +99,20 @@ func decodeClaims[T any](ctx context.Context, s *store.Store, source string, key
 }
 
 func (f *Facts) booksOfAWork(ctx context.Context) ([]store.KnownBook, error) {
-	known, err := f.Store.KnownBooks(ctx, "")
+	known, err := KnownOnAnySite(ctx, f.Store, f.Sites)
 	if err != nil {
 		return nil, err
 	}
-	for _, site := range f.Sites {
-		onTheSite, err := f.Store.KnownBooks(ctx, site.Row)
+	return slices.DeleteFunc(known, func(book store.KnownBook) bool { return book.WorkID == 0 }), nil
+}
+
+func KnownOnAnySite(ctx context.Context, s *store.Store, sites []Site) ([]store.KnownBook, error) {
+	known, err := s.KnownBooks(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, site := range sites {
+		onTheSite, err := s.KnownBooks(ctx, site.Row)
 		if err != nil {
 			return nil, err
 		}
@@ -115,7 +123,7 @@ func (f *Facts) booksOfAWork(ctx context.Context) ([]store.KnownBook, error) {
 			}
 		}
 	}
-	return slices.DeleteFunc(known, func(book store.KnownBook) bool { return book.WorkID == 0 }), nil
+	return known, nil
 }
 
 func (l *library) book(itemID int64) (store.KnownBook, bool) {

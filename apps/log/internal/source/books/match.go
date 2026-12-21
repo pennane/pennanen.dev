@@ -187,3 +187,26 @@ func canBeOneFormat(a, b reading.Format) bool {
 	}
 	return a == b || a == reading.FormatUnknown || b == reading.FormatUnknown
 }
+
+var (
+	waysToFindAnISBN = []fits{hasTheISBNOfItsRow, hasTheISBNApChose}
+	waysToFindATitle = []fits{hasTheTitleOfItsRow, hasTheTitleShownOfABookWithARow, hasTheTitleShown}
+)
+
+func InTheLog(sought ShelvedBook, known []store.KnownBook) (int64, bool) {
+	ways := waysToFindATitle
+	if reading.ISBN13(sought.ISBN) != "" {
+		ways = waysToFindAnISBN
+	}
+	for _, fitsIt := range ways {
+		fitting := slices.DeleteFunc(slices.Clone(known), func(book store.KnownBook) bool { return !fitsIt(sought, book) })
+		switch len(fitting) {
+		case 0:
+			continue
+		case 1:
+			return fitting[0].ItemID, true
+		}
+		return 0, false
+	}
+	return 0, false
+}
