@@ -65,7 +65,7 @@ heard once.
   Deluxe Edition" is "In Utero". The album is titled without its marks.
   Discogs matches albums on the same title. Editions already logged apart
   fold into one; the one ap wrote on is kept, under the shorter slug. When
-  ap wrote on more than one, they stay apart as an overlap. Full listens are
+  ap wrote on more than one, they stay apart. Full listens are
   the plays that 80% of an edition's songs reach, a song's plays counted
   across every edition, and the album takes its best edition's. The album page
   shows one tracklist per edition, as tabs in release order titled with the

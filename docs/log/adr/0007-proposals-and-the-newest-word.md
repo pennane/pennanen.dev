@@ -21,9 +21,11 @@ films barely change, and ap's word should hold.
 
 - A **rule** is a pure function from readings, observations and the world
   to **proposals**. A proposal says what an item should have (a status, a
-  tag, an entry, a match, a merge), who says so, when that value last
-  changed, and its strength: **applying**, which takes effect on its own,
-  or **suggesting**, which waits for ap's yes.
+  tag, a dismissal, an entry), who says so, when that value last changed,
+  and its strength: **applying**, which takes effect on its own, or
+  **suggesting**, which waits for ap's yes. `target`: today a rule gets a
+  database handle and also reads status choices and views, so nothing
+  keeps it pure.
 - **The newest word wins.** Among ap's choice and the applying proposals,
   the one whose value changed most recently decides. Saying the same thing
   again is not a change. With nothing, a status is `untriaged`.
@@ -44,10 +46,12 @@ What the old rules became:
 | Artist computed status | applying `listening`/`listened` from top lists; no special flag |
 | Saved album `want` → `listened` | applying, read from observations (unsave doesn't withdraw it) |
 | Steam owned → logged; top artists → logged; saved album → logged | applying entry proposals (create the entry) |
-| Album suggestions | suggesting entry proposals |
-| Match queue | suggesting match proposals |
 | `another-shot` from watchlist | applying tag proposal |
 | Listening | a derived number field computed by a rule from observations, not a fake claim |
+
+Album suggestions and the match queue were planned as suggesting entry and
+match proposals. Neither was built, and both are dropped. A match the rules
+miss is made by hand.
 
 _ap sets an artist to `listened`. Next month it's back in the 4-week top
 list, the proposal changes to `listening`, and the lists lead again. If the
@@ -61,6 +65,6 @@ unchanged, so ap's choice holds. A newly logged rewatch would move it._
 - Fast sources lead and slow ones defer to ap, with no flag on any kind.
 - Admin shows when ap's choice and the current proposal disagree:
   _your choice: listened · lists say listening_.
-- Hints, suggestions and matches all wait in triage.
+- Hints wait in triage.
 - A new rule is a function; it can't reach takes.
 - A source's rules live with it and run after its sync; the newest word is a view, never stored.

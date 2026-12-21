@@ -16,10 +16,9 @@ the guest artists on a soundtrack.
     which source logged it, if one did;
   - a **status choice**;
   - **tag choices**, adding or removing a tag;
-  - **dismissal**;
-  - a **parked entry**, the losing side of a merge until ap answers.
+  - **dismissal**.
 - ap's corrections to the world (field overrides, match answers, link
-  edits, merge answers) are not takes but records from the source `ap`
+  edits) are not takes but records from the source `ap`
   ([ADR 4](./0004-records-are-lossless.md)). They are just as irreplaceable,
   and backed up the same way.
 - Images in prose live in the images bucket, a public R2 bucket apart from
@@ -31,7 +30,9 @@ the guest artists on a soundtrack.
 - **Dismissal** is a take, not a status: "this doesn't belong in my log".
   Nothing applies it but ap: a hint may suggest it (`likely-not-a-game`),
   and only ap's yes dismisses. Nothing overrides it. A dismissed item never
-  shows publicly and is never proposed for logging again.
+  shows publicly and is never proposed for logging again. `target`:
+  dismissing keeps the entry's scores and rank, so undoing it loses
+  nothing. Today it deletes them.
 - Logging is one-way. A source that logged an item (Steam owned, a top
   list, a saved album) never unlogs it, and never takes its scores or prose
   with it. Un-logging is dismissing.

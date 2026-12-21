@@ -27,8 +27,8 @@ lists only show today, and Letterboxd blocks paginated pages.
   are read again. Everything above records works from readings, never from
   claim bodies.
 - ap's corrections to the world are records from the source `ap`: field
-  overrides, items added by hand, **match answers**, **link edits** and
-  merge answers, each with when ap made it. The world reads them like any
+  overrides, items added by hand, **match answers** and **link edits**,
+  each with when ap made it. The world reads them like any
   other source's records. An **outside take**, ap's rating or
   review on another site, is a claim from that site's take source
   (`letterboxd-take`, `steam-take`), apart from what the site says about

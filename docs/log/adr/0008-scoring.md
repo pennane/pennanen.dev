@@ -23,7 +23,9 @@ and some numbers say what ap did: playtime, listening.
   entry has a rank, and can stop early.
 - An entry with no rank joins the bottom of its division in its kind's
   **unranked order**: a number field, highest first. Public pages get the
-  place, never the value.
+  place, never the value. How rank, division and the unranked order make
+  one listing, and what pages show of them:
+  [ADR 19](./0019-a-kind-has-one-listing.md).
 - Listening, the music kinds' unranked order, is decayed plays with a
   half-life per kind, stored in thousandths; ties go by item id, never edit
   time.

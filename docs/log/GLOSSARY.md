@@ -1,8 +1,8 @@
 # things as ap saw them — glossary
 
 The words used for the log, in code and in conversation. If a word here
-disagrees with the code, one of them is wrong. The words for layers 2–5
-follow ADRs 3–10, and the code is still moving to them; where a word
+disagrees with the code, one of them is wrong. Where the code does not do
+yet what an ADR decides, the ADR marks that decision `target`. Where a word
 replaces older ones still in code, its entry says which.
 
 ## Layers
@@ -41,7 +41,7 @@ Spotify, or `ap` by hand. A source writes records three ways: put a claim,
 remove a claim (which leaves an observation), observe.
 
 **`ap` record** — ap correcting the world: a field override, an item added
-by hand, a match answer, a link edit, a merge answer. Read by the world like
+by hand, a match answer, a link edit. Read by the world like
 any source's records, and as irreplaceable as takes.
 
 **Identity** — `(source, external id)`: what a record is about. _`igdb:1942`,
@@ -114,17 +114,17 @@ value, comes from the item at the other end of a link of a declared type,
 one step away. _An album with no genres shows its main artist's._
 
 **Match** — linking records from different sources to one item. A sure match
-is derived; an unsure one is a suggesting proposal; ap's answer, a pick or
+is derived. One the rules miss is made by hand: ap's answer, a pick or
 **no match**, is an `ap` record.
 
 **Move** — an item's kind changing because its derivation changed. _A
 Letterboxd film whose TMDB link says `tv` moves to `series`._ It keeps its
 id and entry and goes to the bottom of its division.
 
-**Merge** — two items found to share an identity becoming one. The one whose
-entry was edited last keeps its id and slug; the other entry is a **parked
-entry**, proposed for merging in triage. Yes folds it in; no keeps the items
-apart for good. _Replaces refusing the second match._
+**Fold**: two items found to share an identity becoming one, such as
+editions of one release. The one ap wrote on keeps its id, under the shorter
+slug. When ap wrote on both, they stay apart. _Replaces merge and parked
+entry, which were never built._
 
 **Link** — `from, to, type, origin`, plus a position for ordered types. The
 graph of items. _Replaces relation, part and mention._
@@ -218,7 +218,8 @@ proposal's, whichever word is newest.
 - `another-shot` — ap wants to try it again, whatever its status.
 - `idled` — a game ap ran for trading cards, whether or not ap also played it.
 
-**Link edit** — ap adding a link or suppressing one; an `ap` record.
+**Link edit** — ap adding a link or suppressing one; an `ap` record. The log
+reads the link edits it holds. Admin has no way to write new ones.
 
 **Match answer** — ap's pick of the item a record is about, or no match, so
 nobody asks again; an `ap` record.
@@ -237,8 +238,8 @@ statuses), `public` or `private`. Prose follows its entry.
 
 ## Rules
 
-**Proposal** — what a rule says an item should have: a status, a tag, an
-entry, a match or a merge, with who says it and when its value last
+**Proposal** — what a rule says an item should have: a status, a tag, a
+dismissal or an entry, with who says it and when its value last
 changed. Its time comes from records, never from when it was derived.
 _Replaces `status_set_by`, tag `added_by`, `StatusComputedBy`, hints,
 suggestions and the match queue._
@@ -263,9 +264,6 @@ yes applies. Four rules hint: `likely-played` and `likely-never-played` say a
 status, `likely-idled` says the tag `idled` and the status `never-played`, and
 `likely-not-a-game` says dismissal.
 
-**Suggestion** — a suggesting proposal to log a known item, such as an album
-by an artist ap has logged.
-
 ## Scoring
 
 **Axis** — one dimension something can be scored on. Made, named and ordered
@@ -283,15 +281,19 @@ one axis with ranks.
 
 **Quality** — the axis for how well made something is, whatever ap thought.
 
-**Rank** — an entry's place in its kind's prestige order, across all
-divisions. Strict: no ties. Never across kinds. Public pages order by it. The rank
-shows only in the `#` cell of kinds whose list leads with scored entries (movies,
-series, games); music lists show their place instead.
+**Rank** — an entry's order in its kind's prestige order, across all
+divisions. Strict: no ties. Never across kinds. An input to the listing of
+a kind that prestige leads; no page shows it
+([ADR 19](./adr/0019-a-kind-has-one-listing.md)).
 
 **Unranked order** — the number field a kind orders its unranked entries by,
-highest first, after every ranked one: playtime for games, listening for
-artists and albums; equal values go by item, never edit time. Public pages
-get the place, never the value.
+highest first, at the bottom of their division: playtime for games,
+listening for artists and albums, plays for tracks. Equal values go by item,
+never edit time. Public pages get the place, never the value.
+
+**Leading**: what orders a kind's listing. Prestige leads games, movies and
+series: division, then rank, then the unranked order. The unranked order
+alone leads artists, albums and tracks.
 
 **Derived axis** — an axis read from a number field through a **floor** per
 division, best first: the lowest value that lands there. Never set by hand,
@@ -347,15 +349,21 @@ _Replaces `/public/presentation` and the site's own resolving._
 **Shown statuses** — the statuses of a kind whose `auto` entries show, set
 in admin.
 
-**Tier list** — a kind's shown entries laid out by division on one axis,
-best first; entries with no score on that axis are left off.
+**Listing**: a kind's listed items in one order, each with its place. Pages,
+counts, tier lists, the overview and the timeline read it. Nothing else
+decides what is listed or in what order
+([ADR 19](./adr/0019-a-kind-has-one-listing.md)).
 
-**Place** — the number in a list's `#` column. For music kinds, the item's
-place in the list being read, listed or tiered; a filter or search does not
-renumber it. For other kinds, the rank.
+**Tier list** — a kind's listed entries laid out by division on one axis,
+best first, in listing order inside each division; entries with no score on
+that axis are left off.
 
-**Overview** — the log's front page: a few shown entries per kind, picked
-by the kind's overview sort.
+**Place** — an item's number in its kind's listing, 1 to N, where N is the
+count of listed items. The `#` column shows it for every kind. A filter or
+search does not renumber it.
+
+**Overview** — the log's front page: the first entries of each kind's
+listing, unless the kind has an overview sort set in admin.
 
 **Picture** — a field that is an image, with a **shape**: `tall` (a poster
 or box art), `wide` (a Steam cover, a film's backdrop) or `square` (an

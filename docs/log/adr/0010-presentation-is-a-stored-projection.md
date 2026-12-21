@@ -46,6 +46,15 @@ The public API took shortcuts:
 - Next keeps layout, rendering, and filtering and sorting over the rows it
   receives.
 
+`target`, not built yet:
+
+- No projection table exists. Requests resolve presentation from stored
+  rows, cached until the next write.
+- `/public/log` does not exist, and item neighbours do not come with the
+  item. `/public/presentation` still sends admin settings.
+- Item fields and takes leave Go through a deny-list, not an allow-list.
+- The site still picks tiles and banners, and names sources and fields.
+
 ## Consequences
 
 - No site code names a source or a field.

@@ -25,9 +25,11 @@ The log is five layers:
 1. Records        lossless                      claims, observations, readings
 ```
 
-- Each layer reads only the layers below it. No exceptions: when ap corrects
-  the world (a field, a match, a link, a merge), that correction is a record
-  from the source `ap`, so the world never reads takes.
+- Each layer reads only the layers below it. When ap corrects the world (a
+  field, a match, a link), that correction is a record from the source
+  `ap`, so the world does not read takes. One exception: a fold asks whether
+  ap wrote on an item, in one function
+  ([ADR 14](./0014-played-albums-are-logged.md)).
 - Sources write only **records** ([ADR 4](./0004-records-are-lossless.md)).
 - **Takes** are ap's opinions of things: entries, status and tag choices,
   dismissal ([ADR 6](./0006-takes-are-irreplaceable.md)). ap writes takes
@@ -36,29 +38,34 @@ The log is five layers:
   stored, not computed when read. Writing a record or a take marks what it
   touches **dirty**; one derivation pass rederives each dirty item and its
   one-step neighbours through links, then reruns rules and the projection
-  for them.
+  for them. `target`: no projection is stored yet, and rules rerun for a
+  whole source, not for dirty items. Each caller starts them itself.
 - Items are part of the world, derived like everything else in it. An
   **item** is the records that share an **identity**. It has a stable id
   and slug and a set of identities; identities that arrive later, like an
   IGDB match on a Steam game, join the set without changing either.
-  **Matching** links records across sources: a sure match is derived, an
-  unsure one is a suggesting proposal ([ADR 7](./0007-proposals-and-the-newest-word.md)),
-  and ap's answer is an `ap` record. An item's **kind** is derived too, so a film
-  found to be a series **moves**, keeping its id and entry.
-- Two items found to share an identity are one item. The one whose entry
-  was edited last keeps its id and slug; the other's entry is parked and
-  proposed for **merging** in triage. Yes folds it in, no keeps the items
-  apart for good. Nothing is lost either way.
-- A full **rebuild** runs at start, before serving, only when a derive,
-  reader, rule or projection version changes, in batches with one
-  transaction each.
+  **Matching** links records across sources: a sure match is derived, and
+  one the rules miss is made by hand, as an `ap` record. An item's **kind**
+  is derived too, so a film found to be a series **moves**, keeping its id
+  and entry.
+- Two items found to share an identity **fold** into one
+  ([ADR 14](./0014-played-albums-are-logged.md)). The one ap wrote on keeps
+  its id, under the shorter slug. When ap wrote on both, they stay apart.
+  `target`: a fold moves the folded item's takes to the item that stays,
+  and no fold deletes a take.
+- A full **rebuild** runs at start, before serving, in batches with one
+  transaction each. Today the readers and derive versions trigger it, and
+  rules rerun at every start.
 
 ## Consequences
 
 - A new source is a fetch that writes records, a derive, and maybe rules. It
   can't touch takes, links or entries.
-- Wiping the derived layers and rebuilding gives the same log.
+- A rebuild resettles the world from records and gives the same log. It
+  does not wipe items, because takes hang on them.
 - Requests stay cheap on the VPS ([ADR 1](./0001-one-binary-on-the-vps.md)):
-  they only read stored rows.
+  they only read stored rows. `target`: until the projection is stored,
+  requests resolve presentation from stored rows, cached until the next
+  write.
 - A change to a derive, reader, rule or projection needs its version bumped,
   or stored results stay as they were.
