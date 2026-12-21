@@ -307,3 +307,142 @@ export type SyncReport = {
   counts: Record<string, number>
   problems: string[]
 }
+
+export const BOOK_FORMATS = ['print', 'e-book', 'audio', 'theatre'] as const
+
+export type BookFormat = (typeof BOOK_FORMATS)[number]
+
+export type EditionOrigin = 'finna' | 'open-library' | 'book-site' | 'typed' | 'confirmed'
+
+export type BookEdition = {
+  title: string
+  translators?: string[]
+  publisher?: string
+  year?: string
+  pages?: number
+  isbn?: string
+  format?: BookFormat
+  language?: string
+  chosenOn: EditionOrigin
+}
+
+export type EditionStanding = 'guessed' | 'chosen'
+
+export type VersionStanding = 'main' | 'other'
+
+export type BookVersion = {
+  bookId: number
+  title: string
+  format?: BookFormat
+  language?: string
+  version: VersionStanding
+}
+
+export type BookContent = { workId: number; title: string; bookId?: number }
+
+export type BookNamed = { bookId: number; title: string }
+
+export type EditionPage = {
+  standing: EditionStanding
+  edition: BookEdition
+  suggested?: BookEdition
+  workId: number
+  versions: BookVersion[]
+  contents: BookContent[]
+  readIn: BookNamed | null
+  alsoIn: BookNamed[]
+}
+
+export const SHARED_TITLE_FIELDS = ['english_title', 'original_title', 'first_published'] as const
+
+export type SharedTitleField = (typeof SHARED_TITLE_FIELDS)[number]
+
+export type SharedTitles = Partial<Record<SharedTitleField, string>>
+
+export type HeldReason = 'probable-swap' | 'fits-several'
+
+export type Shelf = 'none' | 'want' | 'reading' | 'read' | 'dropped'
+
+export type BookSaid = { title: string; isbn?: string; format?: BookFormat; authors: string[] }
+
+export type HeldCandidate = {
+  itemId: number
+  title: string
+  status: string
+  dismissal: DismissalChange
+  row?: BookSaid
+  shown: BookSaid
+}
+
+export type HeldRow = {
+  id: number
+  reason: HeldReason
+  title: string
+  authors: string[]
+  isbn?: string
+  format?: BookFormat
+  shelf: Shelf
+  candidates: HeldCandidate[]
+}
+
+export type HeldDecision =
+  | { decision: 'same-entry'; itemId: number }
+  | { decision: 'another-version' }
+
+export type UnclearAuthors = { itemId: number; title: string; names: string[] }
+
+export type CreditsSettledBy = 'import' | 'catalogue' | 'ap'
+
+export type BookCredits = { main: string; with: string[]; settledBy: CreditsSettledBy }
+
+export type UncheckedTitles = {
+  workId: number
+  itemId: number
+  title: string
+  authors: string[]
+  englishTitle?: string
+  originalTitle?: string
+  firstYear?: string
+}
+
+export type BookFound = {
+  ref: string
+  title: string
+  authors: string[]
+  year?: string
+  publisher?: string
+  translators: string[]
+  isbn?: string
+  itemId?: number
+}
+
+export type Searched<R> = { results: R[]; problems: string[] }
+
+export type TypedEdition = {
+  title: string
+  translators?: string[]
+  publisher?: string
+  year?: string
+  pages?: number
+  isbn?: string
+  format?: BookFormat
+  language?: string
+}
+
+export type TypedBook = TypedEdition & { author: string; with: string[] }
+
+export type BookSource = { ref: string; author?: string } | { typed: TypedBook }
+
+export type BookToAdd = BookSource & { sameWorkAs?: number }
+
+export type BookArrival = 'added' | 'already-in-log'
+
+export type AddedBook = { arrival: BookArrival; itemId: number }
+
+export type EditionChoice = { confirm: 'suggested' } | { ref: string } | { typed: TypedEdition }
+
+export type WorkDecision = { decision: 'same-work-as'; bookId: number } | { decision: 'separate' }
+
+export type ContentChoice = { bookId: number } | { title: string }
+
+export type Answered = { problems: string[] }
