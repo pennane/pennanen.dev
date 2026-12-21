@@ -64,11 +64,7 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<Answer<
       error?: string
       problems?: string[]
     }
-    throw new LogApiError(
-      response.status,
-      body.error ?? response.statusText,
-      body.problems ?? []
-    )
+    throw new LogApiError(response.status, body.error ?? response.statusText, body.problems ?? [])
   }
   if (response.status === 204) return { status: response.status, body: undefined as T }
   return { status: response.status, body: (await response.json()) as T }

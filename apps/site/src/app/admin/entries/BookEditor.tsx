@@ -31,7 +31,6 @@ import { isBusy, NOTHING_TO_SAY, OutcomeNote, useOutcome } from '../books/outcom
 import type { BookSubject } from './Editor'
 import styles from './editor.module.css'
 
-
 const ORIGINS: Record<EditionOrigin, string> = {
   finna: 'chosen from finna',
   'open-library': 'chosen from open library',
@@ -154,7 +153,11 @@ const Edition = ({
   const { outcome, run } = useOutcome()
   const [tool, setTool] = useState<EditionTool>('none')
   const choose = async (said: string, choice: Parameters<typeof chooseBookEdition>[1]) => {
-    const chosen = await run(said, () => chooseBookEdition(bookId, choice), () => NOTHING_TO_SAY)
+    const chosen = await run(
+      said,
+      () => chooseBookEdition(bookId, choice),
+      () => NOTHING_TO_SAY
+    )
     if (chosen) {
       onPage(chosen)
       setTool('none')
@@ -397,8 +400,8 @@ const Versions = ({
     <Section label="versions">
       {standing === 'other' && (
         <p className={styles.note}>
-          not the main version: it keeps a tier but no place, and the main one stands for the
-          work in lists
+          not the main version: it keeps a tier but no place, and the main one stands for the work
+          in lists
         </p>
       )}
       {others.length === 0 && <p className={styles.note}>the only version of its work</p>}
@@ -482,7 +485,11 @@ const Contents = ({
   const current = page.contents.map(choiceOf)
 
   const save = async (said: string, contents: ContentChoice[]) => {
-    const saved = await run(said, () => setBookContents(bookId, contents), () => NOTHING_TO_SAY)
+    const saved = await run(
+      said,
+      () => setBookContents(bookId, contents),
+      () => NOTHING_TO_SAY
+    )
     if (saved) {
       onPage(saved)
       setTool('none')
@@ -503,7 +510,11 @@ const Contents = ({
   }
 
   const notReadIn = async () => {
-    const saved = await run('not read in a collection', () => clearReadIn(bookId), () => NOTHING_TO_SAY)
+    const saved = await run(
+      'not read in a collection',
+      () => clearReadIn(bookId),
+      () => NOTHING_TO_SAY
+    )
     if (saved) onPage(saved)
   }
 

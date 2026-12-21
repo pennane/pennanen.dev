@@ -386,8 +386,7 @@ export type HeldRow = {
 }
 
 export type HeldDecision =
-  | { decision: 'same-entry'; itemId: number }
-  | { decision: 'another-version' }
+  { decision: 'same-entry'; itemId: number } | { decision: 'another-version' }
 
 export type UnclearAuthors = { itemId: number; title: string; names: string[] }
 

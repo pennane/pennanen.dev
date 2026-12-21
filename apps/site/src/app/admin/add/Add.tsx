@@ -11,14 +11,7 @@ import { catalogueOf } from '../_queue/catalogue'
 import { IGDBSearch } from '../_queue/IGDBSearch'
 import { TMDBSearch } from '../_queue/TMDBSearch'
 import styles from '../_queue/queue.module.css'
-import {
-  addBook,
-  addByTitle,
-  addFromIGDB,
-  addFromTMDB,
-  changeEntry,
-  placeEntry
-} from '../actions'
+import { addBook, addByTitle, addFromIGDB, addFromTMDB, changeEntry, placeEntry } from '../actions'
 import { Compare, compareKeys, useRanked, type Comparing } from '../_queue/Compare'
 import type { Placement, Ranked, Search } from '../_queue/placing'
 
