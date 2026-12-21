@@ -1,11 +1,13 @@
 package books_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/books"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/finna"
 )
 
 func TestSettledCredits(t *testing.T) {
@@ -58,6 +60,29 @@ func TestCreditsFromWriters(t *testing.T) {
 			}
 			if state != wantState || !reflect.DeepEqual(credits, want) {
 				t.Errorf("got %+v, %s", credits, state)
+			}
+		})
+	}
+}
+
+func TestCreditsFromARecordWithoutRolesNeedItsFirstPerson(t *testing.T) {
+	for name, c := range map[string]struct {
+		listed []string
+		people string
+		main   string
+	}{
+		"the writer first":               {[]string{"Eero Ahmavaara", "Edgar Allan Poe"}, `{"name":"Poe, Edgar Allan"},{"name":"Vuorisalo, Pauli"}`, "Edgar Allan Poe"},
+		"only the translator recognised": {[]string{"Ovid", "Alpo Rönty"}, `{"name":"Publius Ovidius Naso"},{"name":"Rönty, Alpo"}`, ""},
+		"a translator before them":       {[]string{"Ovid", "Alpo Rönty"}, `{"name":"Toinen, Teppo","role":"kääntäjä"},{"name":"Rönty, Alpo"}`, ""},
+		"a named writer anywhere":        {[]string{"Eero Ahmavaara", "Edgar Allan Poe"}, `{"name":"Vuorisalo, Pauli"},{"name":"Poe, Edgar Allan","role":"kirjoittaja"}`, "Edgar Allan Poe"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var found finna.Record
+			if err := json.Unmarshal([]byte(`{"nonPresenterAuthors":[`+c.people+`]}`), &found); err != nil {
+				t.Fatal(err)
+			}
+			if credits, _ := books.CreditsFromRecord(c.listed, found); credits.Main != c.main {
+				t.Errorf("main = %q, want %q", credits.Main, c.main)
 			}
 		})
 	}

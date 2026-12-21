@@ -11,6 +11,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/finna"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
 func (r *factsRun) learnFromFinna(ctx context.Context) error {
@@ -25,6 +26,7 @@ func (r *factsRun) learnFromFinna(ctx context.Context) error {
 	}
 	r.completeEditions(ctx, lib)
 	r.settleUnclearCredits(ctx, lib)
+	r.settleOriginalTitles(ctx, lib)
 	return nil
 }
 
@@ -52,16 +54,14 @@ func (r *factsRun) askFinna(ctx context.Context) error {
 				return ctx.Err()
 			}
 			if err != nil {
-				r.progress.Problem("Finna had no answer for %s: %v", book.Title, err)
+				r.noAnswer(&r.finna, book.Title, err)
 			}
 		}
 		if err := r.keepRecord(ctx, book.ItemID, isbn, r.answers[isbn]); err != nil {
 			return err
 		}
 	}
-	if notAsked > 0 {
-		r.progress.Problem("Finna failed %d times in a row, so %d books were not asked about", failuresUntilGivingUp, notAsked)
-	}
+	r.gaveUp(&r.finna, notAsked)
 	return nil
 }
 
@@ -80,32 +80,92 @@ func (r *factsRun) keepRecord(ctx context.Context, bookID int64, isbn string, re
 		return nil
 	}
 	found, fits := recordOfTheBook(book, records)
-	work, hasWork := matchable(lib.works, book.WorkID)
-	if !fits || !hasWork {
+	if !fits {
 		return nil
 	}
 	r.write(ctx, book.Title, CountRecordsFound, func(w *store.BookWriter) error {
-		if err := w.PutClaim(ctx, record.Identity{Source: record.SourceFinna, ExternalID: book.Key.String()}, found); err != nil {
-			return err
-		}
-		original := finna.OriginalTitleAmong(records)
-		if original == "" {
-			return nil
-		}
-		return w.PutClaim(ctx, record.Identity{Source: record.SourceFinnaTitle, ExternalID: work.Key().String()}, reading.FinnaTitle{OriginalTitle: original})
+		return w.PutClaim(ctx, record.Identity{Source: record.SourceFinna, ExternalID: book.Key.String()}, found)
 	})
 	return nil
 }
 
 func recordOfTheBook(book store.KnownBook, records []finna.Record) (finna.Record, bool) {
-	fitting := records
-	if slices.ContainsFunc(records, func(r finna.Record) bool { return !isTheSameText(r.Title, records[0].Title) }) {
-		fitting = slices.DeleteFunc(slices.Clone(records), func(r finna.Record) bool { return !titlesAgree(r.Title, book.Title) })
-	}
+	fitting := recordsWithoutARivalTitle(recordsOfTheBook(book, records))
 	if len(fitting) == 0 {
 		return finna.Record{}, false
 	}
-	return slices.MaxFunc(fitting, func(a, b finna.Record) int { return cmp.Compare(detailsIn(a.Edition()), detailsIn(b.Edition())) }), true
+	return slices.MaxFunc(fitting, func(a, b finna.Record) int {
+		return cmp.Or(cmp.Compare(originalTitlesIn(a), originalTitlesIn(b)), cmp.Compare(detailsIn(a.Edition()), detailsIn(b.Edition())))
+	}), true
+}
+
+func recordsOfTheBook(book store.KnownBook, records []finna.Record) []finna.Record {
+	titledSo := recordsWhere(records, func(r finna.Record) bool { return titlesAgree(r.Title, book.Title) })
+	if len(titledSo) > 0 {
+		return titledSo
+	}
+	sameWriter := recordsWhere(records, func(r finna.Record) bool { return isWrittenByItsAuthors(r, book) })
+	if slices.ContainsFunc(sameWriter, func(r finna.Record) bool { return !isTheSameText(r.Title, sameWriter[0].Title) }) {
+		return nil
+	}
+	return sameWriter
+}
+
+func recordsWithoutARivalTitle(records []finna.Record) []finna.Record {
+	if finna.OriginalTitleAmong(records) != "" {
+		return records
+	}
+	return recordsWhere(records, func(r finna.Record) bool { return len(r.UniformTitles) == 0 })
+}
+
+func recordsWhere(records []finna.Record, keep func(finna.Record) bool) []finna.Record {
+	return slices.DeleteFunc(slices.Clone(records), func(r finna.Record) bool { return !keep(r) })
+}
+
+func isWrittenByItsAuthors(r finna.Record, book store.KnownBook) bool {
+	writers := r.LeadingWriters()
+	return slices.ContainsFunc(slices.Concat(book.RowAuthors, book.Authors), func(author string) bool { return matchesAnyOf(writers, author) })
+}
+
+func originalTitlesIn(r finna.Record) int {
+	return min(len(finna.OriginalTitleAmong([]finna.Record{r})), 1)
+}
+
+func (r *factsRun) settleOriginalTitles(ctx context.Context, lib *library) {
+	for _, work := range lib.works {
+		wanted := finna.OriginalTitleAmong(lib.recordsOf(work.ItemID))
+		standing := lib.finnaTitlesOf(work)
+		key := titleClaimOf(work.Key())
+		if _, isOnTheKey := standing[key]; len(standing) == 0 && wanted == "" ||
+			len(standing) == 1 && isOnTheKey && standing[key] == wanted {
+			continue
+		}
+		r.write(ctx, shownText(work, kind.FieldTitle), CountOriginalTitles, func(w *store.BookWriter) error {
+			if err := withdrawTitles(ctx, w, work, standing, wanted); err != nil || wanted == "" {
+				return err
+			}
+			return w.PutClaim(ctx, key, reading.FinnaTitle{OriginalTitle: wanted})
+		})
+	}
+}
+
+func titleClaimOf(work record.Identity) record.Identity {
+	return record.Identity{Source: record.SourceFinnaTitle, ExternalID: work.String()}
+}
+
+func withdrawTitles(ctx context.Context, w *store.BookWriter, work store.Matchable, standing map[record.Identity]string, wanted string) error {
+	gone := []record.Identity{}
+	for id, title := range standing {
+		if wanted == "" || id != titleClaimOf(work.Key()) {
+			gone = append(gone, id)
+		}
+		if !isTheSameText(title, wanted) {
+			for _, known := range work.Identities {
+				gone = append(gone, record.Identity{Source: record.SourceOpenLibrary, ExternalID: known.String()})
+			}
+		}
+	}
+	return w.RemoveClaimsAbout(ctx, work.Key(), gone...)
 }
 
 func titlesAgree(a, b string) bool {
@@ -160,7 +220,7 @@ func (r *factsRun) settleUnclearCredits(ctx context.Context, lib *library) {
 		if !known {
 			continue
 		}
-		credits, state := CreditsFromWriters(book.RowAuthors, found.Writers())
+		credits, state := CreditsFromRecord(book.RowAuthors, found)
 		if state == CreditsUnclear {
 			continue
 		}

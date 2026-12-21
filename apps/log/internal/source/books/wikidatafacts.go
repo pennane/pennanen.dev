@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
@@ -12,9 +13,11 @@ import (
 )
 
 type wikidataAnswers struct {
-	people  map[string][]string
-	works   map[string][]wikidata.Work
-	details map[string]wikidata.Person
+	namesAsked  []string
+	peopleAsked []string
+	people      map[string][]string
+	works       map[string][]wikidata.Work
+	details     map[string]wikidata.Person
 }
 
 func (r *factsRun) learnFromWikidata(ctx context.Context) error {
@@ -42,16 +45,16 @@ func (r *factsRun) askWikidata(ctx context.Context) (*wikidataAnswers, error) {
 		return nil, err
 	}
 	answers := &wikidataAnswers{people: map[string][]string{}, works: map[string][]wikidata.Work{}}
-	if names := lib.namesToAsk(); len(names) > 0 {
-		if answers.people, err = r.Wikidata.Authors(ctx, names); err != nil {
+	if answers.namesAsked = lib.namesToAsk(); len(answers.namesAsked) > 0 {
+		if answers.people, err = r.Wikidata.Authors(ctx, answers.namesAsked); err != nil {
 			return nil, r.wikidataFailed(ctx, err)
 		}
 	}
-	people := lib.peopleToAsk(answers, held)
-	if len(people) == 0 {
-		return nil, nil
+	answers.peopleAsked = lib.peopleToAsk(answers, held)
+	if len(answers.peopleAsked) == 0 {
+		return answers, nil
 	}
-	works, err := r.Wikidata.WorksOf(ctx, people)
+	works, err := r.Wikidata.WorksOf(ctx, answers.peopleAsked)
 	if err != nil {
 		return nil, r.wikidataFailed(ctx, err)
 	}
@@ -196,7 +199,42 @@ func (r *factsRun) matchAuthorsAndWorks(ctx context.Context, answers *wikidataAn
 	for _, workID := range slices.Sorted(maps.Keys(matchedTo)) {
 		r.matchWork(ctx, workID, lib.versionsOf(workID)[0].Title, matchedTo[workID])
 	}
-	return nil
+	return r.closeTheLookup(ctx, answers)
+}
+
+func (r *factsRun) closeTheLookup(ctx context.Context, answers *wikidataAnswers) error {
+	lib, err := r.library(ctx)
+	if err != nil {
+		return err
+	}
+	r.settleOriginalTitles(ctx, lib)
+	awaiting, err := r.Store.WorksAwaitingTitles(ctx)
+	if err != nil {
+		return err
+	}
+	lookedUp := slices.DeleteFunc(awaiting, func(workID int64) bool { return !lib.isLookedUp(workID, answers) })
+	if len(lookedUp) == 0 {
+		return nil
+	}
+	return r.Store.WriteBooks(ctx, func(w *store.BookWriter) error { return w.TitlesLookedUp(ctx, lookedUp) })
+}
+
+func (l *library) isLookedUp(workID int64, answers *wikidataAnswers) bool {
+	work, known := matchable(l.works, workID)
+	if !known {
+		return false
+	}
+	return work.Standing != store.MatchOpen || slices.ContainsFunc(l.versionsOf(workID), func(version store.KnownBook) bool {
+		writer, known := matchable(l.authors, l.writerOf[version.ItemID])
+		return known && l.isAnswered(writer, answers)
+	})
+}
+
+func (l *library) isAnswered(writer store.Matchable, answers *wikidataAnswers) bool {
+	if writer.Standing != store.MatchOpen {
+		return true
+	}
+	return !slices.ContainsFunc(namesOf(writer, l.namesAsWritten), func(name string) bool { return !slices.Contains(answers.namesAsked, name) })
 }
 
 func (r *factsRun) matchAuthor(ctx context.Context, author store.Matchable, person wikidata.Person) {
@@ -204,8 +242,15 @@ func (r *factsRun) matchAuthor(ctx context.Context, author store.Matchable, pers
 	result := r.match(ctx, author.ItemID, person.Name, CountAuthorsMatched, id, reading.WikidataAuthor{
 		Name: person.Name, Born: person.Born, Died: person.Died, Country: person.Country,
 	})
+	r.tellWhatGaveWay(result.GaveWay, "the two authors are one person")
 	if result.Outcome == store.MatchedButKeptApart {
 		r.progress.Problem("%s: two authors are one person to Wikidata, but both have something written by ap, so they stay apart", person.Name)
+	}
+}
+
+func (r *factsRun) tellWhatGaveWay(words []store.GivenWay, because string) {
+	for _, word := range words {
+		r.progress.Problem("%s: its %s %v, chosen in the log, gave way to %v, since %s", word.Title, strings.ReplaceAll(word.Field, "_", " "), word.Value, word.To, because)
 	}
 }
 
@@ -214,6 +259,7 @@ func (r *factsRun) matchWork(ctx context.Context, workID int64, title string, fo
 	result := r.match(ctx, workID, title, CountWorksMatched, id, reading.WikidataWork{
 		EnglishTitle: found.EnglishTitle, OriginalTitle: found.OriginalTitle, FirstYear: found.FirstYear,
 	})
+	r.tellWhatGaveWay(result.GaveWay, "the two books are one work")
 	if result.GoneAddress != "" {
 		r.progress.Problem("%s: /log/book/%s is gone, since it is the same work as /log/book/%s", title, result.GoneAddress, result.Address)
 	}
@@ -221,10 +267,11 @@ func (r *factsRun) matchWork(ctx context.Context, workID int64, title string, fo
 
 func (r *factsRun) match(ctx context.Context, itemID int64, title, count string, id record.Identity, data any) store.MatchResult {
 	result := store.MatchResult{Outcome: store.MatchNotOpen}
+	creditsGone := []string{}
 	err := r.Store.WriteBooks(ctx, func(w *store.BookWriter) error {
 		matched, err := w.MatchWhileOpen(ctx, itemID, id, data)
 		if err == nil && matched.Outcome == store.MatchedAndJoined && id.Source == record.SourceWikidata {
-			err = agreeOnCredits(ctx, w, matched.ItemID)
+			creditsGone, err = agreeOnCredits(ctx, w, matched.ItemID)
 		}
 		if err == nil {
 			result = matched
@@ -235,7 +282,10 @@ func (r *factsRun) match(ctx context.Context, itemID int64, title, count string,
 		r.progress.Problem("%s: matching it to %s: %v", title, id, err)
 		return store.MatchResult{Outcome: store.MatchNotOpen}
 	}
-	if result.Outcome != store.MatchNotOpen {
+	for _, problem := range creditsGone {
+		r.progress.Problem("%s", problem)
+	}
+	if result.Outcome == store.MatchedAlone || result.Outcome == store.MatchedAndJoined {
 		r.progress.Add(count, 1)
 		r.progress.ChangedData()
 	}

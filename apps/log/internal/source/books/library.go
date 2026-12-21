@@ -14,7 +14,9 @@ import (
 )
 
 type library struct {
+	everyBook      []store.KnownBook
 	books          []store.KnownBook
+	finnaTitles    map[string]reading.FinnaTitle
 	works          []store.Matchable
 	authors        []store.Matchable
 	writerOf       map[int64]int64
@@ -33,11 +35,13 @@ func (f *Facts) library(ctx context.Context) (*library, error) {
 		editions:       map[string]reading.BookEdition{},
 		records:        map[string]finna.Record{},
 		namesAsWritten: map[string]reading.AuthorName{},
+		finnaTitles:    map[string]reading.FinnaTitle{},
 	}
 	var err error
-	if lib.books, err = f.keptBooksOfAWork(ctx); err != nil {
+	if lib.everyBook, err = f.booksOfAWork(ctx); err != nil {
 		return nil, err
 	}
+	lib.books = slices.DeleteFunc(slices.Clone(lib.everyBook), func(book store.KnownBook) bool { return book.Dismissal == store.Dismissed })
 	if lib.works, err = f.Store.MatchablesOfKind(ctx, kind.Work); err != nil {
 		return nil, err
 	}
@@ -56,6 +60,9 @@ func (f *Facts) library(ctx context.Context) (*library, error) {
 		return nil, err
 	}
 	if err := decodeClaims(ctx, f.Store, record.SourceAuthorName, asItIs, lib.namesAsWritten); err != nil {
+		return nil, err
+	}
+	if err := decodeClaims(ctx, f.Store, record.SourceFinnaTitle, asItIs, lib.finnaTitles); err != nil {
 		return nil, err
 	}
 	credits, err := f.Store.CreditsOfBooks(ctx)
@@ -91,7 +98,7 @@ func decodeClaims[T any](ctx context.Context, s *store.Store, source string, key
 	return nil
 }
 
-func (f *Facts) keptBooksOfAWork(ctx context.Context) ([]store.KnownBook, error) {
+func (f *Facts) booksOfAWork(ctx context.Context) ([]store.KnownBook, error) {
 	known, err := f.Store.KnownBooks(ctx, "")
 	if err != nil {
 		return nil, err
@@ -108,9 +115,7 @@ func (f *Facts) keptBooksOfAWork(ctx context.Context) ([]store.KnownBook, error)
 			}
 		}
 	}
-	return slices.DeleteFunc(known, func(book store.KnownBook) bool {
-		return book.WorkID == 0 || book.Dismissal == store.Dismissed
-	}), nil
+	return slices.DeleteFunc(known, func(book store.KnownBook) bool { return book.WorkID == 0 }), nil
 }
 
 func (l *library) book(itemID int64) (store.KnownBook, bool) {
@@ -143,6 +148,26 @@ func isbnNow(book store.KnownBook) string {
 func (l *library) recordNow(book store.KnownBook) (finna.Record, bool) {
 	stored, known := l.records[book.Key.String()]
 	return stored, known && stored.HasISBN(isbnNow(book))
+}
+
+func (l *library) recordsOf(workID int64) []finna.Record {
+	records := []finna.Record{}
+	for _, book := range l.everyBook {
+		if found, known := l.recordNow(book); known && book.WorkID == workID {
+			records = append(records, found)
+		}
+	}
+	return records
+}
+
+func (l *library) finnaTitlesOf(work store.Matchable) map[record.Identity]string {
+	titles := map[record.Identity]string{}
+	for _, id := range work.Identities {
+		if claim, known := l.finnaTitles[id.String()]; known {
+			titles[titleClaimOf(id)] = claim.OriginalTitle
+		}
+	}
+	return titles
 }
 
 func shownText(m store.Matchable, field string) string {

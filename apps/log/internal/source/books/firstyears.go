@@ -37,7 +37,7 @@ func (r *factsRun) learnFirstYears(ctx context.Context) error {
 			return ctx.Err()
 		}
 		if err != nil {
-			r.progress.Problem("Open Library had no answer for %s: %v", title, err)
+			r.noAnswer(&r.openLibrary, title, err)
 			continue
 		}
 		if year == "" {
@@ -47,9 +47,7 @@ func (r *factsRun) learnFirstYears(ctx context.Context) error {
 			return err
 		}
 	}
-	if notAsked > 0 {
-		r.progress.Problem("Open Library failed %d times in a row, so %d books were not asked about", failuresUntilGivingUp, notAsked)
-	}
+	r.gaveUp(&r.openLibrary, notAsked)
 	return nil
 }
 

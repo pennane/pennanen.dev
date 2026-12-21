@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
@@ -61,6 +62,15 @@ func (s *Store) matchOnto(ctx context.Context, tx *sql.Tx, id record.Identity, i
 		return err
 	}
 	return s.settle(ctx, tx, append(onTheItem, id, matched)...)
+}
+
+func (s *Store) ClaimChangedAt(ctx context.Context, id record.Identity) (string, error) {
+	var changedAt string
+	err := s.db.QueryRowContext(ctx, `SELECT changed_at FROM record_claim WHERE source = ? AND external_id = ?`, id.Source, id.ExternalID).Scan(&changedAt)
+	if isNoRows(err) {
+		return "", fmt.Errorf("%w: claim %s", ErrNotFound, id)
+	}
+	return changedAt, err
 }
 
 func (s *Store) RecordedClaims(ctx context.Context, source string) (map[string]json.RawMessage, error) {

@@ -182,3 +182,34 @@ func TestNoMatchOnAnotherCatalogueKeepsABooksKeyAndMainVersion(t *testing.T) {
 		t.Errorf("main versions = %v, were %v", got, mainVersions)
 	}
 }
+
+func TestAFirstYearFromOpenLibraryIsUncheckedUntilApAccepts(t *testing.T) {
+	b := newBooksServer(t)
+	b.importFile(plagueFile)
+	work := b.workOf(b.idOf("The Plague"))
+	key := b.keyOf(work)
+	if err := b.st.WriteBooks(t.Context(), func(w *store.BookWriter) error {
+		return w.PutClaim(t.Context(), record.Identity{Source: record.SourceOpenLibrary, ExternalID: key.String()}, reading.OpenLibraryWork{FirstYear: "1948"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	works := b.unchecked()
+	if len(works) != 1 || works[0].WorkID != work || works[0].FirstYear != "1948" || works[0].EnglishTitle != "" {
+		t.Fatalf("unchecked = %+v", works)
+	}
+	if code, body := b.accept(work); code != http.StatusNoContent {
+		t.Fatalf("accept: %d %s", code, body)
+	}
+	if left := b.unchecked(); len(left) != 0 {
+		t.Errorf("still unchecked: %+v", left)
+	}
+}
+
+func TestAFirstYearFromWikidataAloneNeedsNoChecking(t *testing.T) {
+	b := newBooksServer(t)
+	b.importFile(plagueFile)
+	b.matchToThePlague(b.idOf("The Plague"), reading.WikidataWork{FirstYear: "1947"})
+	if works := b.unchecked(); len(works) != 0 {
+		t.Errorf("unchecked = %+v", works)
+	}
+}

@@ -141,6 +141,12 @@ func knownCatalogues() *catalogues {
 	}
 }
 
+func strangersToWikidata() *catalogues {
+	c := knownCatalogues()
+	c.wikidata.people = nil
+	return c
+}
+
 func (l *library) factsFrom(c *catalogues) *books.Facts {
 	return &books.Facts{
 		Store: l.store, Finna: &c.finna, Wikidata: &c.wikidata, OpenLibrary: &c.openLibrary, Sites: []books.Site{bookSite},
@@ -276,6 +282,7 @@ func TestAHeldSwapOfTheSameWorkSettlesWithoutAp(t *testing.T) {
 	l.imports(plagueRow)
 	plague := l.book("The Plague").ID
 	l.chooseEdition(plague, reading.BookEdition{Title: "The Plague", ISBN: camusISBN, Publisher: "Penguin", ChosenOn: reading.EditionTyped})
+	l.backdateEveryClaim()
 	l.imports(read("Rutto", ruttoOf2009ISBN, "Albert Camus"))
 	if len(l.heldRows()) != 1 {
 		t.Fatalf("held = %+v", l.heldRows())
@@ -387,12 +394,20 @@ func TestAChangedISBNAsksFinnaAgainAndTheOldRecordIsNotUsed(t *testing.T) {
 
 func TestRecordsThatDisagreeOnTheirTitleGiveOnlyTheBooksOwn(t *testing.T) {
 	stranger := strings.ReplaceAll(strings.ReplaceAll(ruttoOf2009, `"Rutto"`, `"Kuoleman nimi"`), `"La peste"`, `"The name of the game is death"`)
+	ruttoWithoutItsOriginal := strings.ReplaceAll(ruttoOf2009, `"La peste"`, ``)
+	otherWriter := strings.ReplaceAll(stranger, "Camus, Albert", "Fearing, Kenneth")
 	for name, c := range map[string]struct {
 		records   []string
+		original  string
 		publisher any
 	}{
-		"one is the book's own": {[]string{strings.ReplaceAll(stranger, "Otava", "Gummerus"), ruttoOf2009}, "Otava"},
-		"none is the book's":    {[]string{stranger, strings.ReplaceAll(stranger, "Kuoleman nimi", "Marsilaiset")}, nil},
+		"one is the book's own":                      {[]string{strings.ReplaceAll(stranger, "Otava", "Gummerus"), ruttoOf2009}, "La peste", "Otava"},
+		"the book's own has no original title":       {[]string{ruttoWithoutItsOriginal, strings.ReplaceAll(otherWriter, "Otava", "Gummerus")}, "", "Otava"},
+		"two of the same writer, neither the book's": {[]string{stranger, strings.ReplaceAll(stranger, "Kuoleman nimi", "Marsilaiset")}, "", nil},
+		"a lone stranger":                            {[]string{otherWriter}, "", nil},
+		"the title is only on the poorer record":     {[]string{ruttoWithoutItsOriginal, strings.ReplaceAll(strings.ReplaceAll(ruttoOf2009, `"413 s."`, ``), `"2009"`, `""`)}, "La peste", "Otava"},
+		"the book's own disagree on the original":    {[]string{ruttoOf2009, strings.ReplaceAll(ruttoOf2009, "La peste", "La chute")}, "", nil},
+		"another heading of the writer's one record": {[]string{strings.ReplaceAll(ruttoOf2009, `"title":"Rutto"`, `"title":"Musta surma"`)}, "La peste", "Otava"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := openLibrary(t)
@@ -404,7 +419,7 @@ func TestRecordsThatDisagreeOnTheirTitleGiveOnlyTheBooksOwn(t *testing.T) {
 
 			l.learnsWithoutProblems(from)
 
-			l.wantTitles("Rutto", "", "", "")
+			l.wantTitles("Rutto", "", c.original, "")
 			if got := l.book("Rutto").Verdicts.Values["publisher"]; got != c.publisher {
 				t.Errorf("publisher = %v, want %v", got, c.publisher)
 			}
@@ -484,10 +499,11 @@ func TestJoinedVersionsEndUpWithTheSameCredits(t *testing.T) {
 		plague, rutto *reading.BookCredits
 		mainIsRutto   string
 		want          []string
+		gaveWay       string
 	}{
-		"ap's before the catalogue's":       {&byCatalogue, &byAp, "", []string{"Albert Camus", "A Friend"}},
-		"the catalogue's before the import": {nil, &byCatalogue, "", []string{"Albert Camus", "Someone Else"}},
-		"the main version's between equals": {&reading.BookCredits{Main: "Albert Camus", SettledBy: reading.SettledByAP}, &byAp, "Rutto", []string{"Albert Camus", "A Friend"}},
+		"ap's before the catalogue's":       {&byCatalogue, &byAp, "", []string{"Albert Camus", "A Friend"}, ""},
+		"the catalogue's before the import": {nil, &byCatalogue, "", []string{"Albert Camus", "Someone Else"}, ""},
+		"the main version's between equals": {&reading.BookCredits{Main: "Albert Camus", SettledBy: reading.SettledByAP}, &byAp, "Rutto", []string{"Albert Camus", "A Friend"}, "The Plague"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := openLibrary(t)
@@ -505,8 +521,11 @@ func TestJoinedVersionsEndUpWithTheSameCredits(t *testing.T) {
 				l.change(l.book(c.mainIsRutto).ID, store.EntryChange{Scores: map[string]*string{kind.Prestige: &tier}})
 			}
 
-			l.learnsWithoutProblems(knownCatalogues())
+			report := l.learns(knownCatalogues())
 
+			if c.gaveWay == "" && len(report.Problems) != 0 || c.gaveWay != "" && (len(report.Problems) != 1 || !problemNaming(report, c.gaveWay, "gave way")) {
+				t.Errorf("problems = %v, want one naming %q", report.Problems, c.gaveWay)
+			}
 			if l.workOf(l.book("Rutto")).ID != l.workOf(l.book("The Plague")).ID {
 				t.Fatal("the two did not become one work")
 			}
@@ -647,6 +666,12 @@ func TestAuthorsApWroteOnBothStayApartAndApIsTold(t *testing.T) {
 	if len(l.items(kind.Author)) != 2 || !problemNaming(report, "Fyodor Dostoevsky", "one person") {
 		t.Errorf("authors %v, problems %v", l.titles(kind.Author), report.Problems)
 	}
+	if report.Counts[books.CountAuthorsMatched] != 1 {
+		t.Errorf("counts = %v, want one author matched", report.Counts)
+	}
+	if again := l.learns(c); again.Counts[books.CountAuthorsMatched] != 0 {
+		t.Errorf("counts = %v, want no author matched again", again.Counts)
+	}
 }
 
 func TestOfSeveralPeopleSharingANameTheOneWithApsTitlesIsTaken(t *testing.T) {
@@ -685,11 +710,17 @@ func TestAnAuthorApSaidNobodyKnowsIsLeftAlone(t *testing.T) {
 	if err := l.store.AnswerNoMatch(l.ctx, l.author("Albert Camus").ID, record.SourceWikidataAuthor); err != nil {
 		t.Fatal(err)
 	}
+	l.show("Rutto")
 	l.learnsWithoutProblems(knownCatalogues())
 	if born, known := l.author("Albert Camus").Verdicts.Values["born"]; known {
 		t.Errorf("born = %v", born)
 	}
 	l.wantTitles("Rutto", "", "", "")
+	if err := l.store.ChangeOverride(l.ctx, l.workOf(l.book("Rutto")).ID, map[string]any{kind.FieldEnglishTitle: "Plague"}); err != nil {
+		t.Fatal(err)
+	}
+	l.learnsWithoutProblems(knownCatalogues())
+	l.wantWorkSlug("Rutto", "rutto")
 }
 
 func TestOpenLibraryGivesTheFirstYearWikidataLacks(t *testing.T) {
@@ -848,15 +879,16 @@ func TestTwoWorksWithOneTitleGetDifferentSlugs(t *testing.T) {
 
 func TestAWorkThatHasBeenPublicKeepsItsSlug(t *testing.T) {
 	for name, publish := range map[string]func(l *library){
-		"public now":           func(l *library) { l.show("Rikos ja rangaistus") },
-		"public for a while":   func(l *library) { l.show("Rikos ja rangaistus"); l.hide("Rikos ja rangaistus") },
-		"public and dismissed": func(l *library) { l.show("Rikos ja rangaistus"); l.dismiss(l.book("Rikos ja rangaistus").ID) },
+		"public now":         func(l *library) { l.show("Rikos ja rangaistus") },
+		"public for a while": func(l *library) { l.show("Rikos ja rangaistus"); l.hide("Rikos ja rangaistus") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := openLibrary(t)
 			l.imports(read("Rikos ja rangaistus", crimeAudioISBN, "Fyodor Dostoevsky"))
+			l.learnsWithoutProblems(strangersToWikidata())
 			publish(l)
 			l.learnsWithoutProblems(knownCatalogues())
+			l.wantTitles("Rikos ja rangaistus", "Crime and Punishment", "Преступленіе и наказаніе", "1866")
 			l.wantWorkSlug("Rikos ja rangaistus", "rikos-ja-rangaistus")
 		})
 	}
@@ -867,6 +899,7 @@ func TestAPublicSlugWinsWhenWorksFold(t *testing.T) {
 		t.Run(public, func(t *testing.T) {
 			l := openLibrary(t)
 			l.imports(plagueRow, read("Rutto", "", "Albert Camus"))
+			l.learnsWithoutProblems(strangersToWikidata())
 			l.show(public)
 			l.learnsWithoutProblems(knownCatalogues())
 			l.wantWorkSlug("Rutto", store.Slugify(public))
@@ -877,6 +910,7 @@ func TestAPublicSlugWinsWhenWorksFold(t *testing.T) {
 func TestWhenTwoPublicWorksFoldApHearsWhichAddressIsGone(t *testing.T) {
 	l := openLibrary(t)
 	l.imports(plagueRow, read("Rutto", "", "Albert Camus"))
+	l.learnsWithoutProblems(strangersToWikidata())
 	l.show("The Plague")
 	l.show("Rutto")
 	report := l.learns(knownCatalogues())
@@ -894,5 +928,182 @@ func TestADismissedBookAsksNothing(t *testing.T) {
 	l.learnsWithoutProblems(c)
 	if len(c.finna.asked)+len(c.wikidata.asked)+len(c.openLibrary.asked) != 0 {
 		t.Errorf("asked %v, %v, %v", c.finna.asked, c.wikidata.asked, c.openLibrary.asked)
+	}
+}
+
+func TestAnISBNThatLosesItsOriginalTitleLosesWhatCameFromIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		records []string
+		broken  error
+	}{
+		"the new record has none": {[]string{strings.ReplaceAll(ruttoOf2009, `"La peste"`, ``)}, nil},
+		"no record":               {nil, nil},
+		"finna is down":           {nil, errors.New("status 503")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := openLibrary(t)
+			from := strangersToWikidata()
+			from.openLibrary.years["La peste by Albert Camus"] = "1947"
+			l.imports(read("Rutto", ruttoOf2009ISBN, "Albert Camus"))
+			l.learnsWithoutProblems(from)
+			l.wantTitles("Rutto", "", "La peste", "1947")
+			from.finna.records[ruttoISBN] = nil
+			for _, record := range c.records {
+				from.finna.records[ruttoISBN] = append(from.finna.records[ruttoISBN], strings.ReplaceAll(record, "978-951-1-24219-2", ruttoISBN))
+			}
+			from.finna.broken = c.broken
+			l.imports(read("Rutto", ruttoISBN, "Albert Camus"))
+
+			l.learns(from)
+
+			l.wantTitles("Rutto", "", "", "")
+		})
+	}
+}
+
+func TestAnotherVersionKeepsTheOriginalTitleOfTheWork(t *testing.T) {
+	l := openLibrary(t)
+	c := knownCatalogues()
+	l.imports(plagueRow, read("Rutto", ruttoOf2009ISBN, "Albert Camus"))
+	l.learnsWithoutProblems(c)
+	l.imports(withISBN(plagueRow, "9780141395166"), read("Rutto", ruttoOf2009ISBN, "Albert Camus"))
+	l.learnsWithoutProblems(c)
+	if claims, err := l.store.RecordedClaims(l.ctx, record.SourceFinnaTitle); err != nil || len(claims) != 1 {
+		t.Errorf("original titles = %v (%v)", claims, err)
+	}
+}
+
+func TestApsTitleThatGivesWayInAFoldIsTold(t *testing.T) {
+	l := openLibrary(t)
+	l.imports(plagueRow, read("Rutto", "", "Albert Camus"))
+	for title, english := range map[string]string{"The Plague": "Plague", "Rutto": "Pest"} {
+		if err := l.store.ChangeOverride(l.ctx, l.workOf(l.book(title)).ID, map[string]any{kind.FieldEnglishTitle: english, kind.FieldFirstYear: "1947"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	report := l.learns(knownCatalogues())
+
+	kept, _ := l.book("Rutto").Verdicts.Values[kind.FieldEnglishTitle].(string)
+	loser := map[string][]string{"Plague": {"Rutto", "Pest"}, "Pest": {"The Plague", "Plague"}}[kept]
+	if len(loser) == 0 || len(report.Problems) != 1 || !strings.HasPrefix(report.Problems[0], loser[0]+": ") || !problemNaming(report, loser[1], "gave way to "+kept) {
+		t.Errorf("kept %q, problems = %v", kept, report.Problems)
+	}
+}
+
+func TestAnEditionApChoseSinceTheRowWasHeldKeepsItHeld(t *testing.T) {
+	for name, c := range map[string]struct {
+		day  string
+		held int
+	}{
+		"before the held day": {"2026-12-04", 0},
+		"on the held day":     {"2026-12-05", 1},
+		"after the held day":  {"2026-12-06", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := openLibrary(t)
+			l.imports(plagueRow)
+			l.day = "2026-12-05"
+			l.imports(read("Rutto", ruttoOf2009ISBN, "Albert Camus"))
+			plague := l.book("The Plague").ID
+			chosen := reading.BookEdition{Title: "The Plague", ISBN: camusISBN, Publisher: "Penguin", ChosenOn: reading.EditionTyped}
+			l.chooseEdition(plague, chosen)
+			if _, err := l.d.Exec(`UPDATE record_claim SET changed_at = ? WHERE source = ?`, c.day+"T10:00:00Z", record.SourceBookEdition); err != nil {
+				t.Fatal(err)
+			}
+
+			l.learns(knownCatalogues())
+
+			if len(l.heldRows()) != c.held {
+				t.Errorf("held = %+v", l.heldRows())
+			}
+			if c.held == 1 && fmt.Sprint(l.edition(plague)) != fmt.Sprint(chosen) {
+				t.Errorf("edition = %+v", l.edition(plague))
+			}
+		})
+	}
+}
+
+func TestAPublicBookGetsItsEnglishAddressOnTheFirstLookupAndKeepsIt(t *testing.T) {
+	for name, wikidataDownFirst := range map[string]error{"wikidata answers": nil, "wikidata is down first": wikidata.ErrBusy} {
+		t.Run(name, func(t *testing.T) {
+			l := openLibrary(t)
+			c := knownCatalogues()
+			l.imports(read("Rikos ja rangaistus", crimeAudioISBN, "Fyodor Dostoevsky"))
+			l.show("Rikos ja rangaistus")
+			if wikidataDownFirst != nil {
+				c.wikidata.broken = wikidataDownFirst
+				l.learns(c)
+				l.wantWorkSlug("Rikos ja rangaistus", "rikos-ja-rangaistus")
+				c.wikidata.broken = nil
+			}
+			l.learnsWithoutProblems(c)
+			l.wantWorkSlug("Rikos ja rangaistus", "crime-and-punishment")
+
+			if err := l.store.ChangeOverride(l.ctx, l.workOf(l.book("Rikos ja rangaistus")).ID, map[string]any{kind.FieldEnglishTitle: "The Crime"}); err != nil {
+				t.Fatal(err)
+			}
+			l.learnsWithoutProblems(c)
+			l.wantWorkSlug("Rikos ja rangaistus", "crime-and-punishment")
+		})
+	}
+}
+
+func TestABookWhoseAuthorsAreUnclearHasNotBeenLookedUp(t *testing.T) {
+	l := openLibrary(t)
+	c := knownCatalogues()
+	l.imports(read("Rutto", "", "Albert Camus", "Juha Mannerkorpi"))
+	l.show("Rutto")
+	l.learnsWithoutProblems(c)
+	if err := l.store.SetCredits(l.ctx, l.book("Rutto").ID, reading.BookCredits{Main: "Albert Camus", SettledBy: reading.SettledByAP}); err != nil {
+		t.Fatal(err)
+	}
+	l.learnsWithoutProblems(c)
+	l.wantWorkSlug("Rutto", "the-plague")
+}
+
+func TestASeparatePublicWorkKeepsItsAddress(t *testing.T) {
+	l := openLibrary(t)
+	c := knownCatalogues()
+	l.imports(read("Rutto", "", "Albert Camus"))
+	l.show("Rutto")
+	l.separate("Rutto")
+	l.learnsWithoutProblems(c)
+	if err := l.store.ChangeOverride(l.ctx, l.workOf(l.book("Rutto")).ID, map[string]any{kind.FieldEnglishTitle: "Plague"}); err != nil {
+		t.Fatal(err)
+	}
+	l.learnsWithoutProblems(c)
+	l.wantWorkSlug("Rutto", "rutto")
+}
+
+func TestABookAddedWhileWikidataAnswersHasNotBeenLookedUp(t *testing.T) {
+	l := openLibrary(t)
+	c := knownCatalogues()
+	l.imports(read("Rutto", "", "Albert Camus"))
+	c.wikidata.during = func() {
+		c.wikidata.during = nil
+		l.imports(read("Rutto", "", "Albert Camus"), read("Muistelmat", "", "Uusi Kirjailija"))
+	}
+
+	l.learnsWithoutProblems(c)
+
+	awaiting, err := l.store.WorksAwaitingTitles(l.ctx)
+	if err != nil || len(awaiting) != 1 || awaiting[0] != l.workOf(l.book("Muistelmat")).ID {
+		t.Errorf("awaiting = %v (%v)", awaiting, err)
+	}
+}
+
+func TestARecordUnderAnotherTitleNeedsTheBooksWriterFirst(t *testing.T) {
+	l := openLibrary(t)
+	c := strangersToWikidata()
+	c.finna.records[ruttoOf2009ISBN] = []string{`{"title":"Kuoleman nimi","publishers":["Otava"],"isbns":["978-951-1-24219-2"],
+		"nonPresenterAuthors":[{"name":"Fearing, Kenneth"},{"name":"Camus, Albert"}]}`}
+	l.imports(read("Rutto", ruttoISBN, "Albert Camus"))
+	l.imports(read("Rutto", ruttoOf2009ISBN, "Albert Camus"))
+
+	l.learnsWithoutProblems(c)
+
+	if publisher, shown := l.book("Rutto").Verdicts.Values["publisher"]; shown {
+		t.Errorf("publisher = %v", publisher)
 	}
 }

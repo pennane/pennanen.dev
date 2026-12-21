@@ -44,6 +44,13 @@ func (w *BookWriter) PutClaimAbout(ctx context.Context, id, about record.Identit
 	return w.store.putClaimAbout(ctx, w.tx, id, about, data)
 }
 
+func (w *BookWriter) RemoveClaimsAbout(ctx context.Context, about record.Identity, ids ...record.Identity) error {
+	if err := w.store.takeOffTheItem(ctx, w.tx, ids); err != nil {
+		return err
+	}
+	return w.store.settle(ctx, w.tx, about)
+}
+
 func (w *BookWriter) ItemOf(ctx context.Context, id record.Identity) (int64, error) {
 	return w.store.itemOf(ctx, w.tx, id)
 }

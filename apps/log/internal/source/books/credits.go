@@ -2,12 +2,14 @@ package books
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/finna"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 )
 
@@ -46,6 +48,14 @@ func settleCredits(ctx context.Context, w *store.BookWriter, bookID int64, autho
 		return state, rowUnchanged, nil
 	}
 	return state, rowChanged, w.SetCredits(ctx, bookID, credits)
+}
+
+func CreditsFromRecord(listed []string, found finna.Record) (reading.BookCredits, CreditsState) {
+	credits, state := CreditsFromWriters(listed, found.Writers())
+	if state == CreditsUnclear || !matchesAnyOf(found.LeadingWriters(), credits.Main) {
+		return reading.BookCredits{}, CreditsUnclear
+	}
+	return credits, state
 }
 
 func CreditsFromWriters(listed, writers []string) (reading.BookCredits, CreditsState) {
@@ -125,10 +135,10 @@ func initialOf(word string) rune {
 
 var settlersBestFirst = []reading.SettledBy{reading.SettledByAP, reading.SettledByCatalogue, reading.SettledByImport}
 
-func agreeOnCredits(ctx context.Context, w *store.BookWriter, workID int64) error {
+func agreeOnCredits(ctx context.Context, w *store.BookWriter, workID int64) ([]string, error) {
 	versions, err := w.CreditsOfVersions(ctx, workID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, settler := range settlersBestFirst {
 		at := slices.IndexFunc(versions, func(v store.VersionCredits) bool { return v.Credits != nil && v.Credits.SettledBy == settler })
@@ -137,9 +147,24 @@ func agreeOnCredits(ctx context.Context, w *store.BookWriter, workID int64) erro
 		}
 		best := versions[at]
 		if slices.ContainsFunc(versions, func(v store.VersionCredits) bool { return !reflect.DeepEqual(v.Credits, best.Credits) }) {
-			return w.SetCredits(ctx, best.BookID, *best.Credits)
+			return apsCreditsThatGiveWay(versions, best), w.SetCredits(ctx, best.BookID, *best.Credits)
 		}
-		return nil
+		return nil, nil
 	}
-	return nil
+	return nil, nil
+}
+
+func apsCreditsThatGiveWay(versions []store.VersionCredits, best store.VersionCredits) []string {
+	problems := []string{}
+	for _, version := range versions {
+		if version.Credits != nil && version.Credits.SettledBy == reading.SettledByAP && !reflect.DeepEqual(version.Credits, best.Credits) {
+			problems = append(problems, fmt.Sprintf("%s: its authors, %s, chosen in the log, gave way to %s, since it is the same work as %s",
+				version.Title, namesIn(*version.Credits), namesIn(*best.Credits), best.Title))
+		}
+	}
+	return problems
+}
+
+func namesIn(credits reading.BookCredits) string {
+	return strings.Join(append([]string{credits.Main}, credits.With...), ", ")
 }

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -125,6 +127,20 @@ type MatchResult struct {
 	ItemID      int64
 	Address     string
 	GoneAddress string
+	GaveWay     []GivenWay
+}
+
+type apsWord struct {
+	title string
+	field string
+	value any
+}
+
+type GivenWay struct {
+	Title string
+	Field string
+	Value any
+	To    any
 }
 
 func (w *BookWriter) MatchWhileOpen(ctx context.Context, itemID int64, id record.Identity, data any) (MatchResult, error) {
@@ -145,10 +161,62 @@ func (w *BookWriter) MatchWhileOpen(ctx context.Context, itemID int64, id record
 	if err != nil {
 		return notOpen, err
 	}
+	said, err := w.whatApSaidOf(ctx, itemID, owner)
+	if err != nil {
+		return notOpen, err
+	}
 	if err := w.store.matchOnto(ctx, w.tx, id, itemID); err != nil {
 		return notOpen, err
 	}
-	return w.joined(ctx, key, id, addresses)
+	result, err := w.joined(ctx, key, id, addresses)
+	if err != nil || result.Outcome != MatchedAndJoined {
+		return result, err
+	}
+	result.GaveWay, err = w.gaveWay(ctx, said, result.ItemID)
+	return result, err
+}
+
+func (w *BookWriter) whatApSaidOf(ctx context.Context, itemIDs ...int64) ([]apsWord, error) {
+	said := []apsWord{}
+	for _, itemID := range itemIDs {
+		shown, err := verdictsOf(ctx, w.tx, itemID)
+		if err != nil {
+			return nil, err
+		}
+		title, err := w.titleApKnowsItBy(ctx, itemID, shown)
+		if err != nil {
+			return nil, err
+		}
+		for _, field := range slices.Sorted(maps.Keys(shown.SourceOf)) {
+			if shown.SourceOf[field] == record.SourceAP {
+				said = append(said, apsWord{title: title, field: field, value: shown.Values[field]})
+			}
+		}
+	}
+	return said, nil
+}
+
+func (w *BookWriter) titleApKnowsItBy(ctx context.Context, itemID int64, shown verdict.Verdicts) (string, error) {
+	versions, err := w.store.versionsMainFirst(ctx, w.tx, itemID)
+	if err != nil || len(versions) == 0 {
+		return verdict.Title(shown), err
+	}
+	main, err := verdictsOf(ctx, w.tx, versions[0])
+	return verdict.Title(main), err
+}
+
+func (w *BookWriter) gaveWay(ctx context.Context, said []apsWord, itemID int64) ([]GivenWay, error) {
+	shown, err := verdictsOf(ctx, w.tx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	gone := []GivenWay{}
+	for _, word := range said {
+		if now := shown.Values[word.field]; !reflect.DeepEqual(now, word.value) {
+			gone = append(gone, GivenWay{Title: word.title, Field: word.field, Value: word.value, To: now})
+		}
+	}
+	return gone, nil
 }
 
 func fixedAddresses(ctx context.Context, q queryer, itemIDs ...int64) ([]string, error) {
@@ -191,6 +259,7 @@ func (w *BookWriter) joined(ctx context.Context, key, id record.Identity, fixedB
 
 type VersionCredits struct {
 	BookID  int64
+	Title   string
 	Credits *reading.BookCredits
 }
 
@@ -210,7 +279,11 @@ func (w *BookWriter) CreditsOfVersions(ctx context.Context, workID int64) ([]Ver
 		if err != nil {
 			return nil, err
 		}
-		credited[i].BookID = bookID
+		shown, err := verdictsOf(ctx, w.tx, bookID)
+		if err != nil {
+			return nil, err
+		}
+		credited[i].BookID, credited[i].Title = bookID, verdict.Title(shown)
 		if found == present {
 			credited[i].Credits = &credits
 		}
@@ -250,7 +323,7 @@ func (s *Store) WorksWithUncheckedTitles(ctx context.Context) ([]UncheckedTitles
 	}
 	unchecked := []UncheckedTitles{}
 	for _, work := range works {
-		if len(uncheckedAmong(work.Verdicts, titlesOfAWork)) == 0 {
+		if len(uncheckedAmong(work.Verdicts, titlesOfAWork)) == 0 && work.Verdicts.SourceOf[kind.FieldFirstYear] != record.SourceOpenLibrary {
 			continue
 		}
 		versions, err := s.VersionsOf(ctx, work.ItemID)

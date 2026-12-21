@@ -79,6 +79,13 @@ func (r *factsRun) heldSwaps(ctx context.Context, lib *library) ([]heldSwap, err
 		if !kept || candidate.Format == reading.FormatTheatre || !hasARowOf(h.RowSource, candidate) {
 			continue
 		}
+		edition, err := r.apsEdition(ctx, lib, candidate, h.HeldOn)
+		if err != nil {
+			return nil, err
+		}
+		if edition == newerThanTheRow {
+			continue
+		}
 		row, err := rowHeldIn(h)
 		if err != nil {
 			return nil, err
@@ -86,6 +93,25 @@ func (r *factsRun) heldSwaps(ctx context.Context, lib *library) ([]heldSwap, err
 		swaps = append(swaps, heldSwap{held: h, site: r.Sites[at], row: row, candidate: candidate})
 	}
 	return swaps, nil
+}
+
+type editionAge string
+
+const (
+	olderThanTheRow editionAge = "older-than-the-row"
+	newerThanTheRow editionAge = "newer-than-the-row"
+)
+
+func (f *Facts) apsEdition(ctx context.Context, lib *library, book store.KnownBook, heldOn string) (editionAge, error) {
+	edition, chosen := lib.editions[book.Key.String()]
+	if !chosen || edition.ChosenOn == reading.EditionFromBookSite {
+		return olderThanTheRow, nil
+	}
+	changedAt, err := f.Store.ClaimChangedAt(ctx, record.Identity{Source: record.SourceBookEdition, ExternalID: book.Key.String()})
+	if err != nil || changedAt < heldOn {
+		return olderThanTheRow, err
+	}
+	return newerThanTheRow, nil
 }
 
 func hasARowOf(rowSource string, book store.KnownBook) bool {

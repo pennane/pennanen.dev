@@ -14,6 +14,7 @@ import (
 const FactsSyncName = "book-facts"
 
 const (
+	CountOriginalTitles    = "original-titles-changed"
 	CountRecordsFound      = "finna-records-found"
 	CountEditionsCompleted = "editions-completed"
 	CountCreditsSettled    = "credits-settled"
@@ -85,6 +86,16 @@ type factsRun struct {
 	finna       catalogue
 	openLibrary catalogue
 	answers     map[string][]finna.Record
+}
+
+func (r *factsRun) noAnswer(from *catalogue, title string, err error) {
+	r.progress.Problem("%s had no answer for %s: %v", from.name, title, err)
+}
+
+func (r *factsRun) gaveUp(on *catalogue, notAsked int) {
+	if notAsked > 0 {
+		r.progress.Problem("%s failed %d times in a row, so %d books were not asked about", on.name, failuresUntilGivingUp, notAsked)
+	}
 }
 
 func (r *factsRun) addressWorks(ctx context.Context) error {
