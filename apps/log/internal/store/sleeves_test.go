@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
@@ -140,6 +141,35 @@ func TestListedItemsCarryTheirPhoto(t *testing.T) {
 	}
 	if len(listed) != 1 || listed[0].Sleeve == nil || *listed[0].Sleeve.Front != frontPhoto {
 		t.Errorf("listed = %+v", listed)
+	}
+}
+
+func TestMoreItemsThanOneChunkStillCarryTheirPhoto(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	ids := []int64{}
+	for i := range 1200 {
+		bookID, err := s.CreateItem(ctx, kind.Book, fmt.Sprintf("Muodonmuutos %d", i), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, bookID)
+	}
+	last := ids[len(ids)-1]
+	if err := s.SetSleevePhoto(ctx, last, store.SleeveFront, frontPhoto); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.GetItems(ctx, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != len(ids) {
+		t.Fatalf("listed %d of %d", len(listed), len(ids))
+	}
+	for _, item := range listed {
+		if (item.ID == last) != (item.Sleeve != nil) {
+			t.Errorf("item %d sleeve = %+v", item.ID, item.Sleeve)
+		}
 	}
 }
 

@@ -175,40 +175,43 @@ func (s *Store) sleevesOf(ctx context.Context, itemIDs []int64) (map[int64]*Slee
 	if len(itemIDs) == 0 {
 		return sleeves, nil
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.item_id, r.reading FROM item_identity i
-		JOIN record_reading r ON r.source = i.source AND r.external_id = i.external_id
-		JOIN record_claim c ON c.source = i.source AND c.external_id = i.external_id
-		WHERE i.item_id IN (`+placeholders(len(itemIDs))+`) AND i.source = ? AND substr(i.external_id, 1, length(?)) = ?
-		ORDER BY c.changed_at, i.external_id`, append(int64sAsArgs(itemIDs), record.SourceAP, apSleevePrefix, apSleevePrefix)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var itemID int64
-		var raw string
-		if err := rows.Scan(&itemID, &raw); err != nil {
-			return nil, err
+	err := forChunks(itemIDs, func(chunk []int64) error {
+		rows, err := s.db.QueryContext(ctx, `
+			SELECT i.item_id, r.reading FROM item_identity i
+			JOIN record_reading r ON r.source = i.source AND r.external_id = i.external_id
+			JOIN record_claim c ON c.source = i.source AND c.external_id = i.external_id
+			WHERE i.item_id IN (`+placeholders(len(chunk))+`) AND i.source = ? AND substr(i.external_id, 1, length(?)) = ?
+			ORDER BY c.changed_at, i.external_id`, append(int64sAsArgs(chunk), record.SourceAP, apSleevePrefix, apSleevePrefix)...)
+		if err != nil {
+			return err
 		}
-		var given apSleevePhoto
-		if err := json.Unmarshal([]byte(raw), &given); err != nil {
-			return nil, err
+		defer rows.Close()
+		for rows.Next() {
+			var itemID int64
+			var raw string
+			if err := rows.Scan(&itemID, &raw); err != nil {
+				return err
+			}
+			var given apSleevePhoto
+			if err := json.Unmarshal([]byte(raw), &given); err != nil {
+				return err
+			}
+			newestWins := sleeves[itemID]
+			if newestWins == nil {
+				newestWins = &Sleeve{}
+				sleeves[itemID] = newestWins
+			}
+			photo := given.Sleeve.SleevePhoto
+			switch given.Sleeve.Side {
+			case SleeveFront:
+				newestWins.Front = &photo
+			case SleeveBack:
+				newestWins.Back = &photo
+			}
 		}
-		newestWins := sleeves[itemID]
-		if newestWins == nil {
-			newestWins = &Sleeve{}
-			sleeves[itemID] = newestWins
-		}
-		photo := given.Sleeve.SleevePhoto
-		switch given.Sleeve.Side {
-		case SleeveFront:
-			newestWins.Front = &photo
-		case SleeveBack:
-			newestWins.Back = &photo
-		}
-	}
-	return sleeves, rows.Err()
+		return rows.Err()
+	})
+	return sleeves, err
 }
 
 func (s *Store) attachSleeves(ctx context.Context, ids []int64, byID map[int64]*ItemView) error {

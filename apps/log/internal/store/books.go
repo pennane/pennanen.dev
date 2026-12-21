@@ -789,22 +789,24 @@ func (s *Store) attachWorkSlugs(ctx context.Context, ids []int64, byID map[int64
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT r.from_id, w.slug FROM relation r JOIN item w ON w.id = r.to_id
-		WHERE r.type = ? AND r.from_id IN (`+placeholders(len(ids))+`)`, append([]any{kind.LinkVersionOf}, int64sAsArgs(ids)...)...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var bookID int64
-		var slug string
-		if err := rows.Scan(&bookID, &slug); err != nil {
+	return forChunks(ids, func(chunk []int64) error {
+		rows, err := s.db.QueryContext(ctx, `
+			SELECT r.from_id, w.slug FROM relation r JOIN item w ON w.id = r.to_id
+			WHERE r.type = ? AND r.from_id IN (`+placeholders(len(chunk))+`)`, append([]any{kind.LinkVersionOf}, int64sAsArgs(chunk)...)...)
+		if err != nil {
 			return err
 		}
-		byID[bookID].WorkSlug = slug
-	}
-	return rows.Err()
+		defer rows.Close()
+		for rows.Next() {
+			var bookID int64
+			var slug string
+			if err := rows.Scan(&bookID, &slug); err != nil {
+				return err
+			}
+			byID[bookID].WorkSlug = slug
+		}
+		return rows.Err()
+	})
 }
 
 func (s *Store) authorsShownThroughTheirBooks(ctx context.Context) (string, []any, error) {
