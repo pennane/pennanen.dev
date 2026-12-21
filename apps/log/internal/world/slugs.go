@@ -62,16 +62,20 @@ func SlugFreeFor(ctx context.Context, q record.Queryer, itemID int64, kindName, 
 }
 
 func (s *settling) foldAddress(target, folded int64) error {
+	return FoldAddress(s.ctx, s.q, target, folded)
+}
+
+func FoldAddress(ctx context.Context, q record.Queryer, target, folded int64) error {
 	var slug string
 	var standing SlugStanding
-	if err := s.q.QueryRowContext(s.ctx,
+	if err := q.QueryRowContext(ctx,
 		`DELETE FROM item WHERE id = ? RETURNING slug, slug_standing`, folded).Scan(&slug, &standing); err != nil {
 		return err
 	}
 	if standing == SlugFixed {
-		_, err := s.q.ExecContext(s.ctx, `UPDATE item SET slug = ?, slug_standing = ? WHERE id = ? AND slug_standing <> ?`, slug, SlugFixed, target, SlugFixed)
+		_, err := q.ExecContext(ctx, `UPDATE item SET slug = ?, slug_standing = ? WHERE id = ? AND slug_standing <> ?`, slug, SlugFixed, target, SlugFixed)
 		return err
 	}
-	_, err := s.q.ExecContext(s.ctx, `UPDATE item SET slug = ?1 WHERE id = ?2 AND slug_standing <> ?3 AND length(slug) > length(?1)`, slug, target, SlugFixed)
+	_, err := q.ExecContext(ctx, `UPDATE item SET slug = ?1 WHERE id = ?2 AND slug_standing <> ?3 AND length(slug) > length(?1)`, slug, target, SlugFixed)
 	return err
 }

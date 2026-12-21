@@ -584,18 +584,36 @@ func (s *Store) deleteWorksLeftEmpty(ctx context.Context, tx *sql.Tx, works []in
 		if linked > 0 {
 			continue
 		}
-		claims, err := claimsOn(ctx, tx, workID)
+		edits, err := s.dropClaimsOf(ctx, tx, workID)
 		if err != nil {
 			return err
-		}
-		for _, id := range claims {
-			if _, err := s.records.RemoveClaim(ctx, tx, id); err != nil {
-				return err
-			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM item WHERE id = ?`, workID); err != nil {
 			return err
 		}
+		if err := s.settle(ctx, tx, edits...); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func (s *Store) dropClaimsOf(ctx context.Context, tx *sql.Tx, itemID int64) (edits []record.Identity, err error) {
+	claims, err := claimsOn(ctx, tx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	key, err := s.keyOf(ctx, tx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	if edits, err = linkEditsNaming(ctx, tx, key); err != nil {
+		return nil, err
+	}
+	for _, id := range append(claims, edits...) {
+		if _, err := s.records.RemoveClaim(ctx, tx, id); err != nil {
+			return nil, err
+		}
+	}
+	return edits, nil
 }

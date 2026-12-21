@@ -271,10 +271,6 @@ func (w *BookWriter) JoinWorks(ctx context.Context, from, to int64) (JoinedWorks
 	if err != nil {
 		return joined, err
 	}
-	gone, standing, err := addressOf(ctx, w.tx, from)
-	if err != nil {
-		return joined, err
-	}
 	moving, err := w.store.versionsLoggedThenOldestFirst(ctx, w.tx, from)
 	if err != nil {
 		return joined, err
@@ -292,6 +288,9 @@ func (w *BookWriter) JoinWorks(ctx context.Context, from, to int64) (JoinedWorks
 	if err := w.carryApsTitles(ctx, from, to, moving); err != nil {
 		return joined, err
 	}
+	if joined.GoneAddress, err = w.foldWorkLeftEmpty(ctx, from, to); err != nil {
+		return joined, err
+	}
 	if joined.GaveWay, err = w.gaveWay(ctx, said, to); err != nil {
 		return joined, err
 	}
@@ -302,13 +301,89 @@ func (w *BookWriter) JoinWorks(ctx context.Context, from, to int64) (JoinedWorks
 	if joined.Title, err = w.titleApKnowsItBy(ctx, to, shown); err != nil {
 		return joined, err
 	}
-	if joined.Address, _, err = addressOf(ctx, w.tx, to); err != nil {
-		return joined, err
+	joined.Address, _, err = addressOf(ctx, w.tx, to)
+	return joined, err
+}
+
+func (w *BookWriter) Separate(ctx context.Context, bookID int64) error {
+	placed, err := w.PlacementOf(ctx, bookID)
+	if err != nil {
+		return err
 	}
-	if standing == world.SlugFixed {
-		joined.GoneAddress = gone
+	left := placed.Work
+	title, err := w.TitleOf(ctx, bookID)
+	if err != nil {
+		return err
 	}
-	return joined, nil
+	if placed.Work, err = w.NewWork(ctx, title); err != nil {
+		return err
+	}
+	if err := w.AnswerNoMatch(ctx, placed.Work, record.SourceWikidata); err != nil {
+		return err
+	}
+	if err := w.Place(ctx, bookID, placed); err != nil || left == 0 {
+		return err
+	}
+	_, err = w.foldWorkLeftEmpty(ctx, left, placed.Work)
+	return err
+}
+
+func (w *BookWriter) foldWorkLeftEmpty(ctx context.Context, from, into int64) (gone string, err error) {
+	left, err := w.store.versionsLoggedThenOldestFirst(ctx, w.tx, from)
+	if err != nil || len(left) > 0 {
+		return "", err
+	}
+	versions, err := w.store.versionsMainFirst(ctx, w.tx, into)
+	if err != nil {
+		return "", err
+	}
+	if err := w.carryApsTitles(ctx, from, into, versions); err != nil {
+		return "", err
+	}
+	if err := w.holdInsteadOf(ctx, from, into); err != nil {
+		return "", err
+	}
+	slug, standing, err := addressOf(ctx, w.tx, from)
+	if err != nil {
+		return "", err
+	}
+	edits, err := w.store.dropClaimsOf(ctx, w.tx, from)
+	if err != nil {
+		return "", err
+	}
+	if err := world.FoldAddress(ctx, w.tx, into, from); err != nil {
+		return "", err
+	}
+	if err := w.store.settle(ctx, w.tx, edits...); err != nil {
+		return "", err
+	}
+	kept, _, err := addressOf(ctx, w.tx, into)
+	if err != nil || standing != world.SlugFixed || slug == kept {
+		return "", err
+	}
+	return slug, nil
+}
+
+func (w *BookWriter) holdInsteadOf(ctx context.Context, from, into int64) error {
+	collections, err := w.store.itemIDsWith(ctx, w.tx, `SELECT DISTINCT from_id FROM relation WHERE type = ? AND to_id = ? ORDER BY from_id`, kind.LinkContains, from)
+	if err != nil {
+		return err
+	}
+	for _, bookID := range collections {
+		placed, err := w.PlacementOf(ctx, bookID)
+		if err != nil {
+			return err
+		}
+		for i, workID := range placed.Contains {
+			if workID == from {
+				placed.Contains[i] = into
+			}
+		}
+		if err := w.Place(ctx, bookID, placed); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (w *BookWriter) carryApsTitles(ctx context.Context, from, to int64, moved []int64) error {

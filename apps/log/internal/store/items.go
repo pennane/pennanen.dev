@@ -361,7 +361,17 @@ func (s *Store) ChangeOverride(ctx context.Context, itemID int64, changes map[st
 }
 
 func (s *Store) whereChangesLive(ctx context.Context, q queryer, k kind.Kind, itemID int64, changes map[string]any) (map[int64]map[string]any, error) {
+	own, err := s.apsOwnFields(ctx, q, itemID)
+	if err != nil {
+		return nil, err
+	}
 	changesOf := map[int64]map[string]any{}
+	change := func(owner int64, name string, value any) {
+		if changesOf[owner] == nil {
+			changesOf[owner] = map[string]any{}
+		}
+		changesOf[owner][name] = value
+	}
 	for name, value := range changes {
 		owner := itemID
 		if field, _ := k.Field(name); livesOnTheLinkedItem(field) {
@@ -373,10 +383,10 @@ func (s *Store) whereChangesLive(ctx context.Context, q queryer, k kind.Kind, it
 				owner = linked[0]
 			}
 		}
-		if changesOf[owner] == nil {
-			changesOf[owner] = map[string]any{}
+		change(owner, name, value)
+		if _, stale := own[name]; stale && owner != itemID {
+			change(itemID, name, nil)
 		}
-		changesOf[owner][name] = value
 	}
 	return changesOf, nil
 }
