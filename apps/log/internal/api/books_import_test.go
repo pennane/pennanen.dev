@@ -3,12 +3,14 @@ package api_test
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
@@ -68,7 +70,9 @@ type heldCandidate struct {
 		Format  string   `json:"format"`
 		Authors []string `json:"authors"`
 	} `json:"row"`
-	Shown struct {
+	Status    string `json:"status"`
+	Dismissal string `json:"dismissal"`
+	Shown     struct {
 		Title   string   `json:"title"`
 		ISBN    string   `json:"isbn"`
 		Format  string   `json:"format"`
@@ -303,11 +307,8 @@ func TestTheSameEntryMovesTheRowAndKeepsWhatApSaid(t *testing.T) {
 	b.send("PATCH", fmt.Sprintf("/admin/items/%d/entry", plague), `{"status":"reading","prose":"Rats."}`)
 
 	code, body := b.answer(held.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
-	if code != http.StatusNoContent {
+	if code != http.StatusOK {
 		t.Fatalf("answer: %d %s", code, body)
-	}
-	if len(b.held()) != 0 {
-		t.Error("the answered row is still held")
 	}
 	var status, prose, chosenOn string
 	err := b.d.QueryRow(`
@@ -329,7 +330,7 @@ func TestTheSameEntryMovesTheRowAndKeepsWhatApSaid(t *testing.T) {
 func TestAnotherVersionIsLoggedAsANewEntryWithItsOwnWork(t *testing.T) {
 	b := newBooksServer(t)
 	plague, held := b.swapped()
-	if code, body := b.answer(held.ID, `{"decision":"another-version"}`); code != http.StatusNoContent {
+	if code, body := b.answer(held.ID, `{"decision":"another-version"}`); code != http.StatusOK {
 		t.Fatalf("answer: %d %s", code, body)
 	}
 	rutto := b.idOf("Rutto")
@@ -355,7 +356,7 @@ func TestTheSameFileAgainAfterAnAnswerHoldsNothingAndChangesNothing(t *testing.T
 		t.Run(name, func(t *testing.T) {
 			b := newBooksServer(t)
 			plague, held := b.swapped()
-			if code, body := b.answer(held.ID, decision(plague)); code != http.StatusNoContent {
+			if code, body := b.answer(held.ID, decision(plague)); code != http.StatusOK {
 				t.Fatalf("answer: %d %s", code, body)
 			}
 			b.backdate()
@@ -404,7 +405,7 @@ func TestARowIsDecidedOnce(t *testing.T) {
 	b := newBooksServer(t)
 	plague, held := b.swapped()
 	body := fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague)
-	if code, answer := b.answer(held.ID, body); code != http.StatusNoContent {
+	if code, answer := b.answer(held.ID, body); code != http.StatusOK {
 		t.Fatalf("first answer: %d %s", code, answer)
 	}
 	b.wantUnchangedBy("the second answer", func() {
@@ -421,7 +422,9 @@ func TestAnAnswerRunsTheRules(t *testing.T) {
 	b := newBooksServer(t)
 	_, held := b.swapped()
 	b.shelves.run, b.authors.run = 0, 0
-	b.answer(held.ID, `{"decision":"another-version"}`)
+	if code, body := b.answer(held.ID, `{"decision":"another-version"}`); code != http.StatusOK {
+		t.Fatalf("answer: %d %s", code, body)
+	}
 	if b.shelves.run == 0 || b.authors.run == 0 {
 		t.Errorf("rules run: shelves %d, authors %d", b.shelves.run, b.authors.run)
 	}
@@ -629,4 +632,220 @@ func TestANameApDroppedDoesNotComeBackAtTheNextImport(t *testing.T) {
 	if listed := b.unclear(); len(listed) != 0 {
 		t.Errorf("unclear = %+v", listed)
 	}
+}
+
+type answerView struct {
+	Problems []string `json:"problems"`
+}
+
+func (b *booksServer) answered(id int64, body string) answerView {
+	b.t.Helper()
+	code, answer := b.answer(id, body)
+	var view answerView
+	if code != http.StatusOK || json.Unmarshal([]byte(answer), &view) != nil || view.Problems == nil {
+		b.t.Fatalf("answer: %d %s", code, answer)
+	}
+	return view
+}
+
+func TestAnAnswerWithNothingToSayHasNoProblems(t *testing.T) {
+	b := newBooksServer(t)
+	plague, held := b.swapped()
+	if view := b.answered(held.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague)); len(view.Problems) != 0 {
+		t.Errorf("problems = %v", view.Problems)
+	}
+}
+
+func TestAFailedRulePassAfterASavedAnswerSaysTheAnswerIsSaved(t *testing.T) {
+	b := newBooksServer(t)
+	_, held := b.swapped()
+	b.shelves.broken = errors.New("the rules stopped")
+	b.authors.broken = b.shelves.broken
+	code, body := b.answer(held.ID, `{"decision":"another-version"}`)
+	if code != http.StatusInternalServerError || !strings.Contains(body, "saved") || strings.Contains(body, "internal error") || strings.Contains(body, "import") {
+		t.Errorf("answer: %d %s", code, body)
+	}
+	if len(b.held()) != 0 || b.idOf("Rutto") == 0 {
+		t.Error("the answer was not kept")
+	}
+	if code, _ := b.answer(held.ID, `{"decision":"another-version"}`); code != http.StatusNotFound {
+		t.Errorf("a retry: %d", code)
+	}
+}
+
+func TestAFailedRulePassAfterSavedCreditsSaysTheyAreSaved(t *testing.T) {
+	b := newBooksServer(t)
+	b.importFile(ravenFile)
+	b.authors.broken = errors.New("the rules stopped")
+	code, body := b.setCredits(b.idOf("Korppi ja kultakuoriainen"), `{"main":"Edgar Allan Poe"}`)
+	if code != http.StatusInternalServerError || !strings.Contains(body, "saved") || strings.Contains(body, "internal error") || strings.Contains(body, "import") {
+		t.Errorf("credits: %d %s", code, body)
+	}
+	if listed := b.unclear(); len(listed) != 0 {
+		t.Errorf("the credits were not kept: %+v", listed)
+	}
+}
+
+func (b *booksServer) holdDay(id int64, day string) {
+	b.t.Helper()
+	if _, err := b.d.Exec(`UPDATE held_book_row SET held_on = ? WHERE id = ?`, day, id); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+func (b *booksServer) swappedAfterApsOwnChoices() (plague int64, held heldView) {
+	b.t.Helper()
+	b.importFile(storyGraphFile(storyGraphRow("The Plague", "Albert Camus", camusISBN, "to-read")))
+	plague = b.idOf("The Plague")
+	b.importFile(storyGraphFile(storyGraphRow("Rutto", "Albert Camus", ruttoISBN, "read")))
+	held = b.held()[0]
+	b.send("PATCH", fmt.Sprintf("/admin/items/%d/entry", plague), `{"status":"dropped"}`)
+	err := b.st.ChooseEdition(b.t.Context(), plague, reading.BookEdition{Title: "The Plague, Penguin", ISBN: camusISBN, ChosenOn: reading.EditionTyped})
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return plague, held
+}
+
+func TestAHeldRowRemembersTheDayItWasFirstHeld(t *testing.T) {
+	b := newBooksServer(t)
+	_, held := b.swapped()
+	var day string
+	b.d.QueryRow(`SELECT held_on FROM held_book_row WHERE id = ?`, held.ID).Scan(&day)
+	if want := time.Now().UTC().Format(time.DateOnly); day != want {
+		t.Errorf("held on %q, want %s", day, want)
+	}
+}
+
+func TestAnAnswerDatesTheShelfWithTheDayTheRowWasHeld(t *testing.T) {
+	t.Run("ap chose after that day, so ap's word stands", func(t *testing.T) {
+		b := newBooksServer(t)
+		plague, held := b.swappedAfterApsOwnChoices()
+		b.holdDay(held.ID, "2020-01-01")
+		view := b.answered(held.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
+		b.wantStatus("the-plague", kind.Dropped)
+		if !problemNamed(view.Problems, "stays") {
+			t.Errorf("problems = %v, want one saying ap's status stays", view.Problems)
+		}
+	})
+	t.Run("the site moved after ap chose, so the site's word stands", func(t *testing.T) {
+		b := newBooksServer(t)
+		plague, held := b.swappedAfterApsOwnChoices()
+		b.holdDay(held.ID, "2099-01-01")
+		view := b.answered(held.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
+		b.wantStatus("the-plague", kind.Read)
+		if !problemNamed(view.Problems, "gave way to read") {
+			t.Errorf("problems = %v, want one saying ap's status gave way", view.Problems)
+		}
+	})
+}
+
+func problemNamed(problems []string, part string) bool {
+	return slices.ContainsFunc(problems, func(problem string) bool { return strings.Contains(problem, part) })
+}
+
+func TestAnAnswerReplacesApsEditionLikeAnImportAndSaysSo(t *testing.T) {
+	b := newBooksServer(t)
+	plague, held := b.swappedAfterApsOwnChoices()
+	view := b.answered(held.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
+	if !problemNamed(view.Problems, "its edition changed on the book site") {
+		t.Errorf("problems = %v", view.Problems)
+	}
+	item, err := b.st.GetItem(t.Context(), plague)
+	if err != nil || item.Verdicts.Values["title"] != "Rutto" {
+		t.Errorf("title = %v (%v)", item.Verdicts.Values["title"], err)
+	}
+	if kept := tableOf(t, b.d, `SELECT data FROM record_observation WHERE about_source = 'book-edition' AND signal = 'claim-removed'`); len(kept) != 1 || !strings.Contains(kept[0], "Penguin") {
+		t.Errorf("ap's edition was not kept as an observation: %v", kept)
+	}
+}
+
+const (
+	campbellISBN = "9780140449266"
+)
+
+var (
+	twoSwapsFirst  = storyGraphRow("Rutto", "Albert Camus", ruttoISBN, "read")
+	twoSwapsSecond = storyGraphRow("Pesti", "Albert Camus", campbellISBN, "read")
+	twoSwapsFile   = storyGraphFile(twoSwapsFirst, twoSwapsSecond)
+)
+
+func (b *booksServer) twoRowsHeldForOneBook() (plague int64, first, second heldView) {
+	b.t.Helper()
+	b.importFile(storyGraphFile(storyGraphRow("The Plague", "Albert Camus", camusISBN, "read")))
+	plague = b.idOf("The Plague")
+	b.importFile(twoSwapsFile)
+	held := b.held()
+	if len(held) != 2 || held[0].Title != "Rutto" || held[1].Title != "Pesti" || len(held[0].Candidates) != 1 || len(held[1].Candidates) != 1 {
+		b.t.Fatalf("held = %+v", held)
+	}
+	return plague, held[0], held[1]
+}
+
+func TestABookThatTookARowIsNoCandidateForTheOthers(t *testing.T) {
+	b := newBooksServer(t)
+	plague, first, second := b.twoRowsHeldForOneBook()
+	b.answered(first.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
+
+	left := b.held()
+	if len(left) != 1 || left[0].ID != second.ID || len(left[0].Candidates) != 0 {
+		t.Fatalf("held = %+v, want the second row without candidates", left)
+	}
+	if code, body := b.answer(second.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague)); code != http.StatusUnprocessableEntity {
+		t.Errorf("the book taken twice: %d %s", code, body)
+	}
+	b.answered(second.ID, `{"decision":"another-version"}`)
+	if len(b.held()) != 0 {
+		t.Error("rows still held")
+	}
+	if b.idOf("The Plague") != plague || b.idOf("Pesti") == plague {
+		t.Error("the books are not as answered")
+	}
+	b.backdate()
+	b.wantUnchangedBy("the same file again", func() { b.importFile(twoSwapsFile) })
+	if len(b.held()) != 0 {
+		t.Errorf("held again: %+v", b.held())
+	}
+}
+
+func TestAnUnansweredRowIsLoggedByTheNextImportOnceItsBookIsTaken(t *testing.T) {
+	b := newBooksServer(t)
+	plague, first, _ := b.twoRowsHeldForOneBook()
+	b.answered(first.ID, fmt.Sprintf(`{"decision":"same-entry","itemId":%d}`, plague))
+	report := b.importFile(twoSwapsFile)
+	if report.Counts["books-held"] != 0 || report.Counts["books-added"] != 1 || report.Counts["books-unchanged"] != 1 {
+		t.Errorf("counts = %v", report.Counts)
+	}
+	if len(b.held()) != 0 || b.idOf("Pesti") == plague {
+		t.Error("the unanswered row was not logged as a book of its own")
+	}
+}
+
+func TestACandidateShowsItsStatusAndWhetherItIsDismissed(t *testing.T) {
+	b := newBooksServer(t)
+	plague, held := b.swapped()
+	if got := b.held()[0].Candidates[0]; got.Status != kind.Read || got.Dismissal != "kept" {
+		t.Errorf("candidate = %+v", got)
+	}
+	b.send("PATCH", fmt.Sprintf("/admin/items/%d/entry", plague), `{"status":"dropped","dismissal":"dismissed"}`)
+	if got := b.held(); len(got) != 1 || got[0].ID != held.ID || got[0].Candidates[0].Status != kind.Dropped || got[0].Candidates[0].Dismissal != "dismissed" {
+		t.Errorf("held = %+v", got)
+	}
+}
+
+func TestCreditsRefuseABlankNameAndTheSamePersonTwice(t *testing.T) {
+	b := newBooksServer(t)
+	b.importFile(ravenFile)
+	raven := b.idOf("Korppi ja kultakuoriainen")
+	b.wantUnchangedBy("refused credits", func() {
+		for name, body := range map[string]string{
+			"a blank name in with":     `{"main":"Edgar Allan Poe","with":[""]}`,
+			"a name without letters":   `{"main":"Edgar Allan Poe","with":[" - "]}`,
+			"one person twice in with": `{"main":"Edgar Allan Poe","with":["Eero Ahmavaara","eero  ahmavaara"]}`,
+		} {
+			if code, answer := b.setCredits(raven, body); code != http.StatusUnprocessableEntity {
+				t.Errorf("%s: %d %s", name, code, answer)
+			}
+		}
+	})
 }

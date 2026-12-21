@@ -15,6 +15,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/storygraph"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/syncs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
 const (
@@ -82,10 +83,12 @@ type bookSaid struct {
 }
 
 type heldCandidateView struct {
-	ItemID int64     `json:"itemId"`
-	Title  string    `json:"title"`
-	Row    *bookSaid `json:"row,omitempty"`
-	Shown  bookSaid  `json:"shown"`
+	ItemID    int64                 `json:"itemId"`
+	Title     string                `json:"title"`
+	Status    string                `json:"status"`
+	Dismissal store.DismissalChange `json:"dismissal"`
+	Row       *bookSaid             `json:"row,omitempty"`
+	Shown     bookSaid              `json:"shown"`
 }
 
 type heldRowView struct {
@@ -105,6 +108,11 @@ func (s *Server) heldBooks(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
+	statuses, err := s.statusesOfCandidates(r.Context(), held)
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
 	knownBySite := map[string][]store.KnownBook{}
 	views := []heldRowView{}
 	for _, row := range held {
@@ -114,7 +122,7 @@ func (s *Server) heldBooks(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		view, err := heldRowViewOf(row, knownBySite[row.RowSource])
+		view, err := heldRowViewOf(row, knownBySite[row.RowSource], statuses)
 		if err != nil {
 			respond(w, 0, nil, err)
 			return
@@ -124,7 +132,7 @@ func (s *Server) heldBooks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, views)
 }
 
-func heldRowViewOf(held store.HeldRow, known []store.KnownBook) (heldRowView, error) {
+func heldRowViewOf(held store.HeldRow, known []store.KnownBook, statuses map[int64]string) (heldRowView, error) {
 	var row books.ShelvedBook
 	if err := json.Unmarshal(held.Row, &row); err != nil {
 		return heldRowView{}, fmt.Errorf("held row %d: %w", held.ID, err)
@@ -136,17 +144,38 @@ func heldRowViewOf(held store.HeldRow, known []store.KnownBook) (heldRowView, er
 	for _, itemID := range held.Candidates {
 		at := slices.IndexFunc(known, func(book store.KnownBook) bool { return book.ItemID == itemID })
 		if at >= 0 {
-			view.Candidates = append(view.Candidates, candidateViewOf(known[at]))
+			view.Candidates = append(view.Candidates, candidateViewOf(known[at], statuses[itemID]))
 		}
 	}
 	return view, nil
 }
 
-func candidateViewOf(book store.KnownBook) heldCandidateView {
+func (s *Server) statusesOfCandidates(ctx context.Context, held []store.HeldRow) (map[int64]string, error) {
+	ids := []int64{}
+	for _, row := range held {
+		ids = append(ids, row.Candidates...)
+	}
+	views, err := s.Store.GetItems(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	statuses := map[int64]string{}
+	for _, view := range views {
+		statuses[view.ID] = kind.Untriaged
+		if view.Entry != nil {
+			statuses[view.ID] = view.Entry.Status
+		}
+	}
+	return statuses, nil
+}
+
+func candidateViewOf(book store.KnownBook, status string) heldCandidateView {
 	view := heldCandidateView{
-		ItemID: book.ItemID,
-		Title:  book.Title,
-		Shown:  bookSaid{Title: book.Title, ISBN: book.ISBN, Format: book.Format, Authors: orEmpty(book.Authors)},
+		ItemID:    book.ItemID,
+		Title:     book.Title,
+		Status:    status,
+		Dismissal: book.Dismissal,
+		Shown:     bookSaid{Title: book.Title, ISBN: book.ISBN, Format: book.Format, Authors: orEmpty(book.Authors)},
 	}
 	if len(book.Rows) > 0 {
 		view.Row = &bookSaid{Title: book.RowTitle, ISBN: book.RowISBN, Format: book.RowFormat, Authors: orEmpty(book.RowAuthors)}
@@ -201,44 +230,58 @@ func (s *Server) answerHeldBook(w http.ResponseWriter, r *http.Request) {
 		respond(w, 0, nil, err)
 		return
 	}
-	if err := s.settleHeldBook(r.Context(), held, answer); err != nil {
+	problems, err := s.settleHeldBook(r.Context(), held, answer)
+	if err != nil {
 		respond(w, 0, nil, err)
 		return
 	}
-	s.mutated(w, nil)
+	if err := s.proposeBooks(r.Context()); err != nil {
+		slog.Error("the answer is saved, but the rules did not run", "err", err)
+		writeError(w, http.StatusInternalServerError, "the answer is saved, but the statuses are not up to date yet; they catch up the next time the rules run")
+		return
+	}
+	writeJSON(w, http.StatusOK, answerView{Problems: problems})
 }
 
-func (s *Server) settleHeldBook(ctx context.Context, held store.HeldRow, answer heldAnswer) error {
+type answerView struct {
+	Problems []string `json:"problems"`
+}
+
+func (s *Server) proposeBooks(ctx context.Context) error {
+	return (&books.Importer{Store: s.Store}).Propose(context.WithoutCancel(ctx))
+}
+
+func (s *Server) settleHeldBook(ctx context.Context, held store.HeldRow, answer heldAnswer) ([]string, error) {
 	site, known := bookSiteOfRows(held.RowSource)
 	if !known {
-		return fmt.Errorf("held row %d is from %s, which has no reader", held.ID, held.RowSource)
+		return nil, fmt.Errorf("held row %d is from %s, which has no reader", held.ID, held.RowSource)
 	}
 	var row books.ShelvedBook
 	if err := json.Unmarshal(held.Row, &row); err != nil {
-		return fmt.Errorf("held row %d: %w", held.ID, err)
+		return nil, fmt.Errorf("held row %d: %w", held.ID, err)
 	}
-	importer := &books.Importer{Store: s.Store}
-	recorded, err := importer.Recorded(ctx, site.site)
+	recorded, err := (&books.Importer{Store: s.Store}).Recorded(ctx, site.site)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	onTheDayHeld := recorded.OnDay(held.HeldOn)
+	var written books.Written
 	err = s.Store.WriteBooks(ctx, func(w *store.BookWriter) error {
 		var err error
 		switch answer.Decision {
 		case decideSameEntry:
-			_, err = recorded.MoveOnto(ctx, w, row, *answer.ItemID)
+			if written, err = onTheDayHeld.MoveOnto(ctx, w, row, *answer.ItemID); err == nil {
+				err = w.StopOfferingBookToOtherRows(ctx, held.ID, *answer.ItemID)
+			}
 		case decideAnotherVersion:
-			_, err = recorded.LogAsNew(ctx, w, row)
+			written, err = onTheDayHeld.LogAsNew(ctx, w, row)
 		}
 		if err != nil {
 			return err
 		}
 		return w.RemoveHeldRow(ctx, held.ID)
 	})
-	if err != nil {
-		return err
-	}
-	return importer.Propose(context.WithoutCancel(ctx))
+	return written.Problems(row), err
 }
 
 func (s *Server) unclearAuthors(w http.ResponseWriter, r *http.Request) {
@@ -278,8 +321,8 @@ func (s *Server) putBookCredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Store.Propose(context.WithoutCancel(r.Context()), books.AuthorProposer.Source); err != nil {
-		slog.Error("the credits are saved, but the authors' statuses are not", "err", err)
-		writeError(w, http.StatusInternalServerError, "the credits are saved, but the authors' statuses are not")
+		slog.Error("the credits are saved, but the author rule did not run", "err", err)
+		writeError(w, http.StatusInternalServerError, "the credits are saved, but the authors' statuses are not up to date yet; they catch up the next time the rules run")
 		return
 	}
 	writeJSON(w, http.StatusOK, creditsView{Main: credits.Main, With: orEmpty(credits.With), SettledBy: credits.SettledBy})
