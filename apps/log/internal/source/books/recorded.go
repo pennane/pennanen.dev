@@ -88,6 +88,12 @@ type Written struct {
 	dismissal store.DismissalChange
 }
 
+func (r *Recorded) OnDay(day string) *Recorded {
+	onThatDay := *r
+	onThatDay.today = day
+	return &onThatDay
+}
+
 func (r *Recorded) LogAsNew(ctx context.Context, w *store.BookWriter, row ShelvedBook) (Written, error) {
 	key := r.mintedRow()
 	if err := w.PutClaim(ctx, key, siteRowOf(row)); err != nil {

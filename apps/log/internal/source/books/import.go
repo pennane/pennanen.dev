@@ -64,7 +64,7 @@ func (i *Importer) Import(ctx context.Context, p *syncs.Progress, site Site, row
 				}
 				report.add(row, written)
 			case Swapped, Ambiguous:
-				kept, err := heldBecause(row, found[n])
+				kept, err := heldBecause(row, found[n], recorded.today)
 				if err != nil {
 					return fmt.Errorf("%s: %w", row.Title, err)
 				}
@@ -91,13 +91,13 @@ func (i *Importer) Propose(ctx context.Context) error {
 	return nil
 }
 
-func heldBecause(row ShelvedBook, found Recognised) (store.HeldRow, error) {
+func heldBecause(row ShelvedBook, found Recognised, heldOn string) (store.HeldRow, error) {
 	encoded, err := json.Marshal(row)
 	reason := store.FitsSeveral
 	if found.Outcome == Swapped {
 		reason = store.ProbableSwap
 	}
-	return store.HeldRow{Row: encoded, Reason: reason, Candidates: found.Candidates}, err
+	return store.HeldRow{Row: encoded, Reason: reason, Candidates: found.Candidates, HeldOn: heldOn}, err
 }
 
 type importReport struct {
@@ -109,19 +109,25 @@ func (r *importReport) add(row ShelvedBook, written Written) {
 	r.counts[countOf[written.Row]]++
 	if written.Credits == CreditsUnclear {
 		r.counts[CountAuthorsUnclear]++
-		if written.dismissal != store.Dismissed {
-			r.problems = append(r.problems, unclearAuthors(row))
-		}
+	}
+	r.problems = append(r.problems, written.Problems(row)...)
+}
+
+func (written Written) Problems(row ShelvedBook) []string {
+	problems := []string{}
+	if written.Credits == CreditsUnclear && written.dismissal != store.Dismissed {
+		problems = append(problems, unclearAuthors(row))
 	}
 	switch written.apsStatus.fate {
 	case apsStatusReplaced:
-		r.problems = append(r.problems, fmt.Sprintf("%s: %s, chosen in the log, gave way to %s from the book site", row.Title, written.apsStatus.chosen, written.apsStatus.onTheSite))
+		problems = append(problems, fmt.Sprintf("%s: %s, chosen in the log, gave way to %s from the book site", row.Title, written.apsStatus.chosen, written.apsStatus.onTheSite))
 	case apsStatusHolds:
-		r.problems = append(r.problems, fmt.Sprintf("%s: moved to %s on the book site, but %s was chosen in the log later the same day and stays", row.Title, written.apsStatus.onTheSite, written.apsStatus.chosen))
+		problems = append(problems, fmt.Sprintf("%s: moved to %s on the book site, but %s was chosen in the log later the same day and stays", row.Title, written.apsStatus.onTheSite, written.apsStatus.chosen))
 	}
 	if written.Edition == apsEditionReplaced {
-		r.problems = append(r.problems, fmt.Sprintf("%s: its edition changed on the book site, so the one chosen in the log gave way", row.Title))
+		problems = append(problems, fmt.Sprintf("%s: its edition changed on the book site, so the one chosen in the log gave way", row.Title))
 	}
+	return problems
 }
 
 var countOf = map[rowChange]string{rowAdded: CountAdded, rowChanged: CountChanged, rowUnchanged: CountUnchanged}

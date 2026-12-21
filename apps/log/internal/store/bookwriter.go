@@ -90,14 +90,19 @@ func (w *BookWriter) SetCredits(ctx context.Context, bookID int64, credits readi
 }
 
 func checkCreditedNames(credits reading.BookCredits) error {
-	main := reading.Normalized(credits.Main)
-	if main == "" {
+	if reading.Normalized(credits.Main) == "" {
 		return fmt.Errorf("%w: a book's credits need a main author", ErrInvalid)
 	}
-	for _, name := range credits.With {
-		if reading.Normalized(name) == main {
-			return fmt.Errorf("%w: %s is credited as main author and as a co-author", ErrInvalid, name)
+	named := map[string]struct{}{}
+	for _, name := range append([]string{credits.Main}, credits.With...) {
+		person := reading.Normalized(name)
+		if person == "" {
+			return fmt.Errorf("%w: %q is not a name", ErrInvalid, name)
 		}
+		if _, twice := named[person]; twice {
+			return fmt.Errorf("%w: %s is credited twice", ErrInvalid, name)
+		}
+		named[person] = struct{}{}
 	}
 	return nil
 }

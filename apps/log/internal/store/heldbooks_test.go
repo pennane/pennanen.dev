@@ -63,6 +63,33 @@ func TestHeldRowsAreReplacedPerSiteAndLeftAloneWhenTheSame(t *testing.T) {
 	}
 }
 
+func heldOn(day string, row store.HeldRow) store.HeldRow {
+	row.HeldOn = day
+	return row
+}
+
+func TestAHeldRowKeepsItsFirstDayWhileItsContentStaysAndOthersChange(t *testing.T) {
+	f := newShelf(t)
+	a := f.put(record.SourceStoryGraph, "a", reading.BookSiteRow{Title: "A"})
+	rutto, linna, pesti := heldRow("Rutto", store.ProbableSwap, a), heldRow("Linna", store.FitsSeveral, a), heldRow("Pesti", store.ProbableSwap, a)
+	f.hold("site", heldOn("2026-01-01", rutto), heldOn("2026-01-01", linna))
+	f.hold("site", heldOn("2026-02-02", linna), heldOn("2026-02-02", pesti), heldOn("2026-02-02", rutto))
+	days := map[string]string{}
+	for _, row := range f.held() {
+		var held struct{ Title string }
+		json.Unmarshal(row.Row, &held)
+		days[held.Title] = row.HeldOn
+	}
+	want := map[string]string{"Rutto": "2026-01-01", "Linna": "2026-01-01", "Pesti": "2026-02-02"}
+	if !reflect.DeepEqual(days, want) {
+		t.Errorf("days = %v, want %v", days, want)
+	}
+	f.hold("site", heldOn("2026-03-03", heldRow("Rutto", store.FitsSeveral, a)))
+	if got := f.held(); len(got) != 1 || got[0].HeldOn != "2026-03-03" {
+		t.Errorf("a changed row: %+v", got)
+	}
+}
+
 func TestAnUnknownReasonHoldsNothing(t *testing.T) {
 	f := newShelf(t)
 	f.hold("one-site", heldRow("Rutto", store.ProbableSwap))
@@ -101,11 +128,11 @@ func TestCreditsReachEveryVersionAndKeepAnAuthorsSpelling(t *testing.T) {
 	f.work("w1")
 	first, second, apart := f.version("k1", "w1"), f.version("k2", "w1"), f.version("k3", "w2")
 	f.put(record.SourceAuthorName, "j r r tolkien", reading.AuthorName{Name: "J. R. R. Tolkien"})
-	if err := f.s.SetCredits(f.ctx, second, reading.BookCredits{Main: "J.R.R. Tolkien", With: []string{"Christopher Tolkien", "!!!"}, SettledBy: reading.SettledByAP}); err != nil {
+	if err := f.s.SetCredits(f.ctx, second, reading.BookCredits{Main: "J.R.R. Tolkien", With: []string{"Christopher Tolkien", "Priscilla Tolkien"}, SettledBy: reading.SettledByAP}); err != nil {
 		t.Fatal(err)
 	}
 	for _, version := range []int64{first, second} {
-		if got := f.view(version).Verdicts.Values["authors"]; !reflect.DeepEqual(got, []string{"J.R.R. Tolkien", "Christopher Tolkien", "!!!"}) {
+		if got := f.view(version).Verdicts.Values["authors"]; !reflect.DeepEqual(got, []string{"J.R.R. Tolkien", "Christopher Tolkien", "Priscilla Tolkien"}) {
 			t.Errorf("authors of %d = %v", version, got)
 		}
 	}

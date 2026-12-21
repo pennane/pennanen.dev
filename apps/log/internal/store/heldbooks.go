@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 )
 
 type HeldReason string
@@ -22,6 +23,7 @@ type HeldRow struct {
 	Row        json.RawMessage
 	Reason     HeldReason
 	Candidates []int64
+	HeldOn     string
 }
 
 func (s *Store) ReplaceHeldRows(ctx context.Context, rowSource string, rows []HeldRow) error {
@@ -59,10 +61,20 @@ func (w *BookWriter) ReplaceHeldRows(ctx context.Context, rowSource string, rows
 	if err != nil || slices.Equal(contentsInOrder(held), contentsInOrder(rows)) {
 		return err
 	}
+	daysHeld := map[string][]string{}
+	for _, row := range held {
+		daysHeld[contentOf(row)] = append(daysHeld[contentOf(row)], row.HeldOn)
+	}
 	if _, err := w.tx.ExecContext(ctx, `DELETE FROM held_book_row WHERE row_source = ?`, rowSource); err != nil {
 		return err
 	}
 	for _, row := range rows {
+		if days := daysHeld[contentOf(row)]; len(days) > 0 {
+			row.HeldOn, daysHeld[contentOf(row)] = days[0], days[1:]
+		}
+		if row.HeldOn == "" {
+			row.HeldOn = time.Now().UTC().Format(time.DateOnly)
+		}
 		if err := holdRow(ctx, w.tx, rowSource, row); err != nil {
 			return err
 		}
@@ -70,17 +82,31 @@ func (w *BookWriter) ReplaceHeldRows(ctx context.Context, rowSource string, rows
 	return nil
 }
 
+func (w *BookWriter) StopOfferingBookToOtherRows(ctx context.Context, heldID, itemID int64) error {
+	_, err := w.tx.ExecContext(ctx, `
+		DELETE FROM held_book_row_candidate
+		WHERE item_id = ? AND held_row_id IN (
+			SELECT other.id FROM held_book_row other
+			JOIN held_book_row this ON this.row_source = other.row_source
+			WHERE this.id = ? AND other.id <> this.id)`, itemID, heldID)
+	return err
+}
+
+func contentOf(row HeldRow) string {
+	return fmt.Sprint(row.Reason, slices.Sorted(slices.Values(row.Candidates)), string(row.Row))
+}
+
 func contentsInOrder(rows []HeldRow) []string {
 	contents := make([]string, len(rows))
 	for i, row := range rows {
-		contents[i] = fmt.Sprint(row.Reason, slices.Sorted(slices.Values(row.Candidates)), string(row.Row))
+		contents[i] = contentOf(row)
 	}
 	slices.Sort(contents)
 	return contents
 }
 
 func holdRow(ctx context.Context, tx *sql.Tx, rowSource string, row HeldRow) error {
-	result, err := tx.ExecContext(ctx, `INSERT INTO held_book_row (row_source, data, reason) VALUES (?, ?, ?)`, rowSource, string(row.Row), row.Reason)
+	result, err := tx.ExecContext(ctx, `INSERT INTO held_book_row (row_source, data, reason, held_on) VALUES (?, ?, ?, ?)`, rowSource, string(row.Row), row.Reason, row.HeldOn)
 	if err != nil {
 		return err
 	}
@@ -98,7 +124,7 @@ func holdRow(ctx context.Context, tx *sql.Tx, rowSource string, row HeldRow) err
 
 func heldRowsWhere(ctx context.Context, q queryer, where string, args ...any) ([]HeldRow, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT h.id, h.row_source, h.data, h.reason, c.item_id FROM held_book_row h
+		SELECT h.id, h.row_source, h.data, h.reason, h.held_on, c.item_id FROM held_book_row h
 		LEFT JOIN held_book_row_candidate c ON c.held_row_id = h.id`+where+`
 		ORDER BY h.id, c.item_id`, args...)
 	if err != nil {
@@ -110,7 +136,7 @@ func heldRowsWhere(ctx context.Context, q queryer, where string, args ...any) ([
 		row := HeldRow{Candidates: []int64{}}
 		var data string
 		var candidate sql.NullInt64
-		if err := rows.Scan(&row.ID, &row.RowSource, &data, &row.Reason, &candidate); err != nil {
+		if err := rows.Scan(&row.ID, &row.RowSource, &data, &row.Reason, &row.HeldOn, &candidate); err != nil {
 			return nil, err
 		}
 		if len(held) == 0 || held[len(held)-1].ID != row.ID {

@@ -2,7 +2,8 @@ CREATE TABLE held_book_row (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   row_source TEXT NOT NULL,
   data       TEXT NOT NULL CHECK (json_valid(data)),
-  reason     TEXT NOT NULL CHECK (reason IN ('probable-swap', 'fits-several'))
+  reason     TEXT NOT NULL CHECK (reason IN ('probable-swap', 'fits-several')),
+  held_on    TEXT NOT NULL
 );
 
 CREATE TABLE held_book_row_candidate (
