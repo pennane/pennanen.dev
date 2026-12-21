@@ -8,8 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
@@ -19,7 +21,10 @@ const userAgent = "pennanen.dev log"
 
 const resultLimit = "20"
 
-const searchFields = "key,title,author_name,first_publish_year,publisher,isbn,language"
+const (
+	workFields    = "key,title,author_name,first_publish_year"
+	editionFields = workFields + ",editions,editions.key,editions.title,editions.publisher,editions.publish_date,editions.isbn,editions.language,editions.format,editions.number_of_pages"
+)
 
 type Client struct {
 	HTTP    *http.Client
@@ -34,93 +39,107 @@ func NewClient() *Client {
 }
 
 type Found struct {
-	Key        string
-	Title      string
-	Authors    []string
-	FirstYear  string
-	Publishers []string
-	ISBNs      []string
-	Languages  []string
+	Key       string
+	Title     string
+	Authors   []string
+	FirstYear string
+	Publisher string
+	Year      string
+	ISBN      string
+	Format    reading.Format
+	Language  string
+	Pages     int
 }
 
-type foundDoc struct {
-	Key        string   `json:"key"`
-	Title      string   `json:"title"`
-	Authors    []string `json:"author_name"`
-	FirstYear  int      `json:"first_publish_year"`
-	Publishers []string `json:"publisher"`
-	ISBNs      []string `json:"isbn"`
-	Languages  []string `json:"language"`
+type pageCount int
+
+func (p *pageCount) UnmarshalJSON(data []byte) error {
+	var one int
+	if json.Unmarshal(data, &one) == nil {
+		*p = pageCount(one)
+		return nil
+	}
+	var several []int
+	if err := json.Unmarshal(data, &several); err != nil {
+		return err
+	}
+	if len(several) > 0 {
+		*p = pageCount(several[0])
+	}
+	return nil
 }
 
-func (d foundDoc) found() Found {
-	found := Found{Key: d.Key, Title: d.Title, Authors: d.Authors, Publishers: d.Publishers, ISBNs: d.ISBNs, Languages: d.Languages}
-	if d.FirstYear > 0 {
-		found.FirstYear = strconv.Itoa(d.FirstYear)
-	}
-	return found
+type editionDoc struct {
+	Key         string    `json:"key"`
+	Title       string    `json:"title"`
+	Publishers  []string  `json:"publisher"`
+	PublishDate []string  `json:"publish_date"`
+	ISBNs       []string  `json:"isbn"`
+	Languages   []string  `json:"language"`
+	Formats     []string  `json:"format"`
+	Pages       pageCount `json:"number_of_pages"`
 }
 
-func (c *Client) Search(ctx context.Context, query string) ([]Found, error) {
-	found, err := c.search(ctx, url.Values{"q": {query}})
-	if err != nil {
-		return nil, fmt.Errorf("open library search %q: %w", query, err)
-	}
-	return found, nil
+type workDoc struct {
+	Key       string   `json:"key"`
+	Title     string   `json:"title"`
+	Authors   []string `json:"author_name"`
+	FirstYear int      `json:"first_publish_year"`
+	Editions  struct {
+		Docs []editionDoc `json:"docs"`
+	} `json:"editions"`
 }
 
-func (c *Client) FirstYear(ctx context.Context, title, author string) (string, error) {
-	found, err := c.search(ctx, url.Values{"title": {title}, "author": {author}})
-	if err != nil {
-		return "", fmt.Errorf("open library first year of %q: %w", title, err)
+func (w workDoc) firstYear() string {
+	if w.FirstYear <= 0 {
+		return ""
 	}
-	var years []string
-	for _, f := range found {
-		if reading.Normalized(f.Title) == reading.Normalized(title) && f.hasAuthor(author) && f.FirstYear != "" && !slices.Contains(years, f.FirstYear) {
-			years = append(years, f.FirstYear)
-		}
-	}
-	if len(years) != 1 {
-		return "", nil
-	}
-	return years[0], nil
+	return strconv.Itoa(w.FirstYear)
 }
 
-func (f Found) hasAuthor(name string) bool {
-	for _, author := range f.Authors {
-		if reading.Normalized(author) == reading.Normalized(name) {
-			return true
-		}
-	}
-	return false
+func (w workDoc) hasAuthor(name string) bool {
+	return slices.ContainsFunc(w.Authors, func(author string) bool {
+		return reading.Normalized(author) == reading.Normalized(name)
+	})
 }
 
-func (c *Client) search(ctx context.Context, q url.Values) ([]Found, error) {
-	q.Set("limit", resultLimit)
-	q.Set("fields", searchFields)
-	var body struct {
-		Docs []foundDoc `json:"docs"`
+var yearInDate = regexp.MustCompile(`\b\d{4}\b`)
+
+func (e editionDoc) found(work workDoc) Found {
+	return Found{
+		Key:       e.Key,
+		Title:     e.Title,
+		Authors:   work.Authors,
+		FirstYear: work.firstYear(),
+		Publisher: firstOf(e.Publishers),
+		Year:      yearInDate.FindString(firstOf(e.PublishDate)),
+		ISBN:      bestISBN(e.ISBNs),
+		Format:    formatOf(firstOf(e.Formats)),
+		Language:  firstOf(e.Languages),
+		Pages:     int(e.Pages),
 	}
-	if err := c.getJSON(ctx, "/search.json?"+q.Encode(), &body); err != nil {
-		return nil, err
-	}
-	found := make([]Found, 0, len(body.Docs))
-	for _, d := range body.Docs {
-		found = append(found, d.found())
-	}
-	return found, nil
 }
 
-func (f Found) isbn() string {
-	for _, isbn := range f.ISBNs {
+func formatOf(listed string) reading.Format {
+	lower := strings.ToLower(listed)
+	switch {
+	case strings.Contains(lower, "audio"):
+		return reading.FormatAudio
+	case strings.Contains(lower, "e-book"), strings.Contains(lower, "ebook"):
+		return reading.FormatEBook
+	case strings.Contains(lower, "paperback"), strings.Contains(lower, "hardcover"), strings.Contains(lower, "hardback"):
+		return reading.FormatPrint
+	}
+	return reading.FormatUnknown
+}
+
+func bestISBN(isbns []string) string {
+	for _, isbn := range isbns {
 		if len(isbn) == 13 {
 			return isbn
 		}
 	}
-	if len(f.ISBNs) > 0 {
-		return f.ISBNs[0]
-	}
-	return ""
+	return firstOf(isbns)
 }
 
 func firstOf(values []string) string {
@@ -130,12 +149,59 @@ func firstOf(values []string) string {
 	return values[0]
 }
 
+func (c *Client) Search(ctx context.Context, query string) ([]Found, error) {
+	works, err := c.search(ctx, url.Values{"q": {query}}, editionFields)
+	if err != nil {
+		return nil, fmt.Errorf("open library search %q: %w", query, err)
+	}
+	var found []Found
+	for _, work := range works {
+		if len(work.Editions.Docs) > 0 {
+			found = append(found, work.Editions.Docs[0].found(work))
+		}
+	}
+	return found, nil
+}
+
+func (c *Client) FirstYear(ctx context.Context, title, author string) (string, error) {
+	works, err := c.search(ctx, url.Values{"title": {title}, "author": {author}}, workFields)
+	if err != nil {
+		return "", fmt.Errorf("open library first year of %q: %w", title, err)
+	}
+	var years []string
+	for _, work := range works {
+		year := work.firstYear()
+		if reading.Normalized(work.Title) == reading.Normalized(title) && work.hasAuthor(author) && year != "" && !slices.Contains(years, year) {
+			years = append(years, year)
+		}
+	}
+	if len(years) != 1 {
+		return "", nil
+	}
+	return years[0], nil
+}
+
+func (c *Client) search(ctx context.Context, q url.Values, fields string) ([]workDoc, error) {
+	q.Set("limit", resultLimit)
+	q.Set("fields", fields)
+	var body struct {
+		Docs []workDoc `json:"docs"`
+	}
+	if err := c.getJSON(ctx, "/search.json?"+q.Encode(), &body); err != nil {
+		return nil, err
+	}
+	return body.Docs, nil
+}
+
 func (f Found) Edition() reading.BookEdition {
 	return reading.BookEdition{
 		Title:     f.Title,
-		Publisher: firstOf(f.Publishers),
-		ISBN:      f.isbn(),
-		Language:  firstOf(f.Languages),
+		Publisher: f.Publisher,
+		Year:      f.Year,
+		Pages:     f.Pages,
+		ISBN:      f.ISBN,
+		Format:    f.Format,
+		Language:  f.Language,
 		ChosenOn:  reading.EditionFromOpenLibrary,
 	}
 }

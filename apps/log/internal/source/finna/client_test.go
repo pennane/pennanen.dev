@@ -66,11 +66,21 @@ func TestTheWriterIsNamedFirstNameFirst(t *testing.T) {
 	}
 }
 
-func TestPagesAreTheFirstNumberOfThePhysicalDescription(t *testing.T) {
+func TestPagesAreReadOnlyWhenTheDescriptionSaysThem(t *testing.T) {
 	for description, want := range map[string]int{
-		"1182, [3] s., [1] taitekarttalehti": 1182,
-		"1014 sivua : kuvitettu":             1014,
-		"kuvitettu":                          0,
+		"1182, [3] s., [1] taitekarttalehti : karttoja": 1182,
+		"1014 sivua : kuvitettu - 1 taitekartta":        1014,
+		"1 verkkoaineisto (577 sivua)":                  577,
+		"1 verkkoaineisto (24 h 17 min)":                0,
+		"1 äänikas. : dolby":                            0,
+		"12h 4 min + 1 cd-rom (mp3)":                    0,
+		"xx, 321 sivua":                                 321,
+		"981, [2] sivua":                                981,
+		"302, [3] S.":                                   302,
+		"531 S. [1]":                                    531,
+		"531":                                           531,
+		"46 lehteä":                                     0,
+		"kuvitettu":                                     0,
 	} {
 		record := recordsFrom(t, `[{"title":"x","physicalDescriptions":["`+description+`"]}]`)[0]
 		if got := record.Edition().Pages; got != want {
@@ -79,11 +89,98 @@ func TestPagesAreTheFirstNumberOfThePhysicalDescription(t *testing.T) {
 	}
 }
 
+func TestOnlyAValidISBNBecomesTheEditionsISBN(t *testing.T) {
+	for listed, want := range map[string]string{
+		"190573":                 "",
+		"sid.":                   "",
+		"951-0-13208-X":          "951013208X",
+		"978-951-0-50583-0":      "9789510505830",
+		"978-951-1-39005-3 MP3":  "9789511390053",
+		"0-8014-2199-3 inbunden": "0801421993",
+		"978-951-0-50583-1":      "",
+	} {
+		record := recordsFrom(t, `[{"title":"x","isbns":["`+listed+`"]}]`)[0]
+		if got := record.Edition().ISBN; got != want {
+			t.Errorf("%q: isbn = %q, want %q", listed, got, want)
+		}
+	}
+}
+
+func TestAnInvalidISBNIsSkippedForTheNextValidOne(t *testing.T) {
+	record := recordsFrom(t, `[{"title":"x","isbns":["190573","978-951-0-50583-0"]}]`)[0]
+	if got := record.Edition().ISBN; got != "9789510505830" {
+		t.Errorf("isbn = %q", got)
+	}
+}
+
+func TestTranslatorsLoseTheirBracketedNote(t *testing.T) {
+	record := recordsFrom(t, `[{"title":"Vuonna 1984","nonPresenterAuthors":[
+		{"name":"Orwell, George","role":"kirjoittaja"},
+		{"name":"Mattila, Raija (kääntäjä)","role":"kääntäjä"}]}]`)[0]
+	if got, want := record.Edition().Translators, []string{"Raija Mattila"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("translators = %v, want %v", got, want)
+	}
+}
+
+func TestSuomMeansTranslatorAndOneRoleCanHoldSeveral(t *testing.T) {
+	record := recordsFrom(t, `[{"title":"x","nonPresenterAuthors":[
+		{"name":"Orwell, George","role":"kirjoittaja"},
+		{"name":"Talvitie, Oiva","role":"suom"},
+		{"name":"Kafka, Franz","role":"kirjoittaja, kääntäjä"}]}]`)[0]
+	if got, want := record.Writers(), []string{"George Orwell", "Franz Kafka"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("writers = %v, want %v", got, want)
+	}
+	if got, want := record.Edition().Translators, []string{"Oiva Talvitie", "Franz Kafka"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("translators = %v, want %v", got, want)
+	}
+}
+
+func TestWithoutAWriterRolePeopleWithNoRoleAreWritersExceptTranslators(t *testing.T) {
+	record := recordsFrom(t, `[{"title":"x","nonPresenterAuthors":[
+		{"name":"Poe, Edgar Allan"},
+		{"name":"Allan Poe, Edgar"},
+		{"name":"Poe, Edgar Allan"},
+		{"name":"Idman, Niilo"},
+		{"name":"Idman, Niilo (kääntäjä)","role":"kääntäjä"},
+		{"name":"Ahmavaara, Eero","role":"tekijä"},
+		{"name":"Vuorisalo, Pauli","role":"kuvittaja"},
+		{"name":"Lukija, Lasse","role":"lukija"}]}]`)[0]
+	if got, want := record.Writers(), []string{"Edgar Allan Poe"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("writers = %v, want %v", got, want)
+	}
+}
+
+func TestAWriterRoleHidesPeopleWithNoRole(t *testing.T) {
+	record := recordsFrom(t, `[{"title":"x","nonPresenterAuthors":[
+		{"name":"Kafka, Franz"},
+		{"name":"Berkoff, Steven","role":"kirjoittaja"}]}]`)[0]
+	if got, want := record.Writers(), []string{"Steven Berkoff"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("writers = %v, want %v", got, want)
+	}
+}
+
+func TestTheOriginalTitleSuffixIsCutOnlyAtTheEnd(t *testing.T) {
+	for uniform, want := range map[string]string{
+		"Nineteen eighty-four, suomi":       "Nineteen eighty-four",
+		"1984. Suomi":                       "1984",
+		"Prestuplenije i nakazanije. suomi": "Prestuplenije i nakazanije",
+		"Metamorphosis. Suomi":              "Metamorphosis",
+		"Valikoima kertomuksia":             "Valikoima kertomuksia",
+		"Suomi 1917":                        "Suomi 1917",
+		"Into Suomi Station":                "Into Suomi Station",
+	} {
+		records := recordsFrom(t, `[{"title":"x","uniformTitles":["`+uniform+`"]}]`)
+		if got := finna.OriginalTitleAmong(records); got != want {
+			t.Errorf("%q: original title = %q, want %q", uniform, got, want)
+		}
+	}
+}
+
 func TestTheEditionCarriesWhatTheRecordKnows(t *testing.T) {
 	record := recordsFrom(t, `[{"id":"helmet.1","title":"Hobitti","year":"2012","publishers":["WSOY"],
-		"isbns":["9789510123456 (sid.)","9789510654321"],"languages":["fin"],"formats":[{"value":"0/Book/"},{"value":"1/Book/Book/"}]}]`)[0]
+		"isbns":["9789510505830 (sid.)","9789511390053"],"languages":["fin"],"formats":[{"value":"0/Book/"},{"value":"1/Book/Book/"}]}]`)[0]
 	want := reading.BookEdition{
-		Title: "Hobitti", Publisher: "WSOY", Year: "2012", ISBN: "9789510123456",
+		Title: "Hobitti", Publisher: "WSOY", Year: "2012", ISBN: "9789510505830",
 		Format: reading.FormatPrint, Language: "fin", ChosenOn: reading.EditionFromFinna,
 	}
 	if got := record.Edition(); !reflect.DeepEqual(got, want) {
