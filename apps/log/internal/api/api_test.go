@@ -891,8 +891,16 @@ func TestPublicFieldsCarryTheirBuckets(t *testing.T) {
 	}
 }
 
+func scoredOnce(t *testing.T, d *sql.DB, kindName string) {
+	t.Helper()
+	if _, err := d.Exec(`INSERT INTO timeline_month (kind, at, quietness, scored) VALUES (?, '2026-12', 'heard', '[]')`, kindName); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPublicKindSendsTheTimelineOnlyWhenAsked(t *testing.T) {
-	srv := newServer(t)
+	srv, d := newServerWithDB(t)
+	scoredOnce(t, d, "artist")
 	status, body := call(t, srv, "GET", "/public/kinds/artist", "", "")
 	if status != http.StatusOK || strings.Contains(body, `"timeline"`) {
 		t.Errorf("plain kind: %d %s", status, body)
@@ -917,7 +925,8 @@ func TestPublicKindSendsTheTimelineOnlyWhenAsked(t *testing.T) {
 }
 
 func TestPublicKindSendsArtistGenresOnlyWhenAsked(t *testing.T) {
-	srv := newServer(t)
+	srv, d := newServerWithDB(t)
+	scoredOnce(t, d, "artist")
 	type asked struct {
 		Timeline *json.RawMessage `json:"timeline"`
 		Genres   *struct {

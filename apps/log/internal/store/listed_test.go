@@ -14,6 +14,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
 )
 
 type listing struct {
@@ -29,34 +30,54 @@ type listing struct {
 }
 
 func newListing(t *testing.T) *listing {
-	return newListingWith(t, nil)
+	return newListingWith(t, func() heardPlays { return heardPlays{} })
 }
 
-func newListingWith(t *testing.T, listened func(context.Context, record.Queryer, time.Time) (rule.Listened, error)) *listing {
+type heardPlays struct {
+	byKind map[string]timeline.Listening
+	every  []time.Time
+}
+
+func (h heardPlays) scored(ctx context.Context, w rule.Weighing) (rule.TimelineScores, error) {
+	scoring, err := w.TimelineScoring(ctx, h.every)
+	if err != nil {
+		return nil, err
+	}
+	for kindName, listening := range h.byKind {
+		scoring.Score(kindName, func() timeline.Listening { return listening })
+	}
+	return scoring.Scored(), nil
+}
+
+func newListingWith(t *testing.T, listened func() heardPlays) *listing {
 	l := &listing{t: t, ctx: context.Background(), plays: map[int64]int64{}, heardShare: map[int64]int64{}, listens: map[int64]int64{}, recentListens: map[int64]int64{}, copies: map[int64]int64{}}
 	l.s, l.d = openStoreProposing(t, rule.Proposer{
 		Source: measuringSource,
 		Propose: func(context.Context, record.Queryer) ([]rule.Proposal, error) {
 			return nil, nil
 		},
-		Measure: func(context.Context, record.Queryer, rule.Weighing) ([]rule.Measure, error) {
-			measures := []rule.Measure{}
-			for field, values := range map[string]map[int64]int64{
-				kind.FieldPlays:         l.plays,
-				kind.FieldHeardShare:    l.heardShare,
-				kind.FieldListens:       l.listens,
-				kind.FieldRecentListens: l.recentListens,
-				kind.FieldCopies:        l.copies,
-			} {
-				for id, value := range values {
-					measures = append(measures, rule.Measure{ItemID: id, Field: field, Value: value})
-				}
-			}
-			return measures, nil
+		Prepare: func(ctx context.Context, _ record.Queryer, w rule.Weighing) (rule.Prepared, error) {
+			timelines, err := listened().scored(ctx, w)
+			return rule.Prepared{Measures: l.measures(), Timelines: timelines}, err
 		},
-		Listened: listened,
 	})
 	return l
+}
+
+func (l *listing) measures() []rule.Measure {
+	measures := []rule.Measure{}
+	for field, values := range map[string]map[int64]int64{
+		kind.FieldPlays:         l.plays,
+		kind.FieldHeardShare:    l.heardShare,
+		kind.FieldListens:       l.listens,
+		kind.FieldRecentListens: l.recentListens,
+		kind.FieldCopies:        l.copies,
+	} {
+		for id, value := range values {
+			measures = append(measures, rule.Measure{ItemID: id, Field: field, Value: value})
+		}
+	}
+	return measures
 }
 
 func (l *listing) item(id record.Identity, claim map[string]any) int64 {

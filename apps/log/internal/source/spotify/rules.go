@@ -25,7 +25,7 @@ const (
 
 const secondLayout = "2006-01-02T15:04:05Z"
 
-var Proposer = rule.Proposer{Source: record.SourceSpotify, Propose: loadAndPropose, Measure: measure, Listened: loadListened}
+var Proposer = rule.Proposer{Source: record.SourceSpotify, Propose: loadAndPropose, Prepare: prepare}
 
 type mainArtist struct {
 	albumID  int64
@@ -673,35 +673,32 @@ func playedAt(at string, now time.Time) time.Time {
 	return played
 }
 
-func loadListened(ctx context.Context, q record.Queryer, now time.Time) (rule.Listened, error) {
-	r, err := loadRecords(ctx, q)
-	if err != nil {
-		return rule.Listened{}, err
+func everyPlayAt(r records, now time.Time) []time.Time {
+	every := make([]time.Time, 0, len(r.plays))
+	for _, p := range r.plays {
+		every = append(every, playedAt(p.at, now))
 	}
-	albums, err := songTalliesFrom(ctx, q, r)
-	if err != nil {
-		return rule.Listened{}, err
-	}
-	return listenedPlays(r, albums, now), nil
+	return every
 }
 
-func listenedPlays(r records, albums songTallies, now time.Time) rule.Listened {
-	every := make([]time.Time, 0, len(r.plays))
+func artistPlays(r records, now time.Time) timeline.Listening {
 	credits := 0
 	forArtistPlays(r, func(play, int64) { credits++ }, anyPlay)
 	artists := make([]timeline.Play, 0, credits)
 	forArtistPlays(r, func(p play, artistID int64) {
 		artists = append(artists, timeline.Play{Tally: artistID, At: playedAt(p.at, now), Plays: 1})
-	}, func(p play) {
-		every = append(every, playedAt(p.at, now))
-	})
-	return rule.Listened{
-		ByKind: map[string]timeline.Listening{
-			kind.Artist: {Plays: artists, Scores: timeline.TalliedByItem},
-			kind.Album:  albumSongPlays(albums, now),
-		},
-		Every: every,
+	}, anyPlay)
+	return timeline.Listening{Plays: inTimeOrder(artists), Scores: timeline.TalliedByItem}
+}
+
+func scoreTimelines(ctx context.Context, w rule.Weighing, r records, albums songTallies) (rule.TimelineScores, error) {
+	scoring, err := w.TimelineScoring(ctx, everyPlayAt(r, w.Now))
+	if err != nil {
+		return nil, err
 	}
+	scoring.Score(kind.Artist, func() timeline.Listening { return artistPlays(r, w.Now) })
+	scoring.Score(kind.Album, func() timeline.Listening { return albumSongPlays(albums, w.Now) })
+	return scoring.Scored(), nil
 }
 
 func albumSongPlays(t songTallies, now time.Time) timeline.Listening {
@@ -711,7 +708,12 @@ func albumSongPlays(t songTallies, now time.Time) timeline.Listening {
 	t.eachTallied(func(tally int64, p play) {
 		plays = append(plays, timeline.Play{Tally: tally, At: playedAt(p.at, now), Plays: 1})
 	})
-	return timeline.Listening{Plays: plays, Scores: t.fullListens}
+	return timeline.Listening{Plays: inTimeOrder(plays), Scores: t.fullListens}
+}
+
+func inTimeOrder(plays []timeline.Play) []timeline.Play {
+	slices.SortStableFunc(plays, func(a, b timeline.Play) int { return a.At.Compare(b.At) })
+	return plays
 }
 
 func anyPlay(play) {}
@@ -728,18 +730,35 @@ func forArtistPlays(r records, credited func(p play, artistID int64), played fun
 	}
 }
 
-func measure(ctx context.Context, q record.Queryer, w rule.Weighing) ([]rule.Measure, error) {
+func prepare(ctx context.Context, q record.Queryer, w rule.Weighing) (rule.Prepared, error) {
 	r, err := loadRecords(ctx, q)
 	if err != nil {
-		return nil, err
+		return rule.Prepared{}, err
 	}
 	albums, err := songTalliesFrom(ctx, q, r)
 	if err != nil {
-		return nil, err
+		return rule.Prepared{}, err
 	}
+	timelines, err := scoreTimelines(ctx, w, r, albums)
+	if err != nil {
+		return rule.Prepared{}, err
+	}
+	measures := measuresOf(r, albums, w)
+	links, err := mainArtistsOfSaved(ctx, q)
+	if err != nil {
+		return rule.Prepared{}, err
+	}
+	releases, err := releasesOfTracks(ctx, q)
+	if err != nil {
+		return rule.Prepared{}, err
+	}
+	return rule.Prepared{Proposals: propose(r, links, releases), Measures: measures, Timelines: timelines}, nil
+}
+
+func measuresOf(r records, albums songTallies, w rule.Weighing) []rule.Measure {
 	measures := slices.Concat(trackMeasures(r), albumMeasures(r), artistMeasures(r), wholeListeningMeasures(albums), listeningMeasures(r, albums, w), listensMeasures(r, albums, w.Now))
 	slices.SortFunc(measures, inMeasureOrder)
-	return measures, nil
+	return measures
 }
 
 func listeningMeasures(r records, albums songTallies, w rule.Weighing) []rule.Measure {

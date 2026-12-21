@@ -1,13 +1,10 @@
 package store_test
 
 import (
-	"context"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/pennane/pennanen.dev/apps/log/internal/record"
-	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
@@ -15,13 +12,15 @@ import (
 
 type listenedTimeline struct {
 	*listing
-	listened rule.Listened
+	listened heardPlays
+	prepared int
 }
 
 func newListenedTimeline(t *testing.T) *listenedTimeline {
-	l := &listenedTimeline{listened: rule.Listened{ByKind: map[string]timeline.Listening{}}}
-	l.listing = newListingWith(t, func(context.Context, record.Queryer, time.Time) (rule.Listened, error) {
-		return l.listened, nil
+	l := &listenedTimeline{listened: heardPlays{byKind: map[string]timeline.Listening{}}}
+	l.listing = newListingWith(t, func() heardPlays {
+		l.prepared++
+		return l.listened
 	})
 	return l
 }
@@ -29,11 +28,11 @@ func newListenedTimeline(t *testing.T) *listenedTimeline {
 func (l *listenedTimeline) play(kindName string, itemID int64, count int) {
 	at := time.Now().UTC().Add(-time.Hour)
 	for range count {
-		listening := l.listened.ByKind[kindName]
+		listening := l.listened.byKind[kindName]
 		listening.Plays = append(listening.Plays, timeline.Play{Tally: itemID, At: at, Plays: 1})
 		listening.Scores = timeline.TalliedByItem
-		l.listened.ByKind[kindName] = listening
-		l.listened.Every = append(l.listened.Every, at)
+		l.listened.byKind[kindName] = listening
+		l.listened.every = append(l.listened.every, at)
 	}
 }
 
@@ -139,23 +138,41 @@ func TestTimelineIsNilForKindsWithoutListening(t *testing.T) {
 	}
 }
 
-func TestTimelineIsReadOncePerCommit(t *testing.T) {
-	reads := 0
-	l := &listenedTimeline{listened: rule.Listened{ByKind: map[string]timeline.Listening{}}}
-	l.listing = newListingWith(t, func(context.Context, record.Queryer, time.Time) (rule.Listened, error) {
-		reads++
-		return l.listened, nil
-	})
-	shown := l.artist("shown", 10000)
-	l.play(kind.Artist, shown, 30)
-
-	l.timelineOf(kind.Artist)
-	readsAfterTheCommit := reads
-	if _, err := l.s.Timeline(l.ctx, kind.Artist); err != nil {
+func TestTimelineRanksWithTheEligibilityOfTheRead(t *testing.T) {
+	l := newListenedTimeline(t)
+	top := l.artist("top", 10000)
+	next := l.artist("next", 10000)
+	l.play(kind.Artist, top, 40)
+	l.play(kind.Artist, next, 30)
+	if first := lastTop(l.timelineOf(kind.Artist)); !slices.Equal(first, []int64{top, next}) {
+		t.Fatalf("top = %v, want %v", first, []int64{top, next})
+	}
+	preparedBefore := l.prepared
+	private := store.Private
+	if err := l.s.ChangeEntry(l.ctx, top, store.EntryChange{Visibility: &private}); err != nil {
 		t.Fatal(err)
 	}
 
-	if again := reads - readsAfterTheCommit; again != 0 {
-		t.Errorf("listening read %d more times without a commit, want 0", again)
+	got, err := l.s.Timeline(l.ctx, kind.Artist)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if top := lastTop(got); !slices.Equal(top, []int64{next}) {
+		t.Errorf("top = %v, want only %d", top, next)
+	}
+	if again := l.prepared - preparedBefore; again != 0 {
+		t.Errorf("listening prepared %d more times for a read, want 0", again)
+	}
+}
+
+func TestTimelineIsNilUntilScoresAreStored(t *testing.T) {
+	l := newListenedTimeline(t)
+	l.play(kind.Artist, l.artist("shown", 10000), 30)
+
+	got, err := l.s.Timeline(l.ctx, kind.Artist)
+
+	if err != nil || got != nil {
+		t.Errorf("timeline before any pass = %+v %v, want nil", got, err)
 	}
 }

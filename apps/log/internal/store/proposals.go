@@ -42,7 +42,10 @@ func (s *Store) weighing(ctx context.Context) (rule.Weighing, error) {
 			halfLives[name] = settings.Listening.HalfLife()
 		}
 	}
-	return rule.Weighing{Now: time.Now().UTC(), HalfLives: halfLives}, nil
+	timelines := func(ctx context.Context) (map[string]rule.TimelineWeighing, error) {
+		return s.timelineWeighings(ctx, halfLives)
+	}
+	return rule.Weighing{Now: time.Now().UTC(), HalfLives: halfLives, Timelines: timelines}, nil
 }
 
 func (s *Store) reported(report rule.Report, err error) error {

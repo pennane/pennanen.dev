@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
+	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
@@ -726,7 +727,7 @@ func TestListeningIsMeasuredFromStoredPlays(t *testing.T) {
 	if _, err := d.Exec(`INSERT INTO record_reading (source, external_id, version, reading) VALUES ('spotify-album', 'd', 1, '{"tracks":1,"tracklist":[{"spotify_id":"g","title":"G","duration":200}]}')`); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Proposer.Measure(ctx, d, weighedAt(time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC)))
+	got, err := measured(ctx, d, weighedAt(time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -742,7 +743,7 @@ func TestListeningIsOnlyForAlbumsAndArtists(t *testing.T) {
 	if _, err := d.Exec(`INSERT INTO item (id, kind, slug) VALUES (7, 'track', 'g'); INSERT INTO entry (item_id) VALUES (7)`); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Proposer.Measure(ctx, d, weighedAt(weighingNow))
+	got, err := measured(ctx, d, weighedAt(weighingNow))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -763,7 +764,7 @@ func TestATrackIsMeasuredFromStoredPlaysAndLists(t *testing.T) {
 				'{"range":"long_term","day":"2026-01-01","depth":"top-100","entries":[null,{"track":"g","album":"d"}]}')`); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Proposer.Measure(ctx, d, weighedAt(weighingNow))
+	got, err := measured(ctx, d, weighedAt(weighingNow))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1047,5 +1048,22 @@ func TestListeningMeasuresEqualTheTimelineRightEdge(t *testing.T) {
 		if len(want) < 3 || !slices.Equal(got, want) {
 			t.Errorf("%s right edge = %v, want the listening order %v", k, got, want)
 		}
+	}
+}
+
+func measured(ctx context.Context, q record.Queryer, w rule.Weighing) ([]rule.Measure, error) {
+	prepared, err := Proposer.Prepare(ctx, q, w)
+	return prepared.Measures, err
+}
+
+type heardPlays struct {
+	ByKind map[string]timeline.Listening
+	Every  []time.Time
+}
+
+func listenedPlays(r records, albums songTallies, now time.Time) heardPlays {
+	return heardPlays{
+		ByKind: map[string]timeline.Listening{kind.Artist: artistPlays(r, now), kind.Album: albumSongPlays(albums, now)},
+		Every:  everyPlayAt(r, now),
 	}
 }

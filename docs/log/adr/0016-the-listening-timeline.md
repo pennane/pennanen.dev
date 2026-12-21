@@ -21,7 +21,13 @@ listening itself stays private (glossary "listening").
 - Go sends ranks and plays per month and per year, and each item's title,
   slug and peak month. The listening never leaves Go.
 - The timeline rides on the kind response, `GET /public/kinds/{kind}?with=timeline`,
-  so it is cached with it. There is no new endpoint, table or job.
+  so it is cached with it. There is no new endpoint or job.
+- Each rule pass stores the timeline scores (2026-12-21): per month and per
+  year, the items in score order until 30 of them rank today, with each
+  item's score, plays and peak month. A request ranks the stored scores with
+  the eligibility of that moment, so hiding or showing an item changes the
+  timeline at once. Until the first pass after a deploy, the kind response
+  leaves the timeline out.
 - A quiet month, under 30 plays of any kind, keeps the ranking of the month
   before it. The timeline starts at the first month that is not quiet, and
   the last point is never quiet.
@@ -32,5 +38,8 @@ listening itself stays private (glossary "listening").
 
 - Only kinds weighed by listening, album and artist, have a timeline and can
   default to the timeline view.
-- The timeline is computed on each request that asks for it, from every play.
+- The plays are replayed once per rule pass, outside its write transaction,
+  and a request reads about 400 stored rows per kind.
+- An eligibility edit is exact while at most 20 of a period's ranking items
+  lose eligibility before the next pass; that pass makes it exact again.
 - Sparse months, mostly 2013 to 2017, read as flat lines instead of noise.

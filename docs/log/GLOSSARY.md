@@ -330,6 +330,11 @@ set per kind in admin. The names are the band axis's division names.
 at the end of every month in UTC, with now as the last point. It sends
 ranks and plays, never the listening itself.
 
+**Timeline scores**: what a rule pass stores for the timeline: per month and
+per year, the items in score order until 30 of them rank, and each item's
+peak month. A request ranks them with the eligibility of that moment
+([ADR 16](./adr/0016-the-listening-timeline.md)).
+
 **Genre tree** — artists' Spotify genres, each under its **parent**: the
 longest ending of its name that is a genre ("finnish pop" under "pop"), or
 a **parent link** written in code where endings miss (bebop under jazz). A

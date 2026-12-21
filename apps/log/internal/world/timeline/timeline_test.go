@@ -2,6 +2,7 @@ package timeline
 
 import (
 	"math"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -278,5 +279,54 @@ func TestBuildRanksItemsScoredFromTheirTallies(t *testing.T) {
 	}
 	if !slices.Equal(plays(got.Years[0].Top), []float64{30}) {
 		t.Fatalf("year top = %+v", got.Years[0].Top)
+	}
+}
+
+func manyHeard(now string, when string, items int) Input {
+	var groups [][]Play
+	for item := 1; item <= items; item++ {
+		groups = append(groups, played(int64(item), when, item))
+	}
+	return heard(now, groups...)
+}
+
+func scoreInputOf(in Input, candidates func(int64) Eligibility) ScoreInput {
+	return ScoreInput{Listening: in.Listening, Every: in.Every, HalfLife: in.HalfLife, Now: in.Now, Candidates: candidates}
+}
+
+func allBut(hidden int64) func(int64) Eligibility {
+	return func(itemID int64) Eligibility {
+		if itemID == hidden {
+			return Unranked
+		}
+		return Ranked
+	}
+}
+
+func TestRankAfterAnEligibilityEditMatchesBuildWithIt(t *testing.T) {
+	in := manyHeard("2020-02-29T00:00:00Z", "2020-01-15T00:00:00Z", 60)
+	cases := map[string]struct{ scoredWith, rankedWith func(int64) Eligibility }{
+		"hiding the top item":   {scoredWith: everyRanks, rankedWith: allBut(60)},
+		"showing a hidden item": {scoredWith: allBut(60), rankedWith: everyRanks},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			edited := in
+			edited.Ranks = c.rankedWith
+			got := Rank(Score(scoreInputOf(in, c.scoredWith)), c.rankedWith)
+			if want := Build(edited); !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestScoreKeepsSomeCandidatesBeyondTheTopOfEachPeriod(t *testing.T) {
+	got := Score(scoreInputOf(manyHeard("2020-01-31T00:00:00Z", "2020-01-15T00:00:00Z", 100), everyRanks))
+	if n := len(got.Months[0].Scored); n != Top+KeptBeyondTop {
+		t.Fatalf("month kept %d, want %d", n, Top+KeptBeyondTop)
+	}
+	if n := len(got.Years[0].Scored); n != Top+KeptBeyondTop {
+		t.Fatalf("year kept %d, want %d", n, Top+KeptBeyondTop)
 	}
 }

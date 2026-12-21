@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/take"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/timeline"
 )
 
 func openLog(t *testing.T) (context.Context, *sql.DB) {
@@ -347,5 +349,92 @@ func TestRunHandsItsWeighingToTheMeasure(t *testing.T) {
 	want := []string{"1 a hours 48", fmt.Sprintf("1 a now %d", weighing.Now.Unix())}
 	if got := storedMeasures(t, d); !slices.Equal(got, want) {
 		t.Fatalf("measures = %v, want %v", got, want)
+	}
+}
+
+func preparing(source string, prepare func(context.Context, record.Queryer, rule.Weighing) (rule.Prepared, error)) rule.Proposer {
+	p := proposer(source)
+	p.Prepare = prepare
+	return p
+}
+
+func count(t *testing.T, d *sql.DB, query string) int {
+	t.Helper()
+	var n int
+	if err := d.QueryRowContext(context.Background(), query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestRunStoresWhatPrepareFound(t *testing.T) {
+	ctx, d := openLog(t)
+	addItem(t, d, 1)
+	now := time.Date(2026, 1, 20, 0, 0, 0, 0, time.UTC)
+	heard := timeline.Listening{Plays: []timeline.Play{{Tally: 1, At: now.Add(-time.Hour), Plays: 1}}, Scores: timeline.TalliedByItem}
+	p := preparing("a", func(ctx context.Context, _ record.Queryer, w rule.Weighing) (rule.Prepared, error) {
+		scoring, err := w.TimelineScoring(ctx, []time.Time{now.Add(-time.Hour)})
+		if err != nil {
+			return rule.Prepared{}, err
+		}
+		scoring.Score("artist", func() timeline.Listening { return heard })
+		return rule.Prepared{
+			Proposals: []rule.Proposal{statusProposal(1, "ra", "watched", "2026-01-01")},
+			Measures:  []rule.Measure{{ItemID: 1, Field: "listening", Value: 7}},
+			Timelines: scoring.Scored(),
+		}, nil
+	})
+	everyArtist := map[string]rule.TimelineWeighing{"artist": {HalfLife: 30 * 24 * time.Hour, Candidates: func(int64) timeline.Eligibility { return timeline.Ranked }}}
+	w := rule.Weighing{Now: now, Timelines: func(context.Context) (map[string]rule.TimelineWeighing, error) { return everyArtist, nil }}
+	if _, err := rule.Run(ctx, d, p, "public", w); err != nil {
+		t.Fatal(err)
+	}
+	if n := countProposals(t, d, "a"); n != 1 {
+		t.Fatalf("proposals = %d, want 1", n)
+	}
+	if got, want := storedMeasures(t, d), []string{"1 a listening 7"}; !slices.Equal(got, want) {
+		t.Fatalf("measures = %v, want %v", got, want)
+	}
+	stored := map[string]int{
+		"months": count(t, d, `SELECT count(*) FROM timeline_month WHERE kind = 'artist'`),
+		"years":  count(t, d, `SELECT count(*) FROM timeline_year WHERE kind = 'artist' AND scored LIKE '%"item":1,%'`),
+		"peaks":  count(t, d, `SELECT count(*) FROM timeline_peak WHERE kind = 'artist' AND item_id = 1`),
+	}
+	if want := map[string]int{"months": 1, "years": 1, "peaks": 1}; !maps.Equal(stored, want) {
+		t.Fatalf("stored %v, want %v", stored, want)
+	}
+}
+
+func TestRunPreparesWithoutHoldingTheDatabase(t *testing.T) {
+	ctx, d := openLog(t)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	p := preparing("a", func(context.Context, record.Queryer, rule.Weighing) (rule.Prepared, error) {
+		close(started)
+		<-release
+		return rule.Prepared{}, nil
+	})
+	ran := make(chan error, 1)
+	go func() {
+		_, err := rule.Run(ctx, d, p, "public", rule.Weighing{})
+		ran <- err
+	}()
+	<-started
+	read := make(chan error, 1)
+	go func() {
+		var one int
+		read <- d.QueryRowContext(ctx, `SELECT 1`).Scan(&one)
+	}()
+	select {
+	case err := <-read:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a read waited for Prepare")
+	}
+	close(release)
+	if err := <-ran; err != nil {
+		t.Fatal(err)
 	}
 }

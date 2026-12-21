@@ -44,21 +44,37 @@ type Measure struct {
 	Value  int64
 }
 
-type Listened struct {
-	ByKind map[string]timeline.Listening
-	Every  []time.Time
+type Prepared struct {
+	Proposals []Proposal
+	Measures  []Measure
+	Timelines TimelineScores
 }
 
 type Proposer struct {
-	Source   string
-	Propose  func(ctx context.Context, q record.Queryer) ([]Proposal, error)
-	Measure  func(ctx context.Context, q record.Queryer, w Weighing) ([]Measure, error)
-	Listened func(ctx context.Context, q record.Queryer, now time.Time) (Listened, error)
+	Source  string
+	Propose func(ctx context.Context, q record.Queryer) ([]Proposal, error)
+	Measure func(ctx context.Context, q record.Queryer, w Weighing) ([]Measure, error)
+	Prepare func(ctx context.Context, q record.Queryer, w Weighing) (Prepared, error)
 }
+
+type TimelineWeighing struct {
+	HalfLife   time.Duration
+	Candidates func(itemID int64) timeline.Eligibility
+}
+
+type TimelineWeighings func(ctx context.Context) (map[string]TimelineWeighing, error)
 
 type Weighing struct {
 	Now       time.Time
 	HalfLives map[string]time.Duration
+	Timelines TimelineWeighings
+}
+
+func (w Weighing) timelines(ctx context.Context) (map[string]TimelineWeighing, error) {
+	if w.Timelines == nil {
+		return map[string]TimelineWeighing{}, nil
+	}
+	return w.Timelines(ctx)
 }
 
 type Report struct {
@@ -90,58 +106,92 @@ func RunAll(ctx context.Context, d *sql.DB, proposers []Proposer, visibility str
 }
 
 func Run(ctx context.Context, d *sql.DB, p Proposer, visibility string, w Weighing) (Report, error) {
+	if p.Prepare == nil {
+		return runInTx(ctx, d, p, visibility, w)
+	}
+	prepared, err := p.Prepare(ctx, d, w)
+	if err != nil {
+		return Report{}, err
+	}
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return Report{}, err
 	}
 	defer tx.Rollback()
-	var report Report
-	var stored []Proposal
-	for {
-		proposals, err := p.Propose(ctx, tx)
-		if err != nil {
-			return Report{}, err
-		}
-		var newlyLogged []int64
-		stored, newlyLogged, err = logEntries(ctx, tx, proposals, visibility)
-		if err != nil {
-			return Report{}, err
-		}
-		report.Logged = append(report.Logged, newlyLogged...)
-		if len(newlyLogged) == 0 {
-			break
-		}
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM proposal WHERE source = ?`, p.Source); err != nil {
+	report, err := storeProposals(ctx, tx, p, visibility, prepared.Proposals)
+	if err != nil {
 		return Report{}, err
 	}
-	for _, proposal := range stored {
-		if err := insert(ctx, tx, p.Source, proposal); err != nil {
-			return Report{}, err
-		}
+	if err := storeMeasures(ctx, tx, p.Source, prepared.Measures); err != nil {
+		return Report{}, err
 	}
-	report.Proposals = len(stored)
-	if err := replaceMeasures(ctx, tx, p, w); err != nil {
+	if err := storeTimelineScores(ctx, tx, prepared.Timelines); err != nil {
 		return Report{}, err
 	}
 	return report, tx.Commit()
 }
 
-func replaceMeasures(ctx context.Context, q record.Queryer, p Proposer, w Weighing) error {
-	if p.Measure == nil {
-		return nil
+func runInTx(ctx context.Context, d *sql.DB, p Proposer, visibility string, w Weighing) (Report, error) {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return Report{}, err
 	}
-	measures, err := p.Measure(ctx, q, w)
+	defer tx.Rollback()
+	proposals, err := p.Propose(ctx, tx)
+	if err != nil {
+		return Report{}, err
+	}
+	report, err := storeProposals(ctx, tx, p, visibility, proposals)
+	if err != nil {
+		return Report{}, err
+	}
+	if p.Measure != nil {
+		measures, err := p.Measure(ctx, tx, w)
+		if err != nil {
+			return Report{}, err
+		}
+		if err := storeMeasures(ctx, tx, p.Source, measures); err != nil {
+			return Report{}, err
+		}
+	}
+	return report, tx.Commit()
+}
+
+func storeProposals(ctx context.Context, tx *sql.Tx, p Proposer, visibility string, proposals []Proposal) (Report, error) {
+	var report Report
+	for {
+		stored, newlyLogged, err := logEntries(ctx, tx, proposals, visibility)
+		if err != nil {
+			return Report{}, err
+		}
+		report.Logged = append(report.Logged, newlyLogged...)
+		if len(newlyLogged) == 0 {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM proposal WHERE source = ?`, p.Source); err != nil {
+				return Report{}, err
+			}
+			if err := insertAll(ctx, tx, p.Source, stored); err != nil {
+				return Report{}, err
+			}
+			report.Proposals = len(stored)
+			return report, nil
+		}
+		if proposals, err = p.Propose(ctx, tx); err != nil {
+			return Report{}, err
+		}
+	}
+}
+
+func storeMeasures(ctx context.Context, tx *sql.Tx, source string, measures []Measure) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM measure WHERE source = ?`, source); err != nil {
+		return err
+	}
+	insert, err := tx.PrepareContext(ctx, `INSERT INTO measure (item_id, source, field, value) VALUES (?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
-	if _, err := q.ExecContext(ctx, `DELETE FROM measure WHERE source = ?`, p.Source); err != nil {
-		return err
-	}
+	defer insert.Close()
 	for _, m := range measures {
-		if _, err := q.ExecContext(ctx,
-			`INSERT INTO measure (item_id, source, field, value) VALUES (?, ?, ?, ?)`,
-			m.ItemID, p.Source, m.Field, m.Value); err != nil {
+		if _, err := insert.ExecContext(ctx, m.ItemID, source, m.Field, m.Value); err != nil {
 			return err
 		}
 	}
@@ -194,14 +244,20 @@ func logUnlessDismissed(ctx context.Context, q record.Queryer, proposal Proposal
 	return entryKept, nil
 }
 
-func insert(ctx context.Context, q record.Queryer, source string, proposal Proposal) error {
-	var changedAt any
-	if proposal.ChangedAt != "" {
-		changedAt = Normalized(proposal.ChangedAt)
+func insertAll(ctx context.Context, tx *sql.Tx, source string, proposals []Proposal) error {
+	insert, err := tx.PrepareContext(ctx, `INSERT INTO proposal (item_id, source, rule, subject, value, strength, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return err
 	}
-	_, err := q.ExecContext(ctx,
-		`INSERT INTO proposal (item_id, source, rule, subject, value, strength, changed_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		proposal.ItemID, source, proposal.Rule, proposal.Subject, proposal.Value, proposal.Strength, changedAt)
-	return err
+	defer insert.Close()
+	for _, proposal := range proposals {
+		var changedAt any
+		if proposal.ChangedAt != "" {
+			changedAt = Normalized(proposal.ChangedAt)
+		}
+		if _, err := insert.ExecContext(ctx, proposal.ItemID, source, proposal.Rule, proposal.Subject, proposal.Value, proposal.Strength, changedAt); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -84,29 +84,67 @@ type monthEnd struct {
 	playsSince time.Time
 }
 
-type heardMonth struct {
-	label  string
-	scores map[int64]float64
+type Scored struct {
+	ItemID int64   `json:"item"`
+	Score  float64 `json:"score"`
+	Plays  float64 `json:"plays"`
 }
+
+type MonthScores struct {
+	At     string
+	Quiet  Quietness
+	Scored []Scored
+}
+
+type YearScores struct {
+	Year   string
+	Scored []Scored
+}
+
+type Scores struct {
+	Months []MonthScores
+	Years  []YearScores
+	Peaks  map[int64]string
+}
+
+type ScoreInput struct {
+	Listening
+	Every      []time.Time
+	HalfLife   time.Duration
+	Now        time.Time
+	Candidates func(itemID int64) Eligibility
+}
+
+const KeptBeyondTop = 20
 
 type peak struct {
 	label string
 	score float64
 }
 
+type yearSums struct {
+	heardMonths int
+	byItem      map[int64]float64
+}
+
 func Build(in Input) Timeline {
+	return Rank(Score(ScoreInput{Listening: in.Listening, Every: in.Every, HalfLife: in.HalfLife, Now: in.Now, Candidates: in.Ranks}), in.Ranks)
+}
+
+func Score(in ScoreInput) Scores {
 	plays := playedBy(in.Plays, in.Now)
 	if len(plays) == 0 {
-		return Timeline{Months: []Month{}, Years: []Year{}, Peaks: map[int64]string{}}
+		return Scores{Months: []MonthScores{}, Years: []YearScores{}, Peaks: map[int64]string{}}
 	}
-	ranks := eligibilityOf(in.Ranks)
+	candidates := eligibilityOf(in.Candidates)
 	ends := monthEnds(plays[0].At, in.Now)
 	quietness := quietnessOf(in.Every, ends)
 
 	tallies := map[int64]float64{}
-	var months []Month
-	var heards []heardMonth
-	var held []Standing
+	months := make([]MonthScores, 0, len(ends))
+	best := map[int64]peak{}
+	years := map[string]*yearSums{}
+	var yearOrder []string
 	next := 0
 	previous := ends[0].at
 	for _, end := range ends {
@@ -119,29 +157,152 @@ func Build(in Input) Timeline {
 			tallies[p.Tally] += p.Plays * faded(end.at.Sub(p.At), in.HalfLife)
 		}
 		previous = end.at
-		switch quietness[end.label] {
-		case Quiet:
-			if held != nil {
-				months = append(months, Month{At: end.label, Quiet: Quiet, Top: held})
+		if quietness[end.label] == Quiet {
+			months = append(months, MonthScores{At: end.label, Quiet: Quiet})
+			continue
+		}
+		scores := positiveOf(in.Scores(tallies))
+		months = append(months, MonthScores{At: end.label, Quiet: Heard, Scored: kept(scores, in.Scores(playsBetween(plays, end.playsSince, end.through)), candidates)})
+		year := end.label[:len(yearLayout)]
+		sums, seen := years[year]
+		if !seen {
+			sums = &yearSums{byItem: map[int64]float64{}}
+			years[year] = sums
+			yearOrder = append(yearOrder, year)
+		}
+		sums.heardMonths++
+		for item, score := range scores {
+			sums.byItem[item] += score
+			if score > best[item].score {
+				best[item] = peak{label: end.label, score: score}
 			}
-		case Heard:
-			eligible := eligibleOf(in.Scores(tallies), ranks)
-			held = ranked(eligible, in.Scores(playsBetween(plays, end.playsSince, end.through)))
-			months = append(months, Month{At: end.label, Quiet: Heard, Top: held})
-			heards = append(heards, heardMonth{label: end.label, scores: eligible})
 		}
 	}
-	years := yearsOf(heards, plays, in.Scores)
-	return Timeline{
-		Months: months,
-		Years:  years,
-		Peaks:  peaksOf(heards, months, years),
+	scored := Scores{Months: months, Years: yearScoresOf(yearOrder, years, plays, in.Scores, candidates)}
+	scored.Peaks = peaksOfKept(scored, best)
+	return scored
+}
+
+func Rank(s Scores, ranks func(itemID int64) Eligibility) Timeline {
+	ranks = eligibilityOf(ranks)
+	months := make([]Month, 0, len(s.Months))
+	var held []Standing
+	for _, m := range s.Months {
+		switch m.Quiet {
+		case Quiet:
+			if held != nil {
+				months = append(months, Month{At: m.At, Quiet: Quiet, Top: held})
+			}
+		case Heard:
+			held = topOf(m.Scored, ranks)
+			months = append(months, Month{At: m.At, Quiet: Heard, Top: held})
+		}
+	}
+	years := make([]Year, 0, len(s.Years))
+	for _, y := range s.Years {
+		years = append(years, Year{Year: y.Year, Top: topOf(y.Scored, ranks)})
+	}
+	peaks := map[int64]string{}
+	for _, m := range months {
+		namePeaks(peaks, m.Top, s.Peaks)
+	}
+	for _, y := range years {
+		namePeaks(peaks, y.Top, s.Peaks)
+	}
+	return Timeline{Months: months, Years: years, Peaks: peaks}
+}
+
+func namePeaks(peaks map[int64]string, top []Standing, labels map[int64]string) {
+	for _, s := range top {
+		peaks[s.ItemID] = labels[s.ItemID]
 	}
 }
 
+func topOf(scored []Scored, ranks func(int64) Eligibility) []Standing {
+	top := make([]Standing, 0, min(len(scored), Top))
+	for _, s := range scored {
+		if len(top) == Top {
+			break
+		}
+		if ranks(s.ItemID) == Ranked {
+			top = append(top, Standing{ItemID: s.ItemID, Plays: s.Plays})
+		}
+	}
+	return top
+}
+
+func positiveOf(scores map[int64]float64) map[int64]float64 {
+	positive := make(map[int64]float64, len(scores))
+	for item, score := range scores {
+		if score > 0 {
+			positive[item] = score
+		}
+	}
+	return positive
+}
+
+func kept(scores, plays map[int64]float64, candidates func(int64) Eligibility) []Scored {
+	items := slices.SortedFunc(maps.Keys(scores), func(a, b int64) int {
+		return cmp.Or(cmp.Compare(scores[b], scores[a]), cmp.Compare(b, a))
+	})
+	var scored []Scored
+	ranking := 0
+	for _, item := range items {
+		if ranking == Top+KeptBeyondTop {
+			break
+		}
+		if candidates(item) == Ranked {
+			ranking++
+		}
+		scored = append(scored, Scored{ItemID: item, Score: scores[item], Plays: inHundredths(plays[item])})
+	}
+	return scored
+}
+
+func yearScoresOf(order []string, years map[string]*yearSums, plays []Play, scores Scoring, candidates func(int64) Eligibility) []YearScores {
+	yearPlays := map[string]map[int64]float64{}
+	for _, p := range plays {
+		year := p.At.UTC().Format(yearLayout)
+		if yearPlays[year] == nil {
+			yearPlays[year] = map[int64]float64{}
+		}
+		yearPlays[year][p.Tally] += p.Plays
+	}
+	scored := make([]YearScores, 0, len(order))
+	for _, year := range order {
+		sums := years[year]
+		means := make(map[int64]float64, len(sums.byItem))
+		for item, sum := range sums.byItem {
+			means[item] = sum / float64(sums.heardMonths)
+		}
+		scored = append(scored, YearScores{Year: year, Scored: kept(means, scores(yearPlays[year]), candidates)})
+	}
+	return scored
+}
+
+func peaksOfKept(s Scores, best map[int64]peak) map[int64]string {
+	peaks := map[int64]string{}
+	for _, m := range s.Months {
+		for _, item := range m.Scored {
+			peaks[item.ItemID] = best[item.ItemID].label
+		}
+	}
+	for _, y := range s.Years {
+		for _, item := range y.Scored {
+			peaks[item.ItemID] = best[item.ItemID].label
+		}
+	}
+	return peaks
+}
+
 func playedBy(plays []Play, now time.Time) []Play {
+	byTime := func(a, b Play) int { return a.At.Compare(b.At) }
+	if slices.IsSortedFunc(plays, byTime) {
+		heard, _ := slices.BinarySearchFunc(plays, now.Add(time.Nanosecond), func(p Play, t time.Time) int { return p.At.Compare(t) })
+		return plays[:heard]
+	}
 	sorted := slices.DeleteFunc(slices.Clone(plays), func(p Play) bool { return p.At.After(now) })
-	slices.SortStableFunc(sorted, func(a, b Play) int { return a.At.Compare(b.At) })
+	slices.SortStableFunc(sorted, byTime)
 	return sorted
 }
 
@@ -193,84 +354,6 @@ func quietnessOf(every []time.Time, ends []monthEnd) map[string]Quietness {
 
 func faded(age, halfLife time.Duration) float64 {
 	return math.Pow(0.5, max(age, 0).Hours()/halfLife.Hours())
-}
-
-func eligibleOf(scores map[int64]float64, ranks func(int64) Eligibility) map[int64]float64 {
-	eligible := map[int64]float64{}
-	for item, score := range scores {
-		if score > 0 && ranks(item) == Ranked {
-			eligible[item] = score
-		}
-	}
-	return eligible
-}
-
-func ranked(scores, plays map[int64]float64) []Standing {
-	items := slices.SortedFunc(maps.Keys(scores), func(a, b int64) int {
-		return cmp.Or(cmp.Compare(scores[b], scores[a]), cmp.Compare(b, a))
-	})
-	top := make([]Standing, 0, min(len(items), Top))
-	for _, item := range items[:min(len(items), Top)] {
-		top = append(top, Standing{ItemID: item, Plays: inHundredths(plays[item])})
-	}
-	return top
-}
-
-func yearsOf(heards []heardMonth, plays []Play, scores Scoring) []Year {
-	sums := map[string]map[int64]float64{}
-	counts := map[string]int{}
-	for _, h := range heards {
-		year := h.label[:len(yearLayout)]
-		if sums[year] == nil {
-			sums[year] = map[int64]float64{}
-		}
-		for item, score := range h.scores {
-			sums[year][item] += score
-		}
-		counts[year]++
-	}
-	yearPlays := map[string]map[int64]float64{}
-	for _, p := range plays {
-		year := p.At.UTC().Format(yearLayout)
-		if yearPlays[year] == nil {
-			yearPlays[year] = map[int64]float64{}
-		}
-		yearPlays[year][p.Tally] += p.Plays
-	}
-	years := []Year{}
-	for _, year := range slices.Sorted(maps.Keys(sums)) {
-		means := map[int64]float64{}
-		for item, sum := range sums[year] {
-			means[item] = sum / float64(counts[year])
-		}
-		years = append(years, Year{Year: year, Top: ranked(means, scores(yearPlays[year]))})
-	}
-	return years
-}
-
-func peaksOf(heards []heardMonth, months []Month, years []Year) map[int64]string {
-	best := map[int64]peak{}
-	for _, h := range heards {
-		for item, score := range h.scores {
-			if score > best[item].score {
-				best[item] = peak{label: h.label, score: score}
-			}
-		}
-	}
-	peaks := map[int64]string{}
-	tops := make([][]Standing, 0, len(months)+len(years))
-	for _, m := range months {
-		tops = append(tops, m.Top)
-	}
-	for _, y := range years {
-		tops = append(tops, y.Top)
-	}
-	for _, top := range tops {
-		for _, s := range top {
-			peaks[s.ItemID] = best[s.ItemID].label
-		}
-	}
-	return peaks
 }
 
 func inHundredths(plays float64) float64 {
