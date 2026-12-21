@@ -85,7 +85,7 @@ func (c *Client) ByISBN(ctx context.Context, isbn13 string) ([]Record, error) {
 	if err != nil {
 		return nil, fmt.Errorf("finna isbn %s: %w", isbn13, err)
 	}
-	return slices.DeleteFunc(records, func(r Record) bool { return !r.hasISBN(isbn13) }), nil
+	return slices.DeleteFunc(records, func(r Record) bool { return !r.HasISBN(isbn13) }), nil
 }
 
 func (c *Client) Search(ctx context.Context, query string) ([]Record, error) {
@@ -134,8 +134,10 @@ func (c *Client) getJSON(ctx context.Context, path string, into any) error {
 	return json.Unmarshal(body, into)
 }
 
-func (r Record) hasISBN(isbn string) bool {
-	return slices.ContainsFunc(r.ISBNs, func(listed string) bool { return reading.ISBNDigits(listed) == isbn })
+func (r Record) HasISBN(isbn13 string) bool {
+	return slices.ContainsFunc(r.ISBNs, func(listed string) bool {
+		return reading.ISBNDigits(listed) == isbn13 || reading.ISBN13(listed) == isbn13
+	})
 }
 
 const (

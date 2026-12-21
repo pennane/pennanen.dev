@@ -244,6 +244,14 @@ func TestByISBNKeepsOnlyRecordsWithThatISBN(t *testing.T) {
 	}
 }
 
+func TestARecordIsFoundByEitherLengthOfItsISBN(t *testing.T) {
+	for listed, want := range map[string]bool{"951-0-18321-0": true, "978-951-0-18321-2 (sid.)": true, "951-0-02911-4": false, "": false} {
+		if got := (finna.Record{ISBNs: []string{listed}}).HasISBN("9789510183212"); got != want {
+			t.Errorf("%q = %v, want %v", listed, got, want)
+		}
+	}
+}
+
 func TestSearchReturnsWhatFinnaFound(t *testing.T) {
 	client := finnaServer(t, func(r *http.Request) {
 		if r.URL.Query().Get("lookfor") != "hobitti tolkien" {
