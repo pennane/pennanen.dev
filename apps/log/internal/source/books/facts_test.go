@@ -894,6 +894,24 @@ func TestAWorkThatHasBeenPublicKeepsItsSlug(t *testing.T) {
 	}
 }
 
+func TestAWorkWhosePublicVersionWasDismissedKeepsItsSlug(t *testing.T) {
+	l := openLibrary(t)
+	l.imports(read("Rikos ja rangaistus", crimeAudioISBN, "Fyodor Dostoevsky"))
+	l.learnsWithoutProblems(strangersToWikidata())
+	l.show("Rikos ja rangaistus")
+	work := l.workOf(l.book("Rikos ja rangaistus")).ID
+	l.dismiss(l.book("Rikos ja rangaistus").ID)
+	if err := l.store.ChangeOverride(l.ctx, work, map[string]any{kind.FieldEnglishTitle: "Crime and Punishment"}); err != nil {
+		t.Fatal(err)
+	}
+
+	l.learnsWithoutProblems(knownCatalogues())
+
+	if got := l.view(work).Slug; got != "rikos-ja-rangaistus" {
+		t.Errorf("the work is at %q", got)
+	}
+}
+
 func TestAPublicSlugWinsWhenWorksFold(t *testing.T) {
 	for _, public := range []string{"The Plague", "Rutto"} {
 		t.Run(public, func(t *testing.T) {

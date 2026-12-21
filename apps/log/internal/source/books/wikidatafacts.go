@@ -2,6 +2,7 @@ package books
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -26,6 +27,9 @@ func (r *factsRun) learnFromWikidata(ctx context.Context) error {
 		return err
 	}
 	if err := r.matchAuthorsAndWorks(ctx, answers); err != nil {
+		return err
+	}
+	if err := r.closeTheLookup(ctx, answers); err != nil {
 		return err
 	}
 	settled, err := r.settleHeldSwaps(ctx, answers)
@@ -199,10 +203,12 @@ func (r *factsRun) matchAuthorsAndWorks(ctx context.Context, answers *wikidataAn
 	for _, workID := range slices.Sorted(maps.Keys(matchedTo)) {
 		r.matchWork(ctx, workID, lib.versionsOf(workID)[0].Title, matchedTo[workID])
 	}
-	return r.closeTheLookup(ctx, answers)
+	return nil
 }
 
 func (r *factsRun) closeTheLookup(ctx context.Context, answers *wikidataAnswers) error {
+	release := r.Store.HoldBooks()
+	defer release()
 	lib, err := r.library(ctx)
 	if err != nil {
 		return err
@@ -250,8 +256,21 @@ func (r *factsRun) matchAuthor(ctx context.Context, author store.Matchable, pers
 
 func (r *factsRun) tellWhatGaveWay(words []store.GivenWay, because string) {
 	for _, word := range words {
-		r.progress.Problem("%s: its %s %v, chosen in the log, gave way to %v, since %s", word.Title, strings.ReplaceAll(word.Field, "_", " "), word.Value, word.To, because)
+		r.progress.Problem("%s: its %s %s, chosen in the log, gave way to %s, since %s", word.Title, strings.ReplaceAll(word.Field, "_", " "), spoken(word.Value), spoken(word.To), because)
 	}
+}
+
+func spoken(value any) string {
+	switch shown := value.(type) {
+	case nil:
+		return "nothing"
+	case []string:
+		if len(shown) == 0 {
+			return "nothing"
+		}
+		return strings.Join(shown, ", ")
+	}
+	return fmt.Sprint(value)
 }
 
 func (r *factsRun) matchWork(ctx context.Context, workID int64, title string, found wikidata.Work) {
