@@ -57,7 +57,7 @@ func (w *BookWriter) StatusOf(ctx context.Context, itemID int64) (StandingStatus
 }
 
 func (w *BookWriter) ChooseEdition(ctx context.Context, bookID int64, edition reading.BookEdition) error {
-	key, err := w.keyOfABook(ctx, bookID)
+	key, err := w.store.keyOfABook(ctx, w.tx, bookID)
 	if err != nil {
 		return err
 	}
@@ -69,10 +69,10 @@ func (w *BookWriter) ChooseEdition(ctx context.Context, bookID int64, edition re
 }
 
 func (w *BookWriter) SetCredits(ctx context.Context, bookID int64, credits reading.BookCredits) error {
-	if reading.Normalized(credits.Main) == "" {
-		return fmt.Errorf("%w: a book's credits need a main author", ErrInvalid)
+	if err := checkCreditedNames(credits); err != nil {
+		return err
 	}
-	versions, err := w.everyVersionBeside(ctx, bookID)
+	versions, err := w.store.everyVersionBeside(ctx, w.tx, bookID)
 	if err != nil {
 		return err
 	}
@@ -89,15 +89,36 @@ func (w *BookWriter) SetCredits(ctx context.Context, bookID int64, credits readi
 	return nil
 }
 
+func checkCreditedNames(credits reading.BookCredits) error {
+	main := reading.Normalized(credits.Main)
+	if main == "" {
+		return fmt.Errorf("%w: a book's credits need a main author", ErrInvalid)
+	}
+	for _, name := range credits.With {
+		if reading.Normalized(name) == main {
+			return fmt.Errorf("%w: %s is credited as main author and as a co-author", ErrInvalid, name)
+		}
+	}
+	return nil
+}
+
 func (w *BookWriter) CreditsOfTheWork(ctx context.Context, bookID int64) ([]reading.BookCredits, error) {
-	versions, err := w.everyVersionBeside(ctx, bookID)
+	return w.store.creditsOfTheWork(ctx, w.tx, bookID)
+}
+
+func (s *Store) CreditsOfTheWork(ctx context.Context, bookID int64) ([]reading.BookCredits, error) {
+	return s.creditsOfTheWork(ctx, s.db, bookID)
+}
+
+func (s *Store) creditsOfTheWork(ctx context.Context, q queryer, bookID int64) ([]reading.BookCredits, error) {
+	versions, err := s.everyVersionBeside(ctx, q, bookID)
 	if err != nil {
 		return nil, err
 	}
 	standing := []reading.BookCredits{}
 	for _, key := range versions {
 		var credits reading.BookCredits
-		found, err := storedData(ctx, w.tx, identityOf(record.SourceBookCredits, key.String()), &credits)
+		found, err := storedData(ctx, q, identityOf(record.SourceBookCredits, key.String()), &credits)
 		if err != nil {
 			return nil, err
 		}
@@ -120,35 +141,35 @@ func (w *BookWriter) knowAuthor(ctx context.Context, name string) error {
 	return w.PutClaim(ctx, id, reading.AuthorName{Name: name})
 }
 
-func (w *BookWriter) everyVersionBeside(ctx context.Context, bookID int64) ([]record.Identity, error) {
-	key, err := w.keyOfABook(ctx, bookID)
+func (s *Store) everyVersionBeside(ctx context.Context, q queryer, bookID int64) ([]record.Identity, error) {
+	key, err := s.keyOfABook(ctx, q, bookID)
 	if err != nil {
 		return nil, err
 	}
-	works, err := w.store.worksOf(ctx, w.tx, bookID)
+	works, err := s.worksOf(ctx, q, bookID)
 	if err != nil || len(works) == 0 {
 		return []record.Identity{key}, err
 	}
-	versions, err := w.store.versionsLoggedThenOldestFirst(ctx, w.tx, works[0])
+	versions, err := s.versionsLoggedThenOldestFirst(ctx, q, works[0])
 	if err != nil {
 		return nil, err
 	}
 	keys := make([]record.Identity, len(versions))
 	for i, version := range versions {
-		if keys[i], err = w.store.keyOf(ctx, w.tx, version); err != nil {
+		if keys[i], err = s.keyOf(ctx, q, version); err != nil {
 			return nil, err
 		}
 	}
 	return keys, nil
 }
 
-func (w *BookWriter) keyOfABook(ctx context.Context, itemID int64) (record.Identity, error) {
-	k, err := lookupKind(ctx, w.tx, itemID)
+func (s *Store) keyOfABook(ctx context.Context, q queryer, itemID int64) (record.Identity, error) {
+	k, err := lookupKind(ctx, q, itemID)
 	if err != nil {
 		return record.Identity{}, err
 	}
 	if k.Name != kind.Book {
 		return record.Identity{}, fmt.Errorf("%w: item %d is a %s, not a book", ErrInvalid, itemID, k.Name)
 	}
-	return w.store.keyOf(ctx, w.tx, itemID)
+	return s.keyOf(ctx, q, itemID)
 }
