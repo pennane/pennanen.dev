@@ -18,11 +18,13 @@ import type {
   Axis,
   Division,
   DismissalChange,
+  EditionPage,
   Entry,
   EntryChange,
   FieldValue,
   InheritedValue,
   Kind,
+  SharedTitles,
   SleeveThumbs,
   StatusChoice,
   Visibility
@@ -42,6 +44,7 @@ import { Compare, compareKeys, type Comparing } from '../_queue/Compare'
 import {
   divisionOf,
   neighboursIn,
+  placingOf,
   ranksIn,
   startSearch,
   type Placement,
@@ -61,6 +64,7 @@ import {
   placeEntry,
   setTakeFieldVisibility
 } from '../actions'
+import { BookEditor } from './BookEditor'
 import styles from './editor.module.css'
 import { SleeveEditor } from './SleeveEditor'
 import { MAX_IMAGE_BYTES, uploadedImageName } from './upload'
@@ -83,7 +87,10 @@ type Writing = 'reading' | 'writing'
 
 const uploadImage = async (file: File) => `${UPLOADED_IMAGE_PREFIX}${await uploadedImageName(file)}`
 
+export type BookSubject = { page: EditionPage; titles: SharedTitles }
+
 export type EntrySubject = {
+  book: BookSubject | undefined
   itemId: number
   title: string
   cover: string | undefined
@@ -100,6 +107,7 @@ export type EntrySubject = {
 
 export const Editor = ({
   subject: {
+    book: initialBook,
     itemId,
     title,
     cover,
@@ -141,7 +149,9 @@ export const Editor = ({
   const [prose, setProse] = useState(entry.prose)
   const [writing, setWriting] = useState<Writing>('reading')
   const [imageProblem, setImageProblem] = useState<string>()
+  const [book, setBook] = useState(initialBook)
   const saves = useSaveQueue()
+  const placing = placingOf(book?.page, itemId)
 
   const save = (label: string, change: EntryChange) => {
     onChange(change)
@@ -280,6 +290,8 @@ export const Editor = ({
         />
       </Section>
 
+      {book && <BookEditor bookId={itemId} book={book} onBook={setBook} />}
+
       {kind.name === ALBUM && (
         <Section label="sleeve">
           <SleeveEditor itemId={itemId} initial={sleeve} enqueue={saves.enqueue} />
@@ -318,6 +330,18 @@ export const Editor = ({
                 : `nothing from ${axis.reading.source}`}
             </p>
           </Section>
+        ) : axis.key === kind.rankedAxis && placing === 'tier-only' ? (
+          <DivisionPicker
+            key={axis.key}
+            label={`${axis.name} · a tier, no place`}
+            divisions={axis.divisions}
+            initial={entry.scores[axis.key]}
+            onSave={(division) =>
+              save(`${axis.name} → ${division ?? 'none'}`, {
+                scores: { [axis.key]: division ?? null }
+              })
+            }
+          />
         ) : axis.key === kind.rankedAxis ? (
           <RankedPicker
             key={axis.key}

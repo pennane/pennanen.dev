@@ -76,3 +76,10 @@
   font-size: 0.8125rem;
   color: light-dark(hsl(0 70% 40%), hsl(0 90% 75%));
 }
+
+.problems {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--foreground-secondary);
+}

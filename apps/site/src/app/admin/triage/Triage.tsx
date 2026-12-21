@@ -21,7 +21,7 @@ import {
 } from '../_queue/card'
 import styles from '../_queue/queue.module.css'
 import { acceptancesOf } from '../_queue/accept'
-import { catalogueOf, type Catalogue } from '../_queue/catalogue'
+import { matchCatalogueOf, type MatchCatalogue } from '../_queue/catalogue'
 import { IGDBSearch } from '../_queue/IGDBSearch'
 import { TMDBSearch } from '../_queue/TMDBSearch'
 import type { TriageCard } from '../_queue/toCard'
@@ -92,6 +92,7 @@ export const Triage = ({
   kindQueues,
   cards,
   ranked: initialRanked,
+  versionsWithoutPlace,
   steamSync,
   matchSync
 }: {
@@ -99,10 +100,11 @@ export const Triage = ({
   kindQueues: KindQueue[]
   cards: TriageCard[]
   ranked: Ranked
+  versionsWithoutPlace: number[]
   steamSync?: SyncReport
   matchSync?: SyncReport
 }) => {
-  const catalogue = catalogueOf(kind)
+  const catalogue = matchCatalogueOf(kind)
   const presets = useMemo(() => prestigeDivisions(kind), [kind])
   const { ranked, place, unplace, searchFrom } = useRanked(initialRanked)
   const [queue, setQueue] = useState(cards)
@@ -172,6 +174,20 @@ export const Triage = ({
     [current, settleTriaged, tagsToAdd, place]
   )
 
+  const commitTier = useCallback(
+    (status: string, division: string) => {
+      if (current?.shape !== 'untriaged') return
+      settleTriaged([triagedAs(current, tagsToAdd)], `${current.title} → ${status}`, () =>
+        changeEntry(current.id, {
+          status,
+          scores: { [PRESTIGE]: division },
+          ...(tagsToAdd.length > 0 ? { addTags: tagsToAdd } : {})
+        })
+      )
+    },
+    [current, settleTriaged, tagsToAdd]
+  )
+
   const dismiss = useCallback(() => {
     if (current?.shape !== 'untriaged') return
     settleTriaged([triagedAs(current, [])], `${current.title} → ${DISMISSED}`, () =>
@@ -182,11 +198,15 @@ export const Triage = ({
   const score = useCallback(
     (status: string, division: string) => {
       if (current?.shape !== 'untriaged') return
+      if (versionsWithoutPlace.includes(current.id)) {
+        commitTier(status, division)
+        return
+      }
       const search = searchFrom(division, current.id)
       if (search.high === 0) commit(status, { division, index: 0 })
       else setStep({ phase: 'compare', status, search })
     },
-    [current, searchFrom, commit]
+    [current, searchFrom, commit, commitTier, versionsWithoutPlace]
   )
 
   const comparing = useMemo<Comparing | undefined>(
@@ -485,7 +505,7 @@ const MatchSearch = ({
   card,
   onMatched
 }: {
-  catalogue: Catalogue
+  catalogue: MatchCatalogue
   card: TriageCard
   onMatched: (label: string, save: () => Promise<unknown>) => void
 }) => (
