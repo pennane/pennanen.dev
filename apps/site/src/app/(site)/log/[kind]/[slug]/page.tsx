@@ -304,8 +304,8 @@ const ByLine = ({ item }: { item: PublicPage }) =>
   ) : null
 
 const Titles = ({ item, shape }: { item: PublicPage; shape: PageShape }) => {
-  const lines = titleLinesOf({ ...item.fields, title: titleOf(item) })
-  if (shape === 'thing')
+  if (shape === 'thing') {
+    const lines = titleLinesOf({ ...item.fields, title: titleOf(item) })
     return (
       <>
         <h1>{titleOf(item)}</h1>
@@ -313,6 +313,7 @@ const Titles = ({ item, shape }: { item: PublicPage; shape: PageShape }) => {
         <ByLine item={item} />
       </>
     )
+  }
   return (
     <BookTitles
       fields={item.fields}

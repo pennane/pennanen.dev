@@ -29,14 +29,16 @@ them, and a correction of an edition must never disturb a rating or a review.
   **read in** it.
 - **Authors** are items of their own kind, linked `by` and `with`, and keyed
   by Wikidata id, or by name until ap matches them. A rule sets an author's
-  status from their books. An author shows once a book of theirs does. With
-  several names the main author is whom Finna or Wikidata gives as the writer.
-  If neither settles it, ap is asked and no author is logged until then.
+  status from their books. An author shows once a book of theirs does, or
+  when ap makes them public. With several names the main author is whom Finna
+  or Wikidata gives as the writer. If neither settles it, the book is logged
+  and listed under `/admin/books/unclear-authors` for ap to name.
 - A **book site** is a reader: one small module turns its file into a neutral
   shape, and everything after is shared. StoryGraph's CSV is the first. A
-  book is found again by ISBN, then by title and a shared author, then as
-  the work of a row that went missing. A step counts only when exactly one
-  book fits. Probable swaps and unclear rows are held back and reported.
+  book is recognised by the exact row first, then by ISBN, then by title
+  with a shared author, then as a swap of editions. A step counts only when
+  exactly one book fits. Probable swaps and rows that fit several books are
+  held back and reported.
 - A version's **book edition** is **guessed** from the first import, which
   supplies the title and format and hides the rest, or **chosen** by ap. The
   newest word wins ([ADR 7](./0007-proposals-and-the-newest-word.md)); a
@@ -46,7 +48,8 @@ them, and a correction of an edition must never disturb a rating or a review.
 - Titles come in three: the version's, the work's English one and its
   original, with the first year. A title equal to one already shown is
   left out. Films and series use the same lines.
-- Lookups run after an import or an add, never while a page is served.
+- Lookups run after an import, an add, an edition change, a held-row answer,
+  nightly at 4am, and by hand. Never while a page is served.
 
 ## Measured
 

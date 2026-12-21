@@ -71,7 +71,7 @@ Admin routes need `Authorization: Bearer $LOG_ADMIN_TOKEN`.
 | `PUT /admin/books/{id}/main` | makes the book its work's main version: the old one leaves the ranking, this one joins the bottom of its tier; answers as GET edition |
 | `PUT /admin/books/{id}/contents` | the whole list, `[{bookId}, {title}]`; a title alone is a known work (an existing one of that title with a shared author, else a new one) and never an entry; answers as GET edition |
 | `PUT /admin/books/{id}/read-in` | `{bookId}`: the collection the book was read in; `DELETE` clears it; a book's own work or a loop is 422 (also for contents); answers as GET edition |
-| `GET`/`POST /admin/sync/book-facts` | ask Finna, Wikidata and Open Library about the books: status / start; an import and a held-row answer start it too |
+| `GET`/`POST /admin/sync/book-facts` | ask Finna, Wikidata and Open Library about the books: status / start; an import, an add, an edition change and a held-row answer start it too, and so does 4am each night |
 | `GET /admin/spotify` | `{connection}`: `not-configured`, `not-connected` or `connected` |
 | `GET /admin/spotify/authorize?redirect_uri=&state=` | `{url}` to send the browser to on Spotify |
 | `POST /admin/spotify/connect` | `{code, redirectUri}`; 204 once connected, 400 with Spotify's text when it refuses the code |

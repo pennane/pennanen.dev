@@ -179,8 +179,9 @@ The public album turns it when it has both photos, shows the front still when
 it has one, and shows the cover when it has none.
 
 **Sleeve photo** — one of an album's two sleeve photos, front or back, or a
-book's or an author's front: an ap record, kept as the original in the originals bucket and as an 800 px display
-size in the images bucket. The record holds only their names.
+book's or an author's front: an ap record, kept as the original in the
+originals bucket and as an 800 px display size in the images bucket. The
+record holds only their names.
 
 **Images bucket** — the public R2 bucket of every image a page shows, apart
 from the backups bucket. Images are named by a hash of their content and shown
@@ -456,7 +457,7 @@ word wins.
 a reader into one neutral shape.
 
 **held row** — an import row left out of the log until ap answers: a probable
-swap of editions, an unclear main author, or a row that fits several books.
+swap of editions, or a row that fits several books.
 
 **reading list** — the wanted works, public at `/log/book/to-read`, newest
 wanted first, with no rating, place or edition details.
