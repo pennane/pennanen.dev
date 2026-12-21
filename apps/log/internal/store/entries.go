@@ -29,14 +29,25 @@ func (s *Store) ChangeEntries(ctx context.Context, itemIDs []int64, change Entry
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
+	if change.Status != nil || change.Visibility != nil || change.Dismissal != nil {
+		if err := s.fixWorkSlugsBeforeHiding(ctx, itemIDs); err != nil {
+			return err
+		}
+	}
+	if err := s.inTx(ctx, func(tx *sql.Tx) error {
 		for _, id := range itemIDs {
-			if err := changeEntry(ctx, tx, axes, settings, id, change); err != nil {
+			if err := s.changeEntry(ctx, tx, axes, settings, id, change); err != nil {
 				return fmt.Errorf("item %d: %w", id, err)
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	if change.Status != nil || change.Dismissal != nil {
+		s.proposeFollowing(context.WithoutCancel(ctx), itemIDs)
+	}
+	return nil
 }
 
 func normalizedChange(change EntryChange) (EntryChange, error) {
@@ -85,7 +96,7 @@ func normalizedTags(tags []string) ([]string, error) {
 	return out, nil
 }
 
-func changeEntry(ctx context.Context, tx *sql.Tx, axes Axes, settings map[string]KindSettings, itemID int64, change EntryChange) error {
+func (s *Store) changeEntry(ctx context.Context, tx *sql.Tx, axes Axes, settings map[string]KindSettings, itemID int64, change EntryChange) error {
 	k, err := lookupKind(ctx, tx, itemID)
 	if err != nil {
 		return err
@@ -131,6 +142,11 @@ func changeEntry(ctx context.Context, tx *sql.Tx, axes Axes, settings map[string
 	}
 	for axis, division := range change.Scores {
 		if err := setScore(ctx, tx, k, itemID, axis, division); err != nil {
+			return err
+		}
+	}
+	if len(change.Scores) > 0 {
+		if err := s.rankOnlyTheMainVersionBeside(ctx, tx, k, itemID); err != nil {
 			return err
 		}
 	}

@@ -23,6 +23,9 @@ export const TMDBSearch = ({
   onPick: (result: TMDBResult) => void
   nothingFits?: (query: string) => React.ReactNode
 }) => {
-  const search = useCallback((query: string) => searchTMDB(tmdbType, query), [tmdbType])
+  const search = useCallback(
+    async (query: string) => ({ results: await searchTMDB(tmdbType, query), problems: [] }),
+    [tmdbType]
+  )
   return <CatalogueSearch catalogue="tmdb" search={search} shown={shownEntry} {...props} />
 }

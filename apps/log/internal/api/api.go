@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/images"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/finna"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/igdb"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/letterboxd"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/openlibrary"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/spotify"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/syncs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/tmdb"
@@ -33,6 +35,8 @@ type Server struct {
 	Backup         func(ctx context.Context) (string, error)
 	Images         *images.Bucket
 	Readiness      Readiness
+	Finna          *finna.Client
+	OpenLibrary    *openlibrary.Client
 }
 
 func (s *Server) Handler() http.Handler {
@@ -44,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /public/items", s.whenServing(s.publicItems))
 	mux.HandleFunc("GET /public/items/{kind}/{slug}", s.whenServing(s.publicItem))
 	mux.HandleFunc("GET /public/kinds/{kind}", s.whenServing(s.publicKind))
+	mux.HandleFunc("GET /public/kinds/{kind}/to-read", s.whenServing(s.publicToRead))
 	mux.HandleFunc("GET /public/presentation", s.whenServing(s.publicPresentation))
 	mux.HandleFunc("GET /images/{name}", s.serveImage)
 
@@ -83,6 +88,22 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("GET /admin/sync/{name}", s.syncReport)
 	admin.HandleFunc("POST /admin/sync/{name}", s.startSync)
 	admin.HandleFunc("POST /admin/letterboxd/export", s.importLetterboxdExport)
+	admin.HandleFunc("POST /admin/books/import/{site}", s.importBooks)
+	admin.HandleFunc("GET /admin/books/held", s.heldBooks)
+	admin.HandleFunc("POST /admin/books/held/{id}", s.answerHeldBook)
+	admin.HandleFunc("GET /admin/books/unclear-authors", s.unclearAuthors)
+	admin.HandleFunc("PUT /admin/books/{id}/credits", s.putBookCredits)
+	admin.HandleFunc("GET /admin/books/unchecked-titles", s.uncheckedTitles)
+	admin.HandleFunc("POST /admin/books/{id}/titles/accept", s.acceptTitles)
+	admin.HandleFunc("GET /admin/books/search", s.searchBooks)
+	admin.HandleFunc("POST /admin/items/from-book", s.addBook)
+	admin.HandleFunc("GET /admin/books/{id}/edition", s.bookEdition)
+	admin.HandleFunc("PUT /admin/books/{id}/edition", s.chooseBookEdition)
+	admin.HandleFunc("PUT /admin/books/{id}/work", s.decideBookWork)
+	admin.HandleFunc("PUT /admin/books/{id}/main", s.makeMainVersion)
+	admin.HandleFunc("PUT /admin/books/{id}/contents", s.setBookContents)
+	admin.HandleFunc("PUT /admin/books/{id}/read-in", s.setReadIn)
+	admin.HandleFunc("DELETE /admin/books/{id}/read-in", s.clearReadIn)
 	admin.HandleFunc("GET /admin/spotify", s.spotifyConnection)
 	admin.HandleFunc("GET /admin/spotify/authorize", s.spotifyAuthorize)
 	admin.HandleFunc("POST /admin/spotify/connect", s.spotifyConnect)
@@ -122,7 +143,7 @@ func (s *Server) kinds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kinds := []adminKind{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		k.StatusesShown = settings[k.Name].StatusesShown
 		used := store.Axes{}
 		for _, key := range settings[k.Name].Axes {
@@ -145,7 +166,7 @@ func (s *Server) putAxes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putKindSettings(w http.ResponseWriter, r *http.Request) {
-	k, known := kind.Get(r.PathValue("kind"))
+	k, known := kind.GetListed(r.PathValue("kind"))
 	if !known {
 		respond(w, 0, nil, store.ErrNotFound)
 		return
@@ -253,7 +274,12 @@ func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.mutated(w, s.Store.DeleteItem(r.Context(), id))
+	release, err := s.Store.HoldBooksIfOneOfThem(r.Context(), id)
+	defer release()
+	if err == nil {
+		err = s.Store.DeleteItem(r.Context(), id)
+	}
+	s.mutated(w, err)
 }
 
 func (s *Server) changeFields(w http.ResponseWriter, r *http.Request) {
@@ -262,7 +288,12 @@ func (s *Server) changeFields(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readJSON(w, r, &changes) {
 		return
 	}
-	s.mutatedItem(w, r, id, s.Store.ChangeOverride(r.Context(), id, changes))
+	release, err := s.Store.HoldBooksIfOneOfThem(r.Context(), id)
+	defer release()
+	if err == nil {
+		err = s.Store.ChangeOverride(r.Context(), id, changes)
+	}
+	s.mutatedItem(w, r, id, err)
 }
 
 func (s *Server) changeEntry(w http.ResponseWriter, r *http.Request) {
@@ -271,7 +302,12 @@ func (s *Server) changeEntry(w http.ResponseWriter, r *http.Request) {
 	if !ok || !readJSON(w, r, &change) {
 		return
 	}
-	s.mutatedItem(w, r, id, s.Store.ChangeEntry(r.Context(), id, change))
+	release, err := s.Store.HoldBooksIfOneOfThem(r.Context(), id)
+	defer release()
+	if err == nil {
+		err = s.Store.ChangeEntry(r.Context(), id, change)
+	}
+	s.mutatedItem(w, r, id, err)
 }
 
 func (s *Server) changeEntries(w http.ResponseWriter, r *http.Request) {
@@ -282,7 +318,12 @@ func (s *Server) changeEntries(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	s.mutated(w, s.Store.ChangeEntries(r.Context(), body.ItemIDs, body.Change))
+	release, err := s.Store.HoldBooksIfAnyOfThem(r.Context(), body.ItemIDs)
+	defer release()
+	if err == nil {
+		err = s.Store.ChangeEntries(r.Context(), body.ItemIDs, body.Change)
+	}
+	s.mutated(w, err)
 }
 
 func (s *Server) addRelation(w http.ResponseWriter, r *http.Request) {

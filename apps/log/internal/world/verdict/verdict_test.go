@@ -30,6 +30,19 @@ var claimFixtures = []claimFixture{
 	{"series", record.SourceTMDBSeries, `{"id": 1, "name": "Show", "first_air_date": "2020-01-01", "number_of_seasons": 3, "number_of_episodes": 30, "vote_average": 7.5, "vote_count": 5, "genres": [{"name": "Drama"}]}`},
 	{"artist", record.SourceSpotifyArtist, `{"id": "a1", "name": "Daft Punk", "genres": null, "popularity": 80, "followers": {"total": 9000000}, "external_urls": {"spotify": "https://open.spotify.com/artist/a1"}, "images": []}`},
 	{"album", record.SourceSpotifyAlbum, `{"id": "b1", "name": "Discovery", "artists": [{"name": "Daft Punk"}], "release_date": "2001-03-12", "album_type": "album", "total_tracks": 14, "label": "Virgin", "genres": ["house"], "popularity": 70, "external_urls": {"spotify": "https://open.spotify.com/album/b1"}, "images": []}`},
+	{"book", record.SourceStoryGraph, `{"title": "Rutto", "isbn": "9789511111111", "format": "print", "authors": ["Albert Camus"]}`},
+	{"book", record.SourceStoryGraphTake, `{"shelf": "read", "shelfSince": "2026-12-20", "rating": 4.25, "review": "r", "lastRead": "2026-12-19", "dateAdded": "2026-01-02"}`},
+	{"book", record.SourceBookEdition, `{"title": "Rutto", "translators": ["Juha Mannerkorpi"], "publisher": "Otava", "year": "1948", "pages": 299, "language": "fi", "chosenOn": "finna"}`},
+	{"book", record.SourceBookCredits, `{"main": "Albert Camus", "with": ["Someone Else"], "settledBy": "import"}`},
+	{"book", record.SourceBookVersion, `{"work": "book-work:w1", "contains": ["book-work:w2"], "readIn": "storygraph:k2"}`},
+	{"book", record.SourceFinna, `{"id": "helmet.1", "title": "Rutto", "isbns": ["9789511111111"]}`},
+	{"work", record.SourceBookWork, `{"title": "Rutto"}`},
+	{"work", record.SourceMainVersion, `{"book": "storygraph:k1", "chosenBy": "first-rating"}`},
+	{"work", record.SourceWikidata, `{"englishTitle": "The Plague", "originalTitle": "La peste", "firstYear": "1947"}`},
+	{"work", record.SourceFinnaTitle, `{"originalTitle": "La peste"}`},
+	{"work", record.SourceOpenLibrary, `{"firstYear": "1948"}`},
+	{"author", record.SourceAuthorName, `{"name": "Albert Camus"}`},
+	{"author", record.SourceWikidataAuthor, `{"name": "Albert Camus", "born": "1913-11-07", "died": "1960-01-04", "country": "France"}`},
 }
 
 func TestAStoredReadingDecidesLikeTheClaim(t *testing.T) {

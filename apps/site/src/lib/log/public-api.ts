@@ -68,7 +68,49 @@ const partsSchema = z
   .nullish()
   .transform((parts) => parts ?? undefined)
 
+const optionalText = z
+  .string()
+  .nullish()
+  .transform((text) => text || undefined)
+
 const wholeSchema = z.object({ kind: z.string(), slug: z.string(), title: z.string() })
+
+const namedSchema = z.object({
+  kind: z.string(),
+  slug: optionalText,
+  anchor: optionalText,
+  title: z.string()
+})
+
+const takesSchema = z
+  .array(z.object({ source: z.string(), values: z.record(z.unknown()), fetchedAt: z.string() }))
+  .nullish()
+  .transform((takes) => takes ?? [])
+
+const sleeveSchema = z
+  .object({ front: z.string().optional(), back: z.string().optional() })
+  .nullish()
+  .transform((sleeve) => sleeve ?? {})
+
+const versionSchema = z.object({
+  anchor: z.string(),
+  fields: z
+    .record(z.unknown())
+    .nullish()
+    .transform((fields) => fields ?? {}),
+  status: z.string(),
+  scores: scoresSchema,
+  rank: rankSchema,
+  blurb: z.string(),
+  prose: z
+    .string()
+    .nullish()
+    .transform((prose) => prose ?? ''),
+  takes: takesSchema,
+  sleeve: sleeveSchema
+})
+
+const contentSchema = z.object({ title: z.string(), slug: optionalText })
 
 const pressingSchema = z.object({
   link: z.string(),
@@ -128,10 +170,7 @@ const publicItemSchema = z.object({
     .number()
     .nullish()
     .transform((words) => words ?? 0),
-  takes: z
-    .array(z.object({ source: z.string(), values: z.record(z.unknown()), fetchedAt: z.string() }))
-    .nullish()
-    .transform((takes) => takes ?? []),
+  takes: takesSchema,
   parts: partsSchema,
   pressings: z
     .array(pressingSchema)
@@ -141,19 +180,28 @@ const publicItemSchema = z.object({
     .array(editionSchema)
     .nullish()
     .transform((editions) => editions ?? []),
-  sleeve: z
-    .object({ front: z.string().optional(), back: z.string().optional() })
-    .nullish()
-    .transform((sleeve) => sleeve ?? {}),
+  sleeve: sleeveSchema,
   playHistory: playHistorySchema,
   partOf: wholeSchema.nullish().transform((whole) => whole ?? undefined)
 })
 
 const publicPageSchema = publicItemSchema.extend({
   by: z
-    .array(wholeSchema)
+    .array(namedSchema)
     .nullish()
     .transform((by) => by ?? []),
+  versions: z
+    .array(versionSchema)
+    .nullish()
+    .transform((versions) => versions ?? []),
+  contents: z
+    .array(contentSchema)
+    .nullish()
+    .transform((contents) => contents ?? []),
+  alsoIn: z
+    .array(namedSchema)
+    .nullish()
+    .transform((alsoIn) => alsoIn ?? []),
   works: z
     .array(
       z.object({
@@ -202,8 +250,23 @@ const publicKindSchema = z.object({
   shown: z.number(),
   untriaged: z.number(),
   timeline: timelineSchema.optional().catch(undefined),
-  genres: genreTreeSchema.optional().catch(undefined)
+  genres: genreTreeSchema.optional().catch(undefined),
+  toRead: z.number().catch(0)
 })
+
+const wantedBookSchema = z.object({
+  fields: z
+    .record(z.unknown())
+    .nullish()
+    .transform((fields) => fields ?? {}),
+  by: z
+    .array(z.object({ title: z.string(), slug: optionalText }))
+    .nullish()
+    .transform((by) => by ?? []),
+  known: wholeSchema.nullish().transform((whole) => whole ?? undefined)
+})
+
+const readingListSchema = z.object({ items: z.array(wantedBookSchema) })
 
 export type ListeningWant = 'listening' | 'none'
 
@@ -217,6 +280,14 @@ export type PublicItem = z.infer<typeof publicItemSchema>
 export type PublicPage = z.infer<typeof publicPageSchema>
 
 export type PublicWorks = PublicPage['works'][number]
+
+export type PublicVersion = PublicPage['versions'][number]
+
+export type WantedBook = z.infer<typeof wantedBookSchema>
+
+export type PublicNamed = PublicPage['by'][number]
+
+export type PublicContent = PublicPage['contents'][number]
 
 export type PublicParts = NonNullable<PublicItem['parts']>
 
@@ -359,6 +430,12 @@ export const logPublic = {
     )
     if (!response.ok) throw failure(response)
     return publicKindSchema.parse(await response.json())
+  },
+  toRead: async (kind: string) => {
+    const response = await fetchPublic(`/public/kinds/${encodeURIComponent(kind)}/to-read`)
+    if (response.status === NOT_FOUND) return undefined
+    if (!response.ok) throw failure(response)
+    return readingListSchema.parse(await response.json()).items
   },
   items: (kind: string, page = 1) =>
     itemsAmong(kind, 'listed', LISTED_AT_MOST, (page - 1) * LISTED_AT_MOST),

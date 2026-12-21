@@ -19,6 +19,7 @@ import { changeEntry, openEntry } from '../actions'
 import { useRanked } from '../_queue/Compare'
 import { ranksIn, toRanked, type Placement, type Rival } from '../_queue/placing'
 import { Editor, type EntrySubject } from './Editor'
+import { isPlainClick } from './plainClick'
 import styles from './entries.module.css'
 import { VISIBILITY_LABELS, VisibilitySwitch } from './VisibilitySwitch'
 
@@ -75,9 +76,6 @@ const applyChange = (entry: ListedEntry, change: EntryChange): ListedEntry => ({
   ]
 })
 
-const isPlainClick = (event: React.MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
-
 const syncUrl = (params: Record<string, string | undefined>) => {
   const url = new URL(window.location.href)
   for (const [name, value] of Object.entries(params)) {
@@ -108,7 +106,6 @@ export const Entries = ({
   const [panel, setPanel] = useState<Panel>(
     initiallyOpen === undefined ? CLOSED : { state: 'loading', id: initiallyOpen }
   )
-  const statusesShown = kind.statusesShown
 
   const choose = (change: Partial<Filter>) => {
     const next = { ...filter, ...change }
@@ -259,7 +256,7 @@ export const Entries = ({
                 </div>
                 <VisibilitySwitch
                   visibility={entry.visibility}
-                  presence={presenceOf(entry, statusesShown)}
+                  presence={presenceOf(entry, kind)}
                   onChange={(visibility) => changeVisibility(entry, visibility)}
                 />
               </li>
@@ -287,6 +284,7 @@ export const Entries = ({
             ranked={ranked}
             onChange={(change) => patchEntry(panel.id, change)}
             onPlace={placeEntry}
+            onOpen={(id) => showPanel({ state: 'loading', id })}
             onRematched={(subject) => {
               if (subject.kind !== kind.name) {
                 window.location.assign(`/admin/entries?kind=${subject.kind}&open=${subject.itemId}`)

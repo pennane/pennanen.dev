@@ -1,9 +1,12 @@
 package kind
 
 const (
-	LinkBy     = "by"
-	LinkWith   = "with"
-	LinkPartOf = "part-of"
+	LinkBy        = "by"
+	LinkWith      = "with"
+	LinkPartOf    = "part-of"
+	LinkVersionOf = "version-of"
+	LinkContains  = "contains"
+	LinkReadIn    = "read-in"
 )
 
 type Order string
@@ -22,6 +25,9 @@ var linkTypes = []LinkType{
 	{Name: LinkBy, Order: Unordered},
 	{Name: LinkWith, Order: Unordered},
 	{Name: LinkPartOf, Order: Ordered},
+	{Name: LinkVersionOf, Order: Unordered},
+	{Name: LinkContains, Order: Unordered},
+	{Name: LinkReadIn, Order: Unordered},
 }
 
 func LinkTypeOf(name string) (LinkType, bool) {

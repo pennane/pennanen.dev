@@ -68,6 +68,7 @@ const QUEUES = [
   { href: '/admin/rate', label: 'rate' },
   { href: '/admin/add', label: 'add' },
   { href: '/admin/entries', label: 'entries' },
+  { href: '/admin/books', label: 'books' },
   { href: '/admin/order', label: 'order' },
   { href: '/admin/settings', label: 'settings' }
 ] as const

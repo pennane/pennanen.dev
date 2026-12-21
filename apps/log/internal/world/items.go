@@ -157,7 +157,7 @@ func (s *settling) keptOf(items []int64) (int64, error) {
 	return items[0], nil
 }
 
-var foldingSources = []string{record.SourceSpotifyRelease, record.SourceDiscogsRelease, record.SourceDiscogsArtist}
+var foldingSources = []string{record.SourceSpotifyRelease, record.SourceDiscogsRelease, record.SourceDiscogsArtist, record.SourceWikidata, record.SourceWikidataAuthor}
 
 func foldableGroup(g []record.Identity) bool {
 	return slices.ContainsFunc(g, func(id record.Identity) bool { return slices.Contains(foldingSources, id.Source) })
@@ -182,13 +182,7 @@ func (s *settling) fold(target, folded int64) error {
 		`UPDATE item_identity SET item_id = ? WHERE item_id = ?`, target, folded); err != nil {
 		return err
 	}
-	var foldedSlug string
-	if err := s.q.QueryRowContext(s.ctx,
-		`DELETE FROM item WHERE id = ? RETURNING slug`, folded).Scan(&foldedSlug); err != nil {
-		return err
-	}
-	if _, err := s.q.ExecContext(s.ctx,
-		`UPDATE item SET slug = ?1 WHERE id = ?2 AND length(slug) > length(?1)`, foldedSlug, target); err != nil {
+	if err := s.foldAddress(target, folded); err != nil {
 		return err
 	}
 	delete(s.touched, folded)
@@ -225,7 +219,7 @@ func (s *settling) create(g []record.Identity) error {
 	if err != nil {
 		return err
 	}
-	result, err := s.q.ExecContext(s.ctx, `INSERT INTO item (kind, slug) VALUES (?, ?)`, kindName, slug)
+	result, err := s.q.ExecContext(s.ctx, `INSERT INTO item (kind, slug, slug_standing) VALUES (?, ?, ?)`, kindName, slug, standingOfANewSlug(kindName))
 	if err != nil {
 		return err
 	}
@@ -484,27 +478,6 @@ func (w *World) Seed(ctx context.Context, q record.Queryer, itemID int64, ids []
 		}
 	}
 	return nil
-}
-
-var reservedSlugs = []string{"page"}
-
-func FreeSlug(ctx context.Context, q record.Queryer, kindName, base string) (string, error) {
-	for attempt := 1; ; attempt++ {
-		slug := base
-		if attempt > 1 {
-			slug = fmt.Sprintf("%s-%d", base, attempt)
-		}
-		if slices.Contains(reservedSlugs, slug) {
-			continue
-		}
-		var taken int
-		if err := q.QueryRowContext(ctx, `SELECT count(*) FROM item WHERE kind = ? AND slug = ?`, kindName, slug).Scan(&taken); err != nil {
-			return "", err
-		}
-		if taken == 0 {
-			return slug, nil
-		}
-	}
 }
 
 func Slugify(title string) string {

@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useState } from 'react'
-import { SLEEVE_SIDES, type SleeveSide, type SleeveThumbs } from '../../../lib/log/types'
+import type { SleeveSide, SleeveThumbs } from '../../../lib/log/types'
 import { removeSleevePhoto, setSleevePhoto } from '../actions'
 import styles from './editor.module.css'
 import { MAX_IMAGE_BYTES, uploadedSleevePhoto } from './upload'
@@ -11,10 +11,12 @@ const THUMB_SIZE = 800
 
 export const SleeveEditor = ({
   itemId,
+  sides,
   initial,
   enqueue
 }: {
   itemId: number
+  sides: readonly SleeveSide[]
   initial: SleeveThumbs
   enqueue: (label: string, run: () => Promise<unknown>) => void
 }) => {
@@ -38,7 +40,7 @@ export const SleeveEditor = ({
   return (
     <>
       <div className={styles.sleeve}>
-        {SLEEVE_SIDES.map((side) => (
+        {sides.map((side) => (
           <figure key={side} className={styles.sleeveSide}>
             {sleeve[side] ? (
               <Image

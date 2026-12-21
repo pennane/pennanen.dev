@@ -52,6 +52,7 @@ type Prepared struct {
 
 type Proposer struct {
 	Source  string
+	Follows string
 	Propose func(ctx context.Context, q record.Queryer) ([]Proposal, error)
 	Measure func(ctx context.Context, q record.Queryer, w Weighing) ([]Measure, error)
 	Prepare func(ctx context.Context, q record.Queryer, w Weighing) (Prepared, error)

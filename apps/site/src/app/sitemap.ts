@@ -38,7 +38,15 @@ export default async function sitemap() {
       lastModified: formatDateForSitemap(new Date(item.updatedAt))
     }))
 
-  const logRoutes = ['/log', ...kinds.map((kind) => `/log/${kind}`)]
+  const withReadingList = (
+    await Promise.all(kinds.map(async (kind) => ({ kind, counted: await logPublic.kind(kind) })))
+  ).filter(({ counted }) => counted.toRead > 0)
+
+  const logRoutes = [
+    '/log',
+    ...kinds.map((kind) => `/log/${kind}`),
+    ...withReadingList.map(({ kind }) => `/log/${kind}/to-read`)
+  ]
 
   const routes = ['', '/uncurated', '/entries', '/projects', ...logRoutes].map((route) => ({
     url: `${baseUrl}${route}`,

@@ -18,15 +18,18 @@ import type {
   Axis,
   Division,
   DismissalChange,
+  EditionPage,
   Entry,
   EntryChange,
   FieldValue,
   InheritedValue,
   Kind,
+  SharedTitles,
   SleeveThumbs,
   StatusChoice,
   Visibility
 } from '../../../lib/log/types'
+import { SLEEVE_SIDES_OF } from '../../../lib/log/types'
 import {
   DECIDED_BY_NOBODY,
   SET_BY_AP,
@@ -42,6 +45,7 @@ import { Compare, compareKeys, type Comparing } from '../_queue/Compare'
 import {
   divisionOf,
   neighboursIn,
+  placingOf,
   ranksIn,
   startSearch,
   type Placement,
@@ -61,6 +65,7 @@ import {
   placeEntry,
   setTakeFieldVisibility
 } from '../actions'
+import { BookEditor } from './BookEditor'
 import styles from './editor.module.css'
 import { SleeveEditor } from './SleeveEditor'
 import { MAX_IMAGE_BYTES, uploadedImageName } from './upload'
@@ -83,7 +88,10 @@ type Writing = 'reading' | 'writing'
 
 const uploadImage = async (file: File) => `${UPLOADED_IMAGE_PREFIX}${await uploadedImageName(file)}`
 
+export type BookSubject = { page: EditionPage; titles: SharedTitles }
+
 export type EntrySubject = {
+  book: BookSubject | undefined
   itemId: number
   title: string
   cover: string | undefined
@@ -100,6 +108,7 @@ export type EntrySubject = {
 
 export const Editor = ({
   subject: {
+    book: initialBook,
     itemId,
     title,
     cover,
@@ -118,6 +127,7 @@ export const Editor = ({
   onClose,
   onChange,
   onPlace,
+  onOpen,
   onRematched
 }: {
   subject: EntrySubject
@@ -127,6 +137,7 @@ export const Editor = ({
   onClose: () => void
   onChange: (change: EntryChange) => void
   onPlace: (rival: Rival, placement: Placement) => void
+  onOpen: (itemId: number) => void
   onRematched: (subject: EntrySubject) => void
 }) => {
   const [status, setStatus] = useState(entry.status)
@@ -141,14 +152,17 @@ export const Editor = ({
   const [prose, setProse] = useState(entry.prose)
   const [writing, setWriting] = useState<Writing>('reading')
   const [imageProblem, setImageProblem] = useState<string>()
+  const [book, setBook] = useState(initialBook)
   const saves = useSaveQueue()
+  const placing = placingOf(book?.page, itemId)
+  const sleeveSides = SLEEVE_SIDES_OF[kind.name]
 
   const save = (label: string, change: EntryChange) => {
     onChange(change)
     saves.enqueue(label, () => changeEntry(itemId, change))
   }
 
-  const presence = presenceOf({ status, visibility }, kind.statusesShown)
+  const presence = presenceOf({ status, visibility }, kind)
 
   const saveProse = (markdown: string) => {
     if (markdown === prose) return
@@ -280,9 +294,16 @@ export const Editor = ({
         />
       </Section>
 
-      {kind.name === ALBUM && (
-        <Section label="sleeve">
-          <SleeveEditor itemId={itemId} initial={sleeve} enqueue={saves.enqueue} />
+      {book && <BookEditor bookId={itemId} book={book} onBook={setBook} onOpen={onOpen} />}
+
+      {sleeveSides && (
+        <Section label={kind.name === ALBUM ? 'sleeve' : 'photo'}>
+          <SleeveEditor
+            itemId={itemId}
+            sides={sleeveSides}
+            initial={sleeve}
+            enqueue={saves.enqueue}
+          />
         </Section>
       )}
 
@@ -318,6 +339,18 @@ export const Editor = ({
                 : `nothing from ${axis.reading.source}`}
             </p>
           </Section>
+        ) : axis.key === kind.rankedAxis && placing === 'tier-only' ? (
+          <DivisionPicker
+            key={axis.key}
+            label={`${axis.name} · a tier, no place`}
+            divisions={axis.divisions}
+            initial={entry.scores[axis.key]}
+            onSave={(division) =>
+              save(`${axis.name} → ${division ?? 'none'}`, {
+                scores: { [axis.key]: division ?? null }
+              })
+            }
+          />
         ) : axis.key === kind.rankedAxis ? (
           <RankedPicker
             key={axis.key}

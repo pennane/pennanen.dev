@@ -31,6 +31,19 @@ var claimReaders = map[string]readClaim{
 	record.SourceDiscogsRelease:    readDiscogsRelease,
 	record.SourceDiscogsArtist:     readDiscogsArtist,
 	record.SourceDiscogsTake:       readDiscogsTake,
+	record.SourceStoryGraph:        readBookSiteRow,
+	record.SourceStoryGraphTake:    readBookSiteTake,
+	record.SourceBookEdition:       readBookEdition,
+	record.SourceBookCredits:       readBookCredits,
+	record.SourceBookVersion:       readBookVersion,
+	record.SourceMainVersion:       readMainVersion,
+	record.SourceBookWork:          readBookWork,
+	record.SourceFinna:             readFinnaRecord,
+	record.SourceFinnaTitle:        readFinnaTitle,
+	record.SourceOpenLibrary:       readOpenLibraryWork,
+	record.SourceWikidata:          readWikidataWork,
+	record.SourceAuthorName:        readAuthorName,
+	record.SourceWikidataAuthor:    readWikidataAuthor,
 }
 
 func Reads(source string) bool {
@@ -46,7 +59,7 @@ func Read(source string, raw json.RawMessage) (map[string]any, error) {
 	return read(raw)
 }
 
-const ReadersVersion = 11
+const ReadersVersion = 12
 
 type Reading struct {
 	Source     string

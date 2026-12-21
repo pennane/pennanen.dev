@@ -75,6 +75,10 @@ func (s *Server) placeEntry(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	err := s.Store.Place(r.Context(), id, body.Division, body.Index)
+	release, err := s.Store.HoldBooksIfOneOfThem(r.Context(), id)
+	defer release()
+	if err == nil {
+		err = s.Store.Place(r.Context(), id, body.Division, body.Index)
+	}
 	respond(w, http.StatusNoContent, nil, err)
 }

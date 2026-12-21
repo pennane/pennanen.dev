@@ -1,10 +1,10 @@
 import { requireAdmin } from '../../../lib/admin/require-admin'
 import { logAdmin } from '../../../lib/log/admin-api'
-import type { Kind } from '../../../lib/log/types'
-import { catalogueOf } from '../_queue/catalogue'
+import type { ItemView, Kind } from '../../../lib/log/types'
+import { matchCatalogueOf } from '../_queue/catalogue'
 import { QueueHeader } from '../_queue/card'
 import styles from '../_queue/queue.module.css'
-import { toRanked } from '../_queue/placing'
+import { placingOf, toRanked } from '../_queue/placing'
 import { byOrder, toCard } from '../_queue/toCard'
 import { STEAM_SYNC, IGDB_MATCH } from '../../../lib/log/syncs'
 import { Triage, type KindQueue } from './Triage'
@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic'
 
 const UNTRIAGED = 'untriaged'
 const GAME = 'game'
+const BOOK = 'book'
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
@@ -22,10 +23,21 @@ const single = (value: string | string[] | undefined) =>
 const queueOf = async (kind: Kind) => {
   const [untriaged, needingMatch] = await Promise.all([
     kind.statuses.includes(UNTRIAGED) ? logAdmin.items({ kind: kind.name, status: UNTRIAGED }) : [],
-    catalogueOf(kind) ? logAdmin.items({ kind: kind.name, needs: 'match' }) : []
+    matchCatalogueOf(kind) ? logAdmin.items({ kind: kind.name, needs: 'match' }) : []
   ])
   return { kind, untriaged, needingMatch }
 }
+
+const versionsWithoutPlace = async (kind: Kind, untriaged: ItemView[]) =>
+  kind.name === BOOK
+    ? (
+        await Promise.all(
+          untriaged.map(async (item) =>
+            placingOf(await logAdmin.bookEdition(item.id), item.id) === 'tier-only' ? [item.id] : []
+          )
+        )
+      ).flat()
+    : []
 
 export default async function TriagePage({ searchParams }: { searchParams: SearchParams }) {
   await requireAdmin()
@@ -49,8 +61,9 @@ export default async function TriagePage({ searchParams }: { searchParams: Searc
 
   const { kind } = chosen
   const isGame = kind.name === GAME
-  const [entries, steamSync, matchSync] = await Promise.all([
+  const [entries, withoutPlace, steamSync, matchSync] = await Promise.all([
     logAdmin.rankedEntries(kind.name),
+    versionsWithoutPlace(kind, chosen.untriaged),
     isGame ? logAdmin.syncReport(STEAM_SYNC).catch(() => undefined) : undefined,
     isGame ? logAdmin.syncReport(IGDB_MATCH).catch(() => undefined) : undefined
   ])
@@ -65,6 +78,7 @@ export default async function TriagePage({ searchParams }: { searchParams: Searc
         ...chosen.needingMatch.map((item) => toCard(kind, 'match', item)).sort(byOrder)
       ]}
       ranked={toRanked(kind, entries)}
+      versionsWithoutPlace={withoutPlace}
       steamSync={steamSync}
       matchSync={matchSync}
     />

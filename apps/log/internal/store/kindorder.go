@@ -21,7 +21,7 @@ func (s *Store) KindOrder(ctx context.Context) (KindOrder, error) {
 
 func (s *Store) SetKindOrder(ctx context.Context, order KindOrder) (KindOrder, error) {
 	for i, name := range order {
-		if _, known := kind.Get(name); !known {
+		if _, known := kind.GetListed(name); !known {
 			return nil, fmt.Errorf("%w: no kind %q", ErrInvalid, name)
 		}
 		if slices.Contains(order[:i], name) {
@@ -34,11 +34,11 @@ func (s *Store) SetKindOrder(ctx context.Context, order KindOrder) (KindOrder, e
 func (o KindOrder) completed() KindOrder {
 	known := KindOrder{}
 	for _, name := range o {
-		if _, exists := kind.Get(name); exists {
+		if _, exists := kind.GetListed(name); exists {
 			known = append(known, name)
 		}
 	}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		if !slices.Contains(known, k.Name) {
 			known = append(known, k.Name)
 		}

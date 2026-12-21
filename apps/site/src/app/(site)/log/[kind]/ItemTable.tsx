@@ -154,6 +154,7 @@ export const ItemTable = ({
             </Link>
             <Link href={itemPath(item) + search} className={styles.title}>
               {item.title}
+              {item.subtitle && <span className={styles.subtitle}>{item.subtitle}</span>}
             </Link>
             {axes.map((axis) => (
               <AxisCell key={axis.key} axis={axis} item={item} />

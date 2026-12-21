@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useEffect, useState } from 'react'
+import type { Searched } from '../../../lib/log/types'
 import styles from './igdb.module.css'
 
 const SEARCH_AFTER_TYPING_MS = 350
@@ -17,7 +18,7 @@ export type Found = {
 type Search<R> =
   | { state: 'idle' }
   | { state: 'searching' }
-  | { state: 'found'; query: string; results: R[] }
+  | ({ state: 'found'; query: string } & Searched<R>)
   | { state: 'failed'; error: string }
 
 export const CatalogueSearch = <R,>({
@@ -30,7 +31,7 @@ export const CatalogueSearch = <R,>({
   nothingFits
 }: {
   catalogue: string
-  search: (query: string) => Promise<R[]>
+  search: (query: string) => Promise<Searched<R>>
   shown: (result: R) => Found
   initialQuery?: string
   autoFocus?: boolean
@@ -50,8 +51,8 @@ export const CatalogueSearch = <R,>({
     const timer = setTimeout(async () => {
       setSearch({ state: 'searching' })
       try {
-        const results = await searchCatalogue(wanted)
-        if (current) setSearch({ state: 'found', query: wanted, results })
+        const searched = await searchCatalogue(wanted)
+        if (current) setSearch({ state: 'found', query: wanted, ...searched })
       } catch (error) {
         if (current) setSearch({ state: 'failed', error: String(error) })
       }
@@ -75,6 +76,12 @@ export const CatalogueSearch = <R,>({
       />
       {search.state === 'searching' && <p className={styles.quiet}>searching…</p>}
       {search.state === 'failed' && <p className={styles.failed}>{search.error}</p>}
+      {search.state === 'found' &&
+        search.problems.map((problem) => (
+          <p key={problem} className={styles.failed}>
+            {problem}
+          </p>
+        ))}
       {search.state === 'found' && (
         <ul className={styles.results}>
           {search.results.map((result) => {

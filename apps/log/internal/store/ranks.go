@@ -36,7 +36,10 @@ func (s *Store) Place(ctx context.Context, itemID int64, division string, index 
 		if err := logByAp(ctx, tx, itemID); err != nil {
 			return err
 		}
-		return moveTo(ctx, tx, k, itemID, division, index)
+		if err := moveTo(ctx, tx, k, itemID, division, index); err != nil {
+			return err
+		}
+		return s.rankOnlyTheMainVersionBeside(ctx, tx, k, itemID)
 	})
 }
 
@@ -114,7 +117,7 @@ func moveTo(ctx context.Context, tx *sql.Tx, k kind.Kind, itemID int64, division
 	var others int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT count(*) FROM score
-		WHERE axis = ? AND division = ? AND item_id <> ? AND item_id IN (SELECT id FROM item WHERE kind = ?)`,
+		WHERE axis = ? AND division = ? AND position IS NOT NULL AND item_id <> ? AND item_id IN (SELECT id FROM item WHERE kind = ?)`,
 		k.RankedAxis, division, itemID, k.Name).Scan(&others); err != nil {
 		return err
 	}

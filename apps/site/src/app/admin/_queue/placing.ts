@@ -1,5 +1,5 @@
 import { findAxis } from '../../../lib/log/present'
-import type { Kind, ListedEntry } from '../../../lib/log/types'
+import type { EditionPage, Kind, ListedEntry, VersionStanding } from '../../../lib/log/types'
 import { toSections } from '../order/sections'
 
 export type Rival = { id: number; title: string; cover?: string }
@@ -11,6 +11,14 @@ export type Search = { division: string; low: number; high: number }
 export type Placement = { division: string; index: number }
 
 export type Answer = 'better' | 'worse'
+
+export type Placing = 'ranked' | 'tier-only'
+
+export const versionStandingOf = (page: EditionPage, bookId: number): VersionStanding =>
+  page.versions.find((v) => v.bookId === bookId)?.version ?? 'main'
+
+export const placingOf = (page: EditionPage | undefined, bookId: number): Placing =>
+  page && versionStandingOf(page, bookId) === 'other' ? 'tier-only' : 'ranked'
 
 export const toRanked = (kind: Kind, entries: ListedEntry[]): Ranked => {
   const byId = new Map(entries.map((e) => [e.id, e]))

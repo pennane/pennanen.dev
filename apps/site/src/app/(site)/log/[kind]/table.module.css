@@ -93,6 +93,15 @@
   font-weight: 500;
 }
 
+.subtitle {
+  display: block;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--foreground-secondary);
+}
+
 .axis {
   display: flex;
 }

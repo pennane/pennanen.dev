@@ -1,11 +1,24 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { LETTERBOXD_EXPORT_FIELD, SPOTIFY_HISTORY_SYNC } from '../../../lib/log/syncs'
+import {
+  BOOK_EXPORT_FIELD,
+  BOOK_FACTS_SYNC,
+  LETTERBOXD_EXPORT_FIELD,
+  SPOTIFY_HISTORY_SYNC
+} from '../../../lib/log/syncs'
 import type { SpotifyConnection, SpotifyHistoryRow, SyncReport } from '../../../lib/log/types'
 import { useSync } from '../_sync/useSync'
-import { addSpotifyHistory, importLetterboxdExport, startSync } from '../actions'
+import {
+  addSpotifyHistory,
+  importLetterboxdExport,
+  importStoryGraphExport,
+  startSync,
+  type BookImport,
+  type BooksWaiting
+} from '../actions'
 import { Section } from './Settings'
 import styles from './settings.module.css'
 
@@ -87,6 +100,93 @@ const LetterboxdExport = () => {
           matching runs next.
         </p>
       )}
+    </Section>
+  )
+}
+
+type BookUpload =
+  | { state: 'waiting' }
+  | { state: 'importing' }
+  | { state: 'imported'; imported: BookImport }
+  | { state: 'refused'; error: string; problems: string[] }
+
+const waitingLines = ({ held, unclear, unchecked }: BooksWaiting) =>
+  [
+    held > 0 && `${held} held back`,
+    unclear > 0 && `${unclear} with an unclear author`,
+    unchecked > 0 && `${unchecked} with titles to check`
+  ].filter((line): line is string => typeof line === 'string')
+
+const ProblemLines = ({ problems }: { problems: string[] }) =>
+  problems.length > 0 && (
+    <ul className={styles.problems}>
+      {problems.map((problem) => (
+        <li key={problem}>{problem}</li>
+      ))}
+    </ul>
+  )
+
+const ImportedBooks = ({ imported: { report, waiting } }: { imported: BookImport }) => {
+  const waits = waitingLines(waiting)
+  return (
+    <>
+      <p className={styles.hint}>
+        {report.state === 'failed' && 'the import failed. '}
+        {countsOf(report) || 'nothing counted'}. {BOOK_FACTS_SYNC} looks up titles and authors next.
+      </p>
+      <ProblemLines problems={report.problems} />
+      {waits.length > 0 && (
+        <p className={styles.hint}>
+          {waits.join(', ')}: <Link href="/admin/books">settle them</Link>
+        </p>
+      )}
+    </>
+  )
+}
+
+const StoryGraphExport = () => {
+  const [upload, setUpload] = useState<BookUpload>({ state: 'waiting' })
+  const router = useRouter()
+
+  const send = async (file: File) => {
+    setUpload({ state: 'importing' })
+    const form = new FormData()
+    form.set(BOOK_EXPORT_FIELD, file)
+    try {
+      const answered = await importStoryGraphExport(form)
+      setUpload(
+        'saved' in answered
+          ? { state: 'imported', imported: answered.saved }
+          : { state: 'refused', error: answered.refused, problems: answered.problems }
+      )
+      router.refresh()
+    } catch (error) {
+      setUpload({ state: 'refused', error: String(error), problems: [] })
+    }
+  }
+
+  return (
+    <Section
+      label="storygraph export"
+      hint="the csv from storygraph → manage account → export. the same file again changes nothing"
+    >
+      <input
+        type="file"
+        accept=".csv,text/csv"
+        disabled={upload.state === 'importing'}
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) send(file)
+        }}
+      />
+      {upload.state === 'importing' && <p className={styles.hint}>importing…</p>}
+      {upload.state === 'refused' && (
+        <>
+          <p className={styles.error}>{upload.error}</p>
+          <ProblemLines problems={upload.problems} />
+        </>
+      )}
+      {upload.state === 'imported' && <ImportedBooks imported={upload.imported} />}
     </Section>
   )
 }
@@ -214,5 +314,6 @@ export const SourcesForm = ({
     <SpotifyConnect connection={spotifyConnection} outcome={spotifyOutcome} />
     {spotifyConnection === 'connected' && <SpotifyHistory />}
     <LetterboxdExport />
+    <StoryGraphExport />
   </article>
 )

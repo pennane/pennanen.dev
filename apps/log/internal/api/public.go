@@ -39,6 +39,26 @@ type PublicItem struct {
 	Pressings   []store.Pressing  `json:"pressings,omitempty"`
 	Sleeve      *PublicSleeve     `json:"sleeve,omitempty"`
 	Editions    []PublicEdition   `json:"editions,omitempty"`
+	Versions    []PublicVersion   `json:"versions,omitempty"`
+	Contents    []PublicContent   `json:"contents,omitempty"`
+	AlsoIn      []PublicWhole     `json:"alsoIn,omitempty"`
+}
+
+type PublicVersion struct {
+	Anchor string            `json:"anchor"`
+	Fields map[string]any    `json:"fields"`
+	Status string            `json:"status"`
+	Scores map[string]string `json:"scores"`
+	Rank   *PublicRank       `json:"rank,omitempty"`
+	Blurb  string            `json:"blurb"`
+	Prose  string            `json:"prose,omitempty"`
+	Takes  []verdict.Take    `json:"takes"`
+	Sleeve *PublicSleeve     `json:"sleeve,omitempty"`
+}
+
+type PublicContent struct {
+	Title string `json:"title"`
+	Slug  string `json:"slug,omitempty"`
 }
 
 type PublicEdition struct {
@@ -65,9 +85,10 @@ const (
 )
 
 type PublicWhole struct {
-	Kind  string `json:"kind"`
-	Slug  string `json:"slug"`
-	Title string `json:"title"`
+	Kind   string `json:"kind"`
+	Slug   string `json:"slug,omitempty"`
+	Anchor string `json:"anchor,omitempty"`
+	Title  string `json:"title"`
 }
 
 type PublicParts struct {
@@ -102,8 +123,12 @@ func (s *Server) publicRanks(r *http.Request, kindName string) (map[int64]Public
 	if err != nil {
 		return nil, err
 	}
+	throughBooks, err := s.authorsShownThroughTheirBooks(r, k)
+	if err != nil {
+		return nil, err
+	}
 	shown := slices.DeleteFunc(standings, func(st store.Standing) bool {
-		return st.Rank == 0 || !shows(k.Name, st.Status, st.Visibility)
+		return st.Rank == 0 || !shows(k.Name, st.Status, st.Visibility) || !throughBooks(st.ItemID)
 	})
 	slices.SortFunc(shown, func(a, b store.Standing) int { return cmp.Compare(a.Rank, b.Rank) })
 	for i, st := range shown {
@@ -125,6 +150,7 @@ type PublicKind struct {
 	Untriaged int                 `json:"untriaged"`
 	Timeline  *store.KindTimeline `json:"timeline,omitempty"`
 	Genres    *store.ArtistGenres `json:"genres,omitempty"`
+	ToRead    int                 `json:"toRead,omitempty"`
 }
 
 const withTimeline = "timeline"
@@ -134,7 +160,7 @@ const withGenres = "genres"
 const withSeparator = ","
 
 func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
-	k, known := kind.Get(r.PathValue("kind"))
+	k, known := kind.GetListed(r.PathValue("kind"))
 	if !known {
 		respond(w, 0, nil, store.ErrNotFound)
 		return
@@ -162,7 +188,12 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 	if slices.Contains(asked, withGenres) && k.Name == kind.Artist {
 		genres, err = s.Store.ArtistGenres(r.Context())
 	}
-	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Untriaged: untriaged, Timeline: listened, Genres: genres}, err)
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	toRead, err := s.countToRead(r, k)
+	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Untriaged: untriaged, Timeline: listened, Genres: genres, ToRead: toRead}, err)
 }
 
 type Presentation struct {
@@ -178,7 +209,7 @@ type Presentation struct {
 
 func picturesByKind() map[string][]kind.PictureField {
 	pictures := map[string][]kind.PictureField{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		pictures[k.Name] = k.Pictures()
 	}
 	return pictures
@@ -186,7 +217,7 @@ func picturesByKind() map[string][]kind.PictureField {
 
 func publicFieldsByKind() map[string][]kind.PublicField {
 	fields := map[string][]kind.PublicField{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		fields[k.Name] = k.PublicFields()
 	}
 	return fields
@@ -243,6 +274,9 @@ func (s *Server) entryRule(r *http.Request) (entryRule, error) {
 		return nil, err
 	}
 	return func(kindName, status string, visibility store.Visibility) bool {
+		if store.StaysPrivate(kindName, status) {
+			return false
+		}
 		switch visibility {
 		case store.Public:
 			return true
@@ -257,7 +291,7 @@ func (s *Server) entryRule(r *http.Request) (entryRule, error) {
 
 func (s *Server) publicRule(r *http.Request) (publicRule, error) {
 	listed := map[int64]struct{}{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		ids, err := s.Store.PublicOrder(r.Context(), k.Name, store.Listed)
 		if err != nil {
 			return nil, err
@@ -315,12 +349,20 @@ func (s *Server) listedPublicItems(r *http.Request, kindName string, among store
 	if err != nil {
 		return nil, err
 	}
+	addresses, err := s.bookAddressesOf(r, shown)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]PublicItem, 0, len(shown))
 	for _, v := range shown {
 		rank, ranked := ranks[v.ID]
 		item := withRank(publicItem(v), rank, ranked)
+		item.Slug = addresses.slugOf(v)
 		item.Order = places[v.ID]
 		item.Place = numberCellOf(kindName, places[v.ID], item.Rank)
+		if photoIsTheirPicture(v.Kind) {
+			item.Sleeve = publicSleeveOf(v.Sleeve)
+		}
 		items = append(items, item)
 	}
 	return items, nil
@@ -337,6 +379,10 @@ func numberCellOf(kindName string, place int, rank *PublicRank) int {
 }
 
 func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("kind") == kind.Book {
+		s.publicBook(w, r)
+		return
+	}
 	isPublic, err := s.publicRule(r)
 	if err != nil {
 		respond(w, 0, nil, err)

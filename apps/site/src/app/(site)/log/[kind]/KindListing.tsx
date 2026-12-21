@@ -79,6 +79,11 @@ export const KindListing = async ({ kind, page }: { kind: string; page: number }
           />
         </Suspense>
       )}
+      {counted.toRead > 0 && (
+        <p className={logStyles.unsorted}>
+          <Link href={`${base}/to-read`}>{counted.toRead} to read</Link>
+        </p>
+      )}
       {counted.untriaged > 0 && (
         <p className={logStyles.unsorted}>
           and {counted.untriaged} {title} still unsorted

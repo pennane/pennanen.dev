@@ -4,6 +4,8 @@ import type { IGDBResult } from '../../../lib/log/types'
 import { searchIGDB } from '../actions'
 import { CatalogueSearch } from './CatalogueSearch'
 
+const searchGames = async (query: string) => ({ results: await searchIGDB(query), problems: [] })
+
 const shownGame = (result: IGDBResult) => ({
   key: String(result.igdbId),
   name: result.name,
@@ -17,4 +19,4 @@ export const IGDBSearch = (props: {
   autoFocus?: boolean
   onPick: (result: IGDBResult) => void
   nothingFits?: (query: string) => React.ReactNode
-}) => <CatalogueSearch catalogue="igdb" search={searchIGDB} shown={shownGame} {...props} />
+}) => <CatalogueSearch catalogue="igdb" search={searchGames} shown={shownGame} {...props} />

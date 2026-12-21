@@ -25,6 +25,7 @@ export const ItemRow = ({ item }: { item: ListedItem }) => (
       <Link href={itemPath(item)}>
         <h4>{item.title}</h4>
       </Link>
+      {item.subtitle && <p className={styles.rowSubtitle}>{item.subtitle}</p>}
       <p className={styles.rowMeta}>
         {item.listedStatus && (
           <span className={styles.status}>{statusLabel(item.listedStatus)}</span>

@@ -432,7 +432,7 @@ func (s *Store) AllKindSettings(ctx context.Context) (map[string]KindSettings, e
 		return nil, err
 	}
 	all := map[string]KindSettings{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		settings, err := s.kindSettings(ctx, k, axes)
 		if err != nil {
 			return nil, err
@@ -457,6 +457,11 @@ func (s *Store) SetKindSettings(ctx context.Context, k kind.Kind, settings KindS
 	before, err := s.kindSettings(ctx, k, axes)
 	if err != nil {
 		return settings, err
+	}
+	if k.Name == kind.Book {
+		if err := s.FixPublishedWorkSlugs(ctx); err != nil {
+			return settings, err
+		}
 	}
 	if err := s.writeSetting(ctx, kindSettingsKey(k), settings); err != nil {
 		return settings, err

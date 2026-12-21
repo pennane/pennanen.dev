@@ -123,7 +123,8 @@ id and entry and goes to the bottom of its division.
 
 **Fold**: two items found to share an identity becoming one, such as
 editions of one release. The one ap wrote on keeps its id, under the shorter
-slug. When ap wrote on both, they stay apart. _Replaces merge and parked
+slug, but a fixed slug goes first. A work's slug is fixed once its titles
+have been looked up and one of its versions has been public. When ap wrote on both, they stay apart. _Replaces merge and parked
 entry, which were never built._
 
 **Link** — `from, to, type, origin`, plus a position for ordered types. The
@@ -177,9 +178,10 @@ any heard track that counts, leaving out tracks ap marked listened.
 The public album turns it when it has both photos, shows the front still when
 it has one, and shows the cover when it has none.
 
-**Sleeve photo** — one of an album's two sleeve photos, front or back: an ap
-record, kept as the original in the originals bucket and as an 800 px display
-size in the images bucket. The record holds only their names.
+**Sleeve photo** — one of an album's two sleeve photos, front or back, or a
+book's or an author's front: an ap record, kept as the original in the
+originals bucket and as an 800 px display size in the images bucket. The
+record holds only their names.
 
 **Images bucket** — the public R2 bucket of every image a page shows, apart
 from the backups bucket. Images are named by a hash of their content and shown
@@ -417,6 +419,48 @@ versions have their own ISRCs and stay apart. Statuses `untriaged`,
 artist and `with` the rest. Measures: `plays`, and `all_time_rank`, its
 place in the newest all-time top list; both are shown per track on the
 album's page.
+
+**book** — one version of a work that ap met: a print edition, an audio
+version, a play. Statuses `untriaged`, `want`, `reading`, `read`, `dropped`.
+Scored and shown from `reading`. Its picture is a photo of ap's copy, or a
+plain cover drawn from its title and author ([ADR 20](./adr/0020-books-are-versions-of-works.md)).
+
+**work** — what a book's versions share: English and original title, first
+year, the public page and its address. No status, rating or entry of its own.
+
+**version** — a book of a work. Its page section is an anchor on the work's
+page.
+
+**main version** — the version that speaks for its work in lists, tiers and
+the page heading: the first one ap rates, else the oldest that shows. ap
+switches it by hand.
+
+**contains** — a collection listing, by hand, the works in it.
+
+**read in** — a version of a story marked as read in a collection.
+
+**author** — a kind of its own, identity the Wikidata id, or the name until
+ap matches it. Linked `by` and `with` from books. Statuses `untriaged`,
+`want`, `reading`, `read`, set by a rule from their books.
+
+**main author** — the author a book is `by`, the others being `with`. With
+several names it is whom Finna or Wikidata gives as the writer.
+
+**book edition** — the publisher, year, pages, translator, format and ISBN of
+a version. Not the same as an album's **edition**.
+
+**guessed and chosen** — a book edition is guessed from the first import,
+showing only title and format, or chosen by ap, showing everything. The newest
+word wins.
+
+**book site** — somewhere ap's books are kept: StoryGraph, Goodreads. Each has
+a reader into one neutral shape.
+
+**held row** — an import row left out of the log until ap answers: a probable
+swap of editions, or a row that fits several books.
+
+**reading list** — the wanted works, public at `/log/book/to-read`, newest
+wanted first, with no rating, place or edition details.
 
 ## Sources
 

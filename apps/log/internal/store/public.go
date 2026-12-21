@@ -86,7 +86,7 @@ func (s *Store) CountPublic(ctx context.Context, kindName string, among Among) (
 
 func (s *Store) KindsWithSomethingPublic(ctx context.Context) ([]string, error) {
 	withPublic := []string{}
-	for _, k := range kind.All() {
+	for _, k := range kind.Listed() {
 		order, err := s.publicOrder(ctx, k.Name, EveryShown)
 		if err != nil {
 			return nil, err
@@ -99,15 +99,17 @@ func (s *Store) KindsWithSomethingPublic(ctx context.Context) ([]string, error) 
 }
 
 func (s *Store) KindsMadeBy(ctx context.Context, creatorID int64) ([]string, error) {
+	credited, args := creditedOnTheItem()
 	return s.texts(ctx, `
 		SELECT DISTINCT i.kind FROM relation r JOIN item i ON i.id = r.from_id
-		WHERE r.type = ? AND r.to_id = ? ORDER BY i.kind`, kind.LinkBy, creatorID)
+		WHERE `+credited+` AND r.to_id = ? ORDER BY i.kind`, append(args, creatorID)...)
 }
 
 func (s *Store) MadeOfKind(ctx context.Context, creatorID int64, kindName string) ([]int64, error) {
+	credited, args := creditedOnTheItem()
 	return s.itemIDs(ctx, `
-		SELECT r.from_id FROM relation r JOIN item i ON i.id = r.from_id
-		WHERE r.type = ? AND r.to_id = ? AND i.kind = ? ORDER BY r.from_id`, kind.LinkBy, creatorID, kindName)
+		SELECT DISTINCT r.from_id FROM relation r JOIN item i ON i.id = r.from_id
+		WHERE `+credited+` AND r.to_id = ? AND i.kind = ? ORDER BY r.from_id`, append(args, creatorID, kindName)...)
 }
 
 func (s *Store) CreatorsOf(ctx context.Context, itemID int64) ([]int64, error) {
@@ -136,9 +138,19 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 	if err != nil {
 		return "", nil, err
 	}
-	where, args := []string{shownItems}, []any{}
+	neverListed, args := notOfANeverListedKind()
+	wanted, wantedArgs := notAWantedBook()
+	where := []string{shownItems, neverListed, wanted}
+	args = append(args, wantedArgs...)
 	if kindName != "" {
 		where, args = append(where, "i.kind = ?"), append(args, kindName)
+	}
+	if kindName != kind.Book {
+		throughBooks, throughArgs, err := s.authorsShownThroughTheirBooks(ctx)
+		if err != nil {
+			return "", nil, err
+		}
+		where, args = append(where, throughBooks), append(args, throughArgs...)
 	}
 	shownWhenAuto, autoArgs := shownWhenAutoOf(settings, kindName)
 	where = append(where, "(e.visibility = ? OR (e.visibility = ? AND ("+shownWhenAuto+" OR "+owned+")))")
@@ -156,6 +168,16 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 		where, args = append(where, tiered), append(args, tieredArgs...)
 	}
 	return strings.Join(where, " AND "), args, nil
+}
+
+func notOfANeverListedKind() (string, []any) {
+	args := []any{}
+	for _, k := range kind.All() {
+		if k.Listing == kind.NeverListed {
+			args = append(args, k.Name)
+		}
+	}
+	return "i.kind NOT IN (" + placeholders(len(args)) + ")", args
 }
 
 func listedWhere(k kind.Kind, settings KindSettings) (string, []any) {

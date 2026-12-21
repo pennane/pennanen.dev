@@ -1,4 +1,10 @@
-import { bannerOf, isPublicKind, shownScores, titleOf } from '../../../../../lib/log/present'
+import {
+  bannerOf,
+  isPublicKind,
+  shownScores,
+  titleOf,
+  toListed
+} from '../../../../../lib/log/present'
 import { logPublic } from '../../../../../lib/log/public-api'
 import { ogCard, ogSize } from '../../components/ogCard'
 
@@ -18,8 +24,13 @@ export default async function OpenGraphImage({
     title: item ? titleOf(item) : 'things as ap saw them',
     blurb: item?.blurb,
     footer: item
-      ? shownScores(presentation, kind, item.scores)
-          .map(({ axisName, division }) => `${axisName} ${division}`)
+      ? [
+          toListed(item, presentation).subtitle,
+          ...shownScores(presentation, kind, item.scores).map(
+            ({ axisName, division }) => `${axisName} ${division}`
+          )
+        ]
+          .filter(Boolean)
           .join(' · ')
       : '',
     backdrop: { picture: item && bannerOf(presentation, item)?.url }

@@ -2,6 +2,20 @@ import { requiredEnv } from './env'
 import { publicImageURL } from './images'
 import type { DISMISSED } from './present'
 import type {
+  AddedBook,
+  Answered,
+  BookCredits,
+  BookFound,
+  BookToAdd,
+  ContentChoice,
+  EditionChoice,
+  EditionPage,
+  HeldDecision,
+  HeldRow,
+  Searched,
+  UncheckedTitles,
+  UnclearAuthors,
+  WorkDecision,
   EntryChange,
   IGDBResult,
   TMDBLink,
@@ -26,13 +40,16 @@ import type {
 export class LogApiError extends Error {
   constructor(
     readonly status: number,
-    message: string
+    message: string,
+    readonly problems: string[]
   ) {
     super(message)
   }
 }
 
-const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+type Answer<T> = { status: number; body: T }
+
+const request = async <T>(path: string, init: RequestInit = {}): Promise<Answer<T>> => {
   const response = await fetch(requiredEnv('LOG_API_URL') + path, {
     ...init,
     cache: 'no-store',
@@ -43,12 +60,20 @@ const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     }
   })
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string }
-    throw new LogApiError(response.status, body.error ?? response.statusText)
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string
+      problems?: string[]
+    }
+    throw new LogApiError(response.status, body.error ?? response.statusText, body.problems ?? [])
   }
-  if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  if (response.status === 204) return { status: response.status, body: undefined as T }
+  return { status: response.status, body: (await response.json()) as T }
 }
+
+const call = async <T>(path: string, init: RequestInit = {}): Promise<T> =>
+  (await request<T>(path, init)).body
+
+const BOOK_CREATED = 201
 
 const send = (method: string, body: unknown): RequestInit => ({
   method,
@@ -145,5 +170,39 @@ export const logAdmin = {
       method: 'POST',
       body: archive,
       headers: { 'Content-Type': 'application/zip' }
-    })
+    }),
+  importBooks: (site: string, file: ArrayBuffer) =>
+    call<SyncReport>(`/admin/books/import/${encodeURIComponent(site)}`, {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': 'text/csv' }
+    }),
+  heldBooks: () => call<HeldRow[]>('/admin/books/held'),
+  answerHeldBook: (heldId: number, decision: HeldDecision) =>
+    call<Answered>(`/admin/books/held/${heldId}`, send('POST', decision)),
+  unclearAuthors: () => call<UnclearAuthors[]>('/admin/books/unclear-authors'),
+  setBookCredits: (bookId: number, main: string, coAuthors: string[]) =>
+    call<BookCredits>(`/admin/books/${bookId}/credits`, send('PUT', { main, with: coAuthors })),
+  uncheckedTitles: () => call<UncheckedTitles[]>('/admin/books/unchecked-titles'),
+  acceptTitles: (workId: number) =>
+    call<void>(`/admin/books/${workId}/titles/accept`, { method: 'POST' }),
+  searchBooks: (query: string) =>
+    call<Searched<BookFound>>(`/admin/books/search?${new URLSearchParams({ q: query })}`),
+  addBook: async (book: BookToAdd): Promise<AddedBook> => {
+    const { status, body } = await request<ItemView>('/admin/items/from-book', send('POST', book))
+    return { arrival: status === BOOK_CREATED ? 'added' : 'already-in-log', itemId: body.id }
+  },
+  bookEdition: (bookId: number) => call<EditionPage>(`/admin/books/${bookId}/edition`),
+  chooseBookEdition: (bookId: number, choice: EditionChoice) =>
+    call<EditionPage>(`/admin/books/${bookId}/edition`, send('PUT', choice)),
+  decideBookWork: (bookId: number, decision: WorkDecision) =>
+    call<Answered>(`/admin/books/${bookId}/work`, send('PUT', decision)),
+  makeMainVersion: (bookId: number) =>
+    call<EditionPage>(`/admin/books/${bookId}/main`, { method: 'PUT' }),
+  setBookContents: (bookId: number, contents: ContentChoice[]) =>
+    call<EditionPage>(`/admin/books/${bookId}/contents`, send('PUT', contents)),
+  setReadIn: (bookId: number, collectionId: number) =>
+    call<EditionPage>(`/admin/books/${bookId}/read-in`, send('PUT', { bookId: collectionId })),
+  clearReadIn: (bookId: number) =>
+    call<EditionPage>(`/admin/books/${bookId}/read-in`, { method: 'DELETE' })
 }

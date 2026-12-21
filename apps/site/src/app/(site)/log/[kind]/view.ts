@@ -407,6 +407,7 @@ const matchesQuery = (query: string, searched: PublicField[]) => {
   return (item: ListedItem) =>
     !needle ||
     item.title.toLowerCase().includes(needle) ||
+    item.titles.some((title) => title.toLowerCase().includes(needle)) ||
     searched.some((field) =>
       listIn(item.values[field.key]).some((value) => value.toLowerCase().includes(needle))
     )

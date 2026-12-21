@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
 var (
@@ -92,6 +94,82 @@ func TestOnlyAnAlbumHasASleeve(t *testing.T) {
 	}
 	if err := s.SetSleevePhoto(ctx, artistID, store.SleeveFront, frontPhoto); !errors.Is(err, store.ErrInvalid) {
 		t.Errorf("sleeve on an artist: %v", err)
+	}
+}
+
+func TestABookAndAnAuthorHaveOnlyAFrontPhotoAndAGameNone(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	for _, k := range []string{kind.Book, kind.Author, kind.Game} {
+		itemID, err := s.CreateItem(ctx, k, "Muodonmuutos "+k, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantFront := k != kind.Game
+		if err := s.SetSleevePhoto(ctx, itemID, store.SleeveFront, frontPhoto); (err == nil) != wantFront {
+			t.Errorf("front photo on a %s: %v", k, err)
+		}
+		if err := s.SetSleevePhoto(ctx, itemID, store.SleeveBack, backPhoto); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("back photo on a %s: %v", k, err)
+		}
+		if err := s.RemoveSleevePhoto(ctx, itemID, store.SleeveBack); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("removing a back photo of a %s: %v", k, err)
+		}
+		got := sleeveOf(t, ctx, s, itemID)
+		if wantFront && (got == nil || *got.Front != frontPhoto || got.Back != nil) {
+			t.Errorf("%s photo = %+v", k, got)
+		}
+		if !wantFront && got != nil {
+			t.Errorf("%s photo = %+v", k, got)
+		}
+	}
+}
+
+func TestListedItemsCarryTheirPhoto(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	bookID, err := s.CreateItem(ctx, kind.Book, "Muodonmuutos", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSleevePhoto(ctx, bookID, store.SleeveFront, frontPhoto); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.GetItems(ctx, []int64{bookID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].Sleeve == nil || *listed[0].Sleeve.Front != frontPhoto {
+		t.Errorf("listed = %+v", listed)
+	}
+}
+
+func TestMoreItemsThanOneChunkStillCarryTheirPhoto(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	ids := []int64{}
+	for i := range 1200 {
+		bookID, err := s.CreateItem(ctx, kind.Book, fmt.Sprintf("Muodonmuutos %d", i), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, bookID)
+	}
+	last := ids[len(ids)-1]
+	if err := s.SetSleevePhoto(ctx, last, store.SleeveFront, frontPhoto); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.GetItems(ctx, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != len(ids) {
+		t.Fatalf("listed %d of %d", len(listed), len(ids))
+	}
+	for _, item := range listed {
+		if (item.ID == last) != (item.Sleeve != nil) {
+			t.Errorf("item %d sleeve = %+v", item.ID, item.Sleeve)
+		}
 	}
 }
 

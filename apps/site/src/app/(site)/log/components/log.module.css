@@ -38,6 +38,11 @@
   min-width: 0;
 }
 
+.rowSubtitle {
+  font-size: 0.875rem;
+  color: var(--foreground-secondary);
+}
+
 .rowMeta {
   display: flex;
   flex-wrap: wrap;

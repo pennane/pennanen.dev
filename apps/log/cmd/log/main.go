@@ -24,9 +24,12 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/sleeves"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/books"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/discogs"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/finna"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/igdb"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/letterboxd"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/openlibrary"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/spotify"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/steam"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/syncs"
@@ -127,7 +130,7 @@ func run() error {
 	defer database.Close()
 	records := record.New(database, reading.ReadRecord, reading.ReadersVersion)
 	derived := world.New(database, records)
-	st := store.New(database, records, derived, []rule.Proposer{letterboxd.Proposer, spotify.Proposer, steam.Proposer, discogs.Proposer})
+	st := store.New(database, records, derived, []rule.Proposer{letterboxd.Proposer, spotify.Proposer, steam.Proposer, discogs.Proposer, books.ShelfProposer, books.AuthorProposer})
 
 	notifier := &revalidate.Notifier{
 		URL:      os.Getenv("REVALIDATE_URL"),
@@ -141,7 +144,7 @@ func run() error {
 		slog.Warn("IMAGES_R2_* settings missing; image uploads disabled")
 	}
 
-	server := &api.Server{Store: st, AdminToken: os.Getenv("LOG_ADMIN_TOKEN"), Images: pictures}
+	server := &api.Server{Store: st, AdminToken: os.Getenv("LOG_ADMIN_TOKEN"), Images: pictures, Finna: finna.NewClient(), OpenLibrary: openlibrary.NewClient()}
 	server.Readiness.Set(api.Starting)
 	if server.AdminToken == "" {
 		slog.Warn("LOG_ADMIN_TOKEN is empty; admin endpoints will refuse every request")
@@ -229,6 +232,10 @@ func run() error {
 		}
 	} else {
 		slog.Warn("DISCOGS_USERNAME or DISCOGS_TOKEN missing; discogs sync disabled")
+	}
+
+	if err := addSync(books.FactsSyncName, books.AuthorProposer.Source, books.NewFacts(st, api.BookSites()).Work); err != nil {
+		return err
 	}
 
 	if target, configured := r2FromEnv(); configured {

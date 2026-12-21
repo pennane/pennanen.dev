@@ -5,18 +5,18 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { PRESTIGE, statusLabel } from '../../../lib/log/present'
 import type { IGDBResult, Kind, TMDBResult } from '../../../lib/log/types'
-import { TMDB_TYPE_OF_SOURCE } from '../../../lib/log/types'
+import { BookPicker, type BookChoice } from '../_queue/BookSearch'
 import { prestigeDivisions, prestigeName, QueueHeader, useKeys } from '../_queue/card'
+import { catalogueOf } from '../_queue/catalogue'
 import { IGDBSearch } from '../_queue/IGDBSearch'
 import { TMDBSearch } from '../_queue/TMDBSearch'
 import styles from '../_queue/queue.module.css'
-import { addByTitle, addFromIGDB, addFromTMDB, changeEntry, placeEntry } from '../actions'
+import { addBook, addByTitle, addFromIGDB, addFromTMDB, changeEntry, placeEntry } from '../actions'
 import { Compare, compareKeys, useRanked, type Comparing } from '../_queue/Compare'
 import type { Placement, Ranked, Search } from '../_queue/placing'
 
 const UNTRIAGED = 'untriaged'
 const NO_KEYS = {}
-const IGDB = 'igdb'
 
 const hasMeaningfulTitle = (query: string) => query.trim() !== ''
 
@@ -51,7 +51,8 @@ type Step =
   | { phase: 'score'; itemId: number; title: string; status: string }
   | { phase: 'compare'; itemId: number; title: string; status: string; search: Search }
   | { phase: 'saved'; itemId: number; title: string; outcome: string }
-  | { phase: 'failed'; title: string; error: string }
+  | { phase: 'known'; itemId: number; title: string }
+  | { phase: 'failed'; title: string; error: string; problems: string[] }
 
 export const Add = ({
   kind,
@@ -72,7 +73,26 @@ export const Add = ({
     try {
       setStep({ phase: 'status', itemId: await create(), title })
     } catch (error) {
-      setStep({ phase: 'failed', title, error: String(error) })
+      setStep({ phase: 'failed', title, error: String(error), problems: [] })
+    }
+  }
+
+  const addTheBook = async (choice: BookChoice) => {
+    if ('itemId' in choice) {
+      router.push(`/admin/entries/${choice.itemId}`)
+      return
+    }
+    const { title } = choice
+    setStep({ phase: 'adding', title })
+    try {
+      const answered = await addBook(choice.source)
+      if ('refused' in answered)
+        setStep({ phase: 'failed', title, error: answered.refused, problems: answered.problems })
+      else if (answered.saved.arrival === 'already-in-log')
+        setStep({ phase: 'known', itemId: answered.saved.itemId, title })
+      else setStep({ phase: 'status', itemId: answered.saved.itemId, title })
+    } catch (error) {
+      setStep({ phase: 'failed', title, error: String(error), problems: [] })
     }
   }
 
@@ -92,7 +112,7 @@ export const Add = ({
       not here? add “{query}” by hand
     </button>
   )
-  const tmdbType = TMDB_TYPE_OF_SOURCE[kind.identitySource ?? '']
+  const catalogue = catalogueOf(kind)
 
   const save = async (itemId: number, title: string, status: string, placement?: Placement) => {
     const outcome = placement
@@ -109,7 +129,7 @@ export const Add = ({
       }
       setStep({ phase: 'saved', itemId, title, outcome })
     } catch (error) {
-      setStep({ phase: 'failed', title, error: String(error) })
+      setStep({ phase: 'failed', title, error: String(error), problems: [] })
     }
   }
 
@@ -142,16 +162,18 @@ export const Add = ({
       {step.phase === 'search' && children}
 
       {step.phase === 'search' &&
-        (kind.identitySource === IGDB ? (
+        (catalogue?.name === 'igdb' ? (
           <IGDBSearch autoFocus onPick={pickGame} nothingFits={nothingFits} />
-        ) : tmdbType ? (
+        ) : catalogue?.name === 'tmdb' ? (
           <TMDBSearch
-            key={tmdbType}
-            tmdbType={tmdbType}
+            key={catalogue.tmdbType}
+            tmdbType={catalogue.tmdbType}
             autoFocus
             onPick={pickFromTMDB}
             nothingFits={nothingFits}
           />
+        ) : catalogue?.name === 'books' ? (
+          <BookPicker autoFocus onChoose={addTheBook} />
         ) : (
           <ByTitle onAdd={addTitled} />
         ))}
@@ -231,11 +253,31 @@ export const Add = ({
         </article>
       )}
 
+      {step.phase === 'known' && (
+        <article className={styles.card}>
+          <h2 className={styles.title}>{step.title}</h2>
+          <p className={styles.prompt}>already in your log, so nothing was added</p>
+          <div className={styles.choices}>
+            <Link href={`/admin/entries/${step.itemId}`} className={styles.choice}>
+              open the editor
+            </Link>
+            <button className={styles.choice} onClick={() => setStep({ phase: 'search' })}>
+              add another
+            </button>
+          </div>
+        </article>
+      )}
+
       {step.phase === 'failed' && (
         <article className={styles.card}>
           <p className={styles.retrying}>
             {step.title}: {step.error}
           </p>
+          {step.problems.map((problem) => (
+            <p key={problem} className={styles.retrying}>
+              {problem}
+            </p>
+          ))}
           <button className={styles.quiet} onClick={() => setStep({ phase: 'search' })}>
             back to search
           </button>

@@ -1,4 +1,4 @@
-import { publicImageURL } from './images'
+import { publicImageURL, storedImageURL } from './images'
 import type { PlayHistory, PublicItem } from './public-api'
 import type {
   Axis,
@@ -60,11 +60,85 @@ export const listField = (fields: Fields, name: string) => {
 
 export const titleOf = (item: PublicItem) => textField(item.fields, 'title') ?? item.slug
 
-const picturesOf = (presentation: Presentation, item: PublicItem): Picture[] =>
-  (presentation.pictures[item.kind] ?? []).flatMap(({ key, shape }) => {
+export type TitleLines = { heading: string; english?: string; original?: string }
+
+const LEADING_ARTICLE = /^(the|a|an) /
+
+const PUNCTUATION = /[\p{P}\p{S}]/gu
+
+const comparableTitle = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(PUNCTUATION, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(LEADING_ARTICLE, '')
+
+export const titleLinesOf = (fields: Record<string, unknown>): TitleLines => {
+  const heading = textField(fields, 'title') ?? ''
+  const shown = [comparableTitle(heading)]
+  const unlessShown = (title: string | undefined) => {
+    if (title === undefined || shown.includes(comparableTitle(title))) return undefined
+    shown.push(comparableTitle(title))
+    return title
+  }
+  const english = unlessShown(textField(fields, 'english_title'))
+  const original = unlessShown(textField(fields, 'original_title'))
+  return { heading, ...(english && { english }), ...(original && { original }) }
+}
+
+export const FIRST_YEAR_FIELD = 'first_published'
+
+const TITLE_FIELDS = ['title', 'english_title', 'original_title']
+
+export const TITLE_LINE_FIELDS = [...TITLE_FIELDS, FIRST_YEAR_FIELD]
+
+export const firstYearOf = (fields: Fields) => {
+  const year = textField(fields, FIRST_YEAR_FIELD)
+  return year === undefined ? undefined : formatPartialDate(year)
+}
+
+const BOOK = 'book'
+
+const KINDS_WITH_TITLE_LINES = new Set([BOOK])
+
+const KINDS_WITH_A_PLAIN_COVER = new Set([BOOK])
+
+export type PlainCoverText = { title: string; author: string | undefined }
+
+const authorsLine = (fields: Fields) => listField(fields, 'authors').join(', ') || undefined
+
+const subtitleOf = (item: PublicItem) => {
+  if (!KINDS_WITH_TITLE_LINES.has(item.kind)) return undefined
+  const line = [titleLinesOf(item.fields).english, authorsLine(item.fields)].filter(Boolean)
+  return line.length > 0 ? line.join(' · ') : undefined
+}
+
+const titlesOf = (item: PublicItem) =>
+  TITLE_FIELDS.flatMap((key) => textField(item.fields, key) ?? [])
+
+export const plainCoverOf = (
+  item: Pick<PublicItem, 'kind' | 'fields'>
+): PlainCoverText | undefined =>
+  KINDS_WITH_A_PLAIN_COVER.has(item.kind)
+    ? { title: textField(item.fields, 'title') ?? '', author: authorsLine(item.fields) }
+    : undefined
+
+const PHOTO_SHAPE: Shape = 'tall'
+
+const photoOf = (presentation: Presentation, item: PublicItem): Picture[] => {
+  const hasPicturesOfItsOwn = (presentation.pictures[item.kind] ?? []).length > 0
+  if (hasPicturesOfItsOwn || !item.sleeve.front) return []
+  return [{ url: storedImageURL(item.sleeve.front), shape: PHOTO_SHAPE }]
+}
+
+const picturesOf = (presentation: Presentation, item: PublicItem): Picture[] => [
+  ...(presentation.pictures[item.kind] ?? []).flatMap(({ key, shape }) => {
     const url = textField(item.fields, key)
     return url ? [{ url: publicImageURL(url), shape }] : []
-  })
+  }),
+  ...photoOf(presentation, item)
+]
 
 const firstShaped = (pictures: Picture[], shapesBestFirst: Shape[]) =>
   shapesBestFirst.flatMap((shape) => pictures.filter((picture) => picture.shape === shape))[0]
@@ -80,6 +154,14 @@ export const bannerOf = (presentation: Presentation, item: PublicItem) =>
   firstShaped(picturesOf(presentation, item), BANNER_SHAPES)
 
 export const itemPath = (item: { kind: string; slug: string }) => `/log/${item.kind}/${item.slug}`
+
+export const namedPath = (named: { kind: string; slug: string; anchor?: string }) =>
+  itemPath(named) + (named.anchor ? `#${named.anchor}` : '')
+
+export const adminItemPath = (item: { kind: string; slug: string; workSlug?: string }) =>
+  item.workSlug
+    ? namedPath({ kind: item.kind, slug: item.workSlug, anchor: item.slug })
+    : itemPath(item)
 
 export const statusLabel = (status: string) => status.replaceAll('-', ' ')
 
@@ -166,6 +248,9 @@ export type ListedItem = {
   kind: string
   slug: string
   title: string
+  subtitle: string | undefined
+  titles: string[]
+  cover: PlainCoverText | undefined
   banner: Picture | undefined
   tile: Picture | undefined
   status: string
@@ -195,13 +280,18 @@ const asFieldValue = (value: unknown): FieldValue | undefined => {
   return undefined
 }
 
-export const fieldValueOf = (item: PublicItem, field: PublicField) =>
+type WithFields = Pick<PublicItem, 'kind' | 'fields' | 'takes'>
+
+export const fieldValueOf = (item: WithFields, field: PublicField) =>
   asFieldValue(field.take ? takeValues(item.takes, field.take)[field.name] : item.fields[field.key])
 
 export const toListed = (item: PublicItem, presentation: Presentation): ListedItem => ({
   kind: item.kind,
   slug: item.slug,
   title: titleOf(item),
+  subtitle: subtitleOf(item),
+  titles: titlesOf(item),
+  cover: plainCoverOf(item),
   banner: bannerOf(presentation, item),
   tile: tileOf(presentation, item),
   status: item.status,
@@ -301,21 +391,29 @@ export const byRank = (a: ListedItem, b: ListedItem) =>
 
 export type Presence = 'shown' | 'hidden'
 
+const WANT = 'want'
+
+const staysPrivate = (kindName: string, status: string) => kindName === BOOK && status === WANT
+
 export const presenceOf = (
   entry: { status: string; visibility: 'auto' | 'public' | 'private' },
-  statusesShown: string[]
+  kind: Pick<KindSettings, 'statusesShown'> & { name: string }
 ): Presence => {
-  if (entry.visibility === 'private') return 'hidden'
+  if (entry.visibility === 'private' || staysPrivate(kind.name, entry.status)) return 'hidden'
   if (entry.visibility === 'public') return 'shown'
-  return statusesShown.includes(entry.status) ? 'shown' : 'hidden'
+  return kind.statusesShown.includes(entry.status) ? 'shown' : 'hidden'
 }
 
-const HALF_STAR = 0.5
+const STAR_PARTS: [number, string][] = [
+  [0.75, '¾'],
+  [0.5, '½'],
+  [0.25, '¼']
+]
 
-const starsOf = (rating: number) =>
-  '★'.repeat(Math.floor(rating)) + (rating % 1 >= HALF_STAR ? '½' : '')
+export const starsOf = (rating: number) =>
+  '★'.repeat(Math.floor(rating)) + (STAR_PARTS.find(([part]) => rating % 1 >= part)?.[1] ?? '')
 
-const RATED_IN_STARS = new Set(['letterboxd-take'])
+const RATED_IN_STARS = new Set(['letterboxd-take', 'storygraph-take'])
 
 const LIKED = 'liked'
 
@@ -352,7 +450,7 @@ const TOTAL_SUFFIX = '_total'
 
 export type PageField = { key: string; name: string; value: string }
 
-export const pageFieldsOf = (item: PublicItem, presentation: Presentation): PageField[] => {
+export const pageFieldsOf = (item: WithFields, presentation: Presentation): PageField[] => {
   const settings = presentation.kinds[item.kind]
   const shown = fieldsUsedAs(presentation, item.kind, 'page').flatMap((field) => {
     const value = fieldValueOf(item, field)
