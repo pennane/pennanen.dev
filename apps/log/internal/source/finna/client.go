@@ -135,7 +135,7 @@ func (c *Client) getJSON(ctx context.Context, path string, into any) error {
 }
 
 func (r Record) HasISBN(isbn13 string) bool {
-	return slices.ContainsFunc(r.ISBNs, func(listed string) bool {
+	return isbn13 != "" && slices.ContainsFunc(r.ISBNs, func(listed string) bool {
 		return reading.ISBNDigits(listed) == isbn13 || reading.ISBN13(listed) == isbn13
 	})
 }
@@ -187,19 +187,42 @@ func (r Record) peopleWhere(matches func(contributor) bool) []string {
 	return names
 }
 
+func (r Record) namedWriters() []string {
+	return r.peopleWhere(func(c contributor) bool { return c.hasAnyRole(roleWriter) })
+}
+
 func (r Record) translators() []string {
-	return r.peopleWhere(func(c contributor) bool { return c.hasAnyRole(translatorRoles...) })
+	writers := r.namedWriters()
+	return r.peopleWhere(func(c contributor) bool {
+		return c.hasAnyRole(translatorRoles...) && !isAmong(writers, personName(c.Name))
+	})
+}
+
+func isAmong(names []string, name string) bool {
+	return slices.ContainsFunc(names, func(other string) bool { return reading.Normalized(other) == reading.Normalized(name) })
+}
+
+func (r Record) LeadingWriters() []string {
+	if named := r.namedWriters(); len(named) > 0 {
+		return named
+	}
+	if len(r.NonPresenterAuthors) == 0 {
+		return nil
+	}
+	first := personName(r.NonPresenterAuthors[0].Name)
+	if !isAmong(r.Writers(), first) {
+		return nil
+	}
+	return []string{first}
 }
 
 func (r Record) Writers() []string {
-	if named := r.peopleWhere(func(c contributor) bool { return c.hasAnyRole(roleWriter) }); len(named) > 0 {
+	if named := r.namedWriters(); len(named) > 0 {
 		return named
 	}
 	translators := r.translators()
 	return r.peopleWhere(func(c contributor) bool {
-		return c.hasAnyRole(roleNone) && !slices.ContainsFunc(translators, func(t string) bool {
-			return reading.Normalized(t) == reading.Normalized(personName(c.Name))
-		})
+		return c.hasAnyRole(roleNone) && !isAmong(translators, personName(c.Name))
 	})
 }
 

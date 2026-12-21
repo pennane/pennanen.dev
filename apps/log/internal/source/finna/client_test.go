@@ -130,7 +130,7 @@ func TestSuomMeansTranslatorAndOneRoleCanHoldSeveral(t *testing.T) {
 	if got, want := record.Writers(), []string{"George Orwell", "Franz Kafka"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("writers = %v, want %v", got, want)
 	}
-	if got, want := record.Edition().Translators, []string{"Oiva Talvitie", "Franz Kafka"}; !reflect.DeepEqual(got, want) {
+	if got, want := record.Edition().Translators, []string{"Oiva Talvitie"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("translators = %v, want %v", got, want)
 	}
 }
@@ -276,5 +276,24 @@ func TestAFailingFinnaIsAnError(t *testing.T) {
 	client.BaseURL = server.URL
 	if _, err := client.ByISBN(context.Background(), "9789510123456"); err == nil {
 		t.Error("want an error")
+	}
+}
+
+func TestAWriterIsNotTheirOwnTranslator(t *testing.T) {
+	record := recordsFrom(t, `[{"title":"Muodonmuutos","isbns":["978-951-877-741-3"],"nonPresenterAuthors":[
+		{"name":"Kafka, Franz","role":"kirjoittaja, kääntäjä"},
+		{"name":"Kafka, Franz"},
+		{"name":"Peromies, Aarno","role":"kääntäjä"}]}]`)[0]
+	if got := record.Edition().Translators; !reflect.DeepEqual(got, []string{"Aarno Peromies"}) {
+		t.Errorf("translators = %v", got)
+	}
+	if got := record.Writers(); !reflect.DeepEqual(got, []string{"Franz Kafka"}) {
+		t.Errorf("writers = %v", got)
+	}
+}
+
+func TestNoRecordHasABlankISBN(t *testing.T) {
+	if (finna.Record{ISBNs: []string{"sid."}}).HasISBN("") {
+		t.Error("an unreadable isbn is taken for a blank one")
 	}
 }
