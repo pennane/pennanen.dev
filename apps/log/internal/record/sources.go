@@ -2,15 +2,24 @@ package record
 
 const (
 	SourceAP                = "ap"
+	SourceAuthorName        = "author-name"
+	SourceBookCredits       = "book-credits"
+	SourceBookEdition       = "book-edition"
+	SourceBookVersion       = "book-version"
+	SourceBookWork          = "book-work"
 	SourceDiscogs           = "discogs"
 	SourceDiscogsArtist     = "discogs-artist"
 	SourceDiscogsRelease    = "discogs-release"
 	SourceDiscogsTake       = "discogs-take"
+	SourceFinna             = "finna"
+	SourceFinnaTitle        = "finna-title"
 	SourceIGDB              = "igdb"
 	SourceLegacy            = "legacy"
 	SourceLetterboxd        = "letterboxd"
 	SourceLetterboxdTake    = "letterboxd-take"
+	SourceMainVersion       = "main-version"
 	SourceMatched           = "matched"
+	SourceOpenLibrary       = "open-library"
 	SourceSpotify           = "spotify"
 	SourceSpotifyAlbum      = "spotify-album"
 	SourceSpotifyArtist     = "spotify-artist"
@@ -21,8 +30,12 @@ const (
 	SourceSteamAchievements = "steam-achievements"
 	SourceSteamStore        = "steam-store"
 	SourceSteamTake         = "steam-take"
+	SourceStoryGraph        = "storygraph"
+	SourceStoryGraphTake    = "storygraph-take"
 	SourceTMDB              = "tmdb"
 	SourceTMDBSeries        = "tmdb-tv"
+	SourceWikidata          = "wikidata"
+	SourceWikidataAuthor    = "wikidata-author"
 )
 
 const (

@@ -3,11 +3,13 @@ package take_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
 	"github.com/pennane/pennanen.dev/apps/log/internal/take"
+	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
 
 const (
@@ -159,5 +161,19 @@ func TestReadsCoverMoreIDsThanOneChunk(t *testing.T) {
 	dismissals, err := take.Dismissals(ctx, d, ids)
 	if err != nil || len(dismissals) != len(ids) {
 		t.Fatalf("dismissals = %d, %v", len(dismissals), err)
+	}
+}
+
+func TestNobodyLogsAKindThatIsOnlyKnown(t *testing.T) {
+	ctx, d := openLog(t)
+	addItem(t, d, 1, kind.Work)
+	for _, loggedBy := range []string{"ap", "storygraph"} {
+		if _, err := take.Log(ctx, d, 1, loggedBy, "auto"); !errors.Is(err, take.ErrNeverLogged) {
+			t.Errorf("%s logging a work: %v", loggedBy, err)
+		}
+	}
+	var entries int
+	if err := d.QueryRowContext(ctx, `SELECT count(*) FROM entry`).Scan(&entries); err != nil || entries != 0 {
+		t.Errorf("%d entries (%v), want none", entries, err)
 	}
 }

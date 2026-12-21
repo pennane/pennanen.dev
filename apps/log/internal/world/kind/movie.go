@@ -32,7 +32,7 @@ func init() {
 		IdentitySource:  record.SourceTMDB,
 		Fields: []Field{
 			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceTMDB, record.SourceLetterboxd}},
-			{Name: "original_title", Type: Text, SourcesBestFirstAfterAP: []string{record.SourceTMDB}},
+			{Name: FieldOriginalTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceTMDB}},
 			{Name: "released", Type: PartialDate, SourcesBestFirstAfterAP: []string{record.SourceTMDB, record.SourceLetterboxd}},
 			{Name: "poster", Type: Picture, Shape: Tall, SourcesBestFirstAfterAP: []string{record.SourceTMDB}},
 			{Name: "cover", Type: Picture, Shape: Wide, SourcesBestFirstAfterAP: []string{record.SourceTMDB}},

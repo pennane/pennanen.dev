@@ -12,6 +12,8 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/take"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -23,6 +25,7 @@ type Store struct {
 	proposers []rule.Proposer
 	orders    publicOrders
 	passes    sync.Mutex
+	books     sync.Mutex
 	timelines untilNextCommit[string, *KindTimeline]
 	genres    untilNextCommit[struct{}, *ArtistGenres]
 }
@@ -119,6 +122,9 @@ func (s *Store) itemFromSource(ctx context.Context, tx *sql.Tx, source, external
 
 func logByAp(ctx context.Context, q queryer, itemID int64) error {
 	_, err := take.Log(ctx, q, itemID, record.SourceAP, string(NewEntryVisibility))
+	if errors.Is(err, take.ErrNeverLogged) {
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
 	return err
 }
 
@@ -131,6 +137,10 @@ func (s *Store) FindByIdentity(ctx context.Context, source, externalID string) (
 }
 
 func (s *Store) PutClaim(ctx context.Context, id record.Identity, data any) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error { return s.putClaim(ctx, tx, id, data) })
+}
+
+func (s *Store) putClaim(ctx context.Context, tx *sql.Tx, id record.Identity, data any) error {
 	if id.ExternalID == "" {
 		return fmt.Errorf("%w: a claim from %s needs an external id", ErrInvalid, id.Source)
 	}
@@ -138,29 +148,31 @@ func (s *Store) PutClaim(ctx context.Context, id record.Identity, data any) erro
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
-		itemID, err := s.itemOf(ctx, tx, id)
-		if err == nil {
-			return s.putClaimOn(ctx, tx, itemID, id, raw)
-		}
-		if !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		if _, err := s.put(ctx, tx, id, raw); err != nil {
-			return err
-		}
-		if err := s.settle(ctx, tx, id); err != nil {
-			return err
-		}
-		_, err = s.itemOf(ctx, tx, id)
-		if errors.Is(err, ErrNotFound) {
-			return fmt.Errorf("%w: %s fits no kind", ErrInvalid, id)
-		}
+	itemID, err := s.itemOf(ctx, tx, id)
+	if err == nil {
+		return s.putClaimOn(ctx, tx, itemID, id, raw)
+	}
+	if !errors.Is(err, ErrNotFound) {
 		return err
-	})
+	}
+	if _, err := s.put(ctx, tx, id, raw); err != nil {
+		return err
+	}
+	if err := s.settle(ctx, tx, id); err != nil {
+		return err
+	}
+	_, err = s.itemOf(ctx, tx, id)
+	if errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%w: %s fits no kind", ErrInvalid, id)
+	}
+	return err
 }
 
 func (s *Store) PutClaimAbout(ctx context.Context, id, about record.Identity, data any) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error { return s.putClaimAbout(ctx, tx, id, about, data) })
+}
+
+func (s *Store) putClaimAbout(ctx context.Context, tx *sql.Tx, id, about record.Identity, data any) error {
 	if id.ExternalID == "" {
 		return fmt.Errorf("%w: a claim from %s needs an external id", ErrInvalid, id.Source)
 	}
@@ -168,13 +180,11 @@ func (s *Store) PutClaimAbout(ctx context.Context, id, about record.Identity, da
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
-		itemID, err := s.itemOf(ctx, tx, about)
-		if err != nil {
-			return err
-		}
-		return s.putClaimOn(ctx, tx, itemID, id, raw)
-	})
+	itemID, err := s.itemOf(ctx, tx, about)
+	if err != nil {
+		return err
+	}
+	return s.putClaimOn(ctx, tx, itemID, id, raw)
 }
 
 func (s *Store) RemoveClaim(ctx context.Context, id record.Identity) error {
@@ -226,27 +236,29 @@ func (s *Store) AnswerMatch(ctx context.Context, itemID int64, source, externalI
 }
 
 func (s *Store) AnswerNoMatch(ctx context.Context, itemID int64, source string) error {
-	return s.inTxThenPropose(ctx, func(tx *sql.Tx) error {
-		key, err := s.keyOf(ctx, tx, itemID)
-		if err != nil {
-			return err
-		}
-		answer := matchAnswerIdentity(source, key)
-		if _, err := s.put(ctx, tx, answer, apMatchAnswer{}); err != nil {
-			return err
-		}
-		replaced, err := claimsFrom(ctx, tx, itemID, []string{source}, answer)
-		if err != nil {
-			return err
-		}
-		if err := s.takeOffTheItem(ctx, tx, replaced); err != nil {
-			return err
-		}
-		if err := s.settle(ctx, tx, answer, key); err != nil {
-			return err
-		}
-		return s.rekeyOffAReplacedKey(ctx, tx, itemID, key, replaced, s.nextKey)
-	})
+	return s.inTxThenPropose(ctx, func(tx *sql.Tx) error { return s.answerNoMatch(ctx, tx, itemID, source) })
+}
+
+func (s *Store) answerNoMatch(ctx context.Context, tx *sql.Tx, itemID int64, source string) error {
+	key, err := s.keyOf(ctx, tx, itemID)
+	if err != nil {
+		return err
+	}
+	answer := matchAnswerIdentity(source, key)
+	if _, err := s.put(ctx, tx, answer, apMatchAnswer{}); err != nil {
+		return err
+	}
+	replaced, err := claimsFrom(ctx, tx, itemID, []string{source}, answer)
+	if err != nil {
+		return err
+	}
+	if err := s.takeOffTheItem(ctx, tx, replaced); err != nil {
+		return err
+	}
+	if err := s.settle(ctx, tx, answer, key); err != nil {
+		return err
+	}
+	return s.rekeyOffAReplacedKey(ctx, tx, itemID, key, replaced, s.nextKey)
 }
 
 func (s *Store) answer(ctx context.Context, tx *sql.Tx, itemID int64, id record.Identity, data any, replacing []string) error {
@@ -335,30 +347,81 @@ func (s *Store) ChangeOverride(ctx context.Context, itemID int64, changes map[st
 		}
 	}
 	return s.inTxThenPropose(ctx, func(tx *sql.Tx) error {
-		id, err := s.overrideOf(ctx, tx, itemID)
+		changesOf, err := s.whereChangesLive(ctx, tx, k, itemID, changes)
 		if err != nil {
 			return err
 		}
-		override := apFields{}
-		if _, err := storedData(ctx, tx, id, &override); err != nil {
-			return err
-		}
-		if override.Fields == nil {
-			override.Fields = map[string]any{}
-		}
-		for name, value := range changes {
-			if kind.IsRemoval(value) {
-				delete(override.Fields, name)
-			} else {
-				override.Fields[name] = value
+		for _, owner := range slices.Sorted(maps.Keys(changesOf)) {
+			if err := s.changeOverride(ctx, tx, owner, changesOf[owner]); err != nil {
+				return err
 			}
 		}
-		change, err := s.put(ctx, tx, id, override)
-		if err != nil || change == record.Unchanged {
-			return err
-		}
-		return s.settle(ctx, tx, id)
+		return nil
 	})
+}
+
+func (s *Store) whereChangesLive(ctx context.Context, q queryer, k kind.Kind, itemID int64, changes map[string]any) (map[int64]map[string]any, error) {
+	own, err := s.apsOwnFields(ctx, q, itemID)
+	if err != nil {
+		return nil, err
+	}
+	changesOf := map[int64]map[string]any{}
+	change := func(owner int64, name string, value any) {
+		if changesOf[owner] == nil {
+			changesOf[owner] = map[string]any{}
+		}
+		changesOf[owner][name] = value
+	}
+	for name, value := range changes {
+		owner := itemID
+		if field, _ := k.Field(name); livesOnTheLinkedItem(field) {
+			linked, err := s.itemIDsWith(ctx, q, `SELECT to_id FROM relation WHERE type = ? AND from_id = ? ORDER BY to_id LIMIT 1`, field.InheritedThrough, itemID)
+			if err != nil {
+				return nil, err
+			}
+			if len(linked) > 0 {
+				owner = linked[0]
+			}
+		}
+		change(owner, name, value)
+		if _, stale := own[name]; stale && owner != itemID {
+			change(itemID, name, nil)
+		}
+	}
+	return changesOf, nil
+}
+
+func livesOnTheLinkedItem(field kind.Field) bool {
+	return field.InheritedThrough != "" && len(field.SourcesBestFirstAfterAP) == 0
+}
+
+func (s *Store) changeOverride(ctx context.Context, tx *sql.Tx, itemID int64, changes map[string]any) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	id, err := s.overrideOf(ctx, tx, itemID)
+	if err != nil {
+		return err
+	}
+	override := apFields{}
+	if _, err := storedData(ctx, tx, id, &override); err != nil {
+		return err
+	}
+	if override.Fields == nil {
+		override.Fields = map[string]any{}
+	}
+	for name, value := range changes {
+		if kind.IsRemoval(value) {
+			delete(override.Fields, name)
+		} else {
+			override.Fields[name] = value
+		}
+	}
+	change, err := s.put(ctx, tx, id, override)
+	if err != nil || change == record.Unchanged {
+		return err
+	}
+	return s.settle(ctx, tx, id)
 }
 
 func (s *Store) overrideOf(ctx context.Context, q queryer, itemID int64) (record.Identity, error) {
@@ -382,7 +445,8 @@ func (s *Store) overrideOf(ctx context.Context, q queryer, itemID int64) (record
 
 func (s *Store) DeleteItem(ctx context.Context, itemID int64) error {
 	return s.inTxThenPropose(ctx, func(tx *sql.Tx) error {
-		if _, err := lookupKind(ctx, tx, itemID); err != nil {
+		k, err := lookupKind(ctx, tx, itemID)
+		if err != nil {
 			return err
 		}
 		claims, err := claimsOn(ctx, tx, itemID)
@@ -390,9 +454,13 @@ func (s *Store) DeleteItem(ctx context.Context, itemID int64) error {
 			return err
 		}
 		for _, id := range claims {
-			if id.Source != record.SourceAP {
+			if id.Source != record.SourceAP && !isABooksOwnClaim(k, id) {
 				return fmt.Errorf("%w: item %d has a claim from %s; only an item made by hand can be deleted", ErrInvalid, itemID, id.Source)
 			}
+		}
+		works, err := s.worksOf(ctx, tx, itemID)
+		if err != nil {
+			return err
 		}
 		inheritors, err := s.itemIDsWith(ctx, tx, `SELECT DISTINCT from_id FROM relation WHERE to_id = ? ORDER BY from_id`, itemID)
 		if err != nil {
@@ -412,6 +480,9 @@ func (s *Store) DeleteItem(ctx context.Context, itemID int64) error {
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM item WHERE id = ?`, itemID); err != nil {
+			return err
+		}
+		if err := s.deleteWorksLeftEmpty(ctx, tx, works); err != nil {
 			return err
 		}
 		keys := make([]record.Identity, 0, len(inheritors))

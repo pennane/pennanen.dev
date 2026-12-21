@@ -202,7 +202,7 @@ func (s *Store) settle(ctx context.Context, tx *sql.Tx, dirty ...record.Identity
 			return err
 		}
 	}
-	return nil
+	return s.rankOnlyTheMainVersionsAfter(ctx, tx, dirty)
 }
 
 func applyMove(ctx context.Context, tx *sql.Tx, m world.Move) error {

@@ -46,6 +46,19 @@ func TestEverySourceDerivesWhatItIsAbout(t *testing.T) {
 		{"spotify-track", "spotify-track:USX", map[string]any{"spotify_id": "t1"}, []string{"spotify-track-id:t1"}, kind.Track},
 		{"discogs-release", "discogs-release:876796", map[string]any{}, nil, kind.Album},
 		{"discogs-artist", "discogs-artist:41", nil, nil, kind.Artist},
+		{"storygraph", "storygraph:k1", nil, nil, kind.Book},
+		{"storygraph-take", "storygraph-take:storygraph:k1", nil, []string{"storygraph:k1"}, ""},
+		{"book-edition", "book-edition:ap:item/3", nil, []string{"ap:item/3"}, ""},
+		{"book-credits", "book-credits:storygraph:k1", nil, []string{"storygraph:k1"}, ""},
+		{"book-version", "book-version:storygraph:k1", nil, []string{"storygraph:k1"}, ""},
+		{"finna", "finna:storygraph:k1", nil, []string{"storygraph:k1"}, ""},
+		{"book-work", "book-work:w1", nil, nil, kind.Work},
+		{"wikidata", "wikidata:Q1", nil, nil, kind.Work},
+		{"main-version", "main-version:book-work:w1", nil, []string{"book-work:w1"}, ""},
+		{"finna-title", "finna-title:book-work:w1", nil, []string{"book-work:w1"}, ""},
+		{"open-library", "open-library:book-work:w1", nil, []string{"book-work:w1"}, ""},
+		{"author-name", "author-name:albert camus", nil, nil, kind.Author},
+		{"wikidata-author", "wikidata-author:Q2", nil, nil, kind.Author},
 		{"discogs-take", "discogs-take:7", map[string]any{"release_id": "876796"}, []string{"discogs-release:876796"}, ""},
 		{"letterboxd-take", "letterboxd-take:letterboxd:abc", nil, []string{"letterboxd:abc"}, ""},
 		{"ap item", "ap:item/3", map[string]any{"kind": "game", "title": "X"}, nil, kind.Game},
@@ -294,5 +307,31 @@ func TestAnArtistCreditedTwiceOnAReleaseIsOnlyItsMainArtist(t *testing.T) {
 	}
 	if !slices.Equal(got.Links, want) {
 		t.Errorf("links = %+v", got.Links)
+	}
+}
+
+func TestABookIsByItsMainAuthorAndWithTheOthers(t *testing.T) {
+	reading := readingOf(t, "book-credits", "storygraph:k1", `{"main":"Edgar Allan Poe","with":["Niilo Idman","EDGAR ALLAN POE","Niilo Idman"],"settledBy":"ap"}`)
+	got := world.Derive(identity(t, "book-credits:storygraph:k1"), reading)
+	want := []world.AssertedLink{
+		link(t, "storygraph:k1", kind.LinkBy, "author-name:edgar allan poe", 0),
+		link(t, "storygraph:k1", kind.LinkWith, "author-name:niilo idman", 0),
+	}
+	if !slices.Equal(got.Links, want) {
+		t.Fatalf("links = %+v", got.Links)
+	}
+}
+
+func TestABookIsAVersionOfItsWorkAndNamesWhatItContainsAndWasReadIn(t *testing.T) {
+	reading := readingOf(t, "book-version", "storygraph:k1", `{"work":"book-work:w1","contains":["book-work:w2","book-work:w3"],"readIn":"ap:item/3"}`)
+	got := world.Derive(identity(t, "book-version:storygraph:k1"), reading)
+	want := []world.AssertedLink{
+		link(t, "storygraph:k1", kind.LinkVersionOf, "book-work:w1", 0),
+		link(t, "storygraph:k1", kind.LinkContains, "book-work:w2", 0),
+		link(t, "storygraph:k1", kind.LinkContains, "book-work:w3", 0),
+		link(t, "storygraph:k1", kind.LinkReadIn, "ap:item/3", 0),
+	}
+	if !slices.Equal(got.Links, want) {
+		t.Fatalf("links = %+v", got.Links)
 	}
 }

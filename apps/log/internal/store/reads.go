@@ -20,7 +20,7 @@ const shownItems = "i.id IN (SELECT item_id FROM shown_entry)"
 const dismissedItems = "i.id IN (SELECT item_id FROM dismissal)"
 
 func (s *Store) ListItems(ctx context.Context, filter ItemFilter) ([]ItemView, error) {
-	where, args, err := itemsWhere(filter)
+	where, args, err := s.itemsWhere(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ func (s *Store) CountItems(ctx context.Context, filter ItemFilter) (int, error) 
 	if filter.Query != "" {
 		return 0, fmt.Errorf("%w: a count takes no title query", ErrInvalid)
 	}
-	where, args, err := itemsWhere(filter)
+	where, args, err := s.itemsWhere(ctx, filter)
 	if err != nil {
 		return 0, err
 	}
@@ -107,7 +107,7 @@ func unrankedOrderOf(kindName string) string {
 		(SELECT max(m.value) FROM measure m WHERE m.item_id = i.id AND m.field = '` + k.UnrankedOrder + `'), 0)`
 }
 
-func itemsWhere(filter ItemFilter) (string, []any, error) {
+func (s *Store) itemsWhere(ctx context.Context, filter ItemFilter) (string, []any, error) {
 	which := shownItems
 	switch filter.Dismissal {
 	case "":
@@ -148,6 +148,14 @@ func itemsWhere(filter ItemFilter) (string, []any, error) {
 		scored, scoredArgs := inStatusToScore()
 		where = append(where, scored, "NOT EXISTS (SELECT 1 FROM score s WHERE s.item_id = i.id)")
 		args = append(args, scoredArgs...)
+		if holdsBooks(filter.Kind) {
+			unasked, err := s.versionsNotAskedToScore(ctx)
+			if err != nil {
+				return "", nil, err
+			}
+			where = append(where, "i.id NOT IN ("+placeholders(len(unasked))+")")
+			args = append(args, int64sAsArgs(unasked)...)
+		}
 	default:
 		return "", nil, fmt.Errorf("%w: unknown need %q", ErrInvalid, filter.Needs)
 	}
@@ -224,9 +232,6 @@ func (s *Store) getOne(ctx context.Context, where string, args ...any) (ItemView
 		v.Claims = append(v.Claims, c.Claim)
 	}
 	if v.Relations, err = s.relationsOf(ctx, v.ID); err != nil {
-		return v, err
-	}
-	if v.Sleeve, err = s.SleeveOf(ctx, v.ID); err != nil {
 		return v, err
 	}
 	return v, nil
@@ -311,6 +316,12 @@ func (s *Store) queryViews(ctx context.Context, where string, args ...any) ([]It
 		return nil, err
 	}
 	if err := s.attachReadScores(ctx, readings, byID); err != nil {
+		return nil, err
+	}
+	if err := s.attachSleeves(ctx, ids, byID); err != nil {
+		return nil, err
+	}
+	if err := s.attachWorkSlugs(ctx, ids, byID); err != nil {
 		return nil, err
 	}
 	if err := s.attachRanks(ctx, views); err != nil {
