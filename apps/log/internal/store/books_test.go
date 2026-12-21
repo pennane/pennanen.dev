@@ -52,7 +52,7 @@ func (f *shelf) unloggedVersion(key, work string) int64 {
 func (f *shelf) version(key, work string) int64 {
 	f.t.Helper()
 	book := f.unloggedVersion(key, work)
-	f.change(book, store.EntryChange{Status: ptr(kind.Read)})
+	f.change(book, store.EntryChange{Status: ptr(kind.Read), Visibility: ptr(store.Private)})
 	return book
 }
 
@@ -558,7 +558,7 @@ func TestAnUnratedMainVersionKeepsItsWorkOutOfTheTiers(t *testing.T) {
 	}
 }
 
-func TestBooksAndAuthorsShowNothingOnTheirOwnYet(t *testing.T) {
+func TestAReadAuthorShowsAndAPrivateBookDoesNot(t *testing.T) {
 	f := newShelf(t)
 	f.work("w1")
 	f.version("k1", "w1")
@@ -566,12 +566,12 @@ func TestBooksAndAuthorsShowNothingOnTheirOwnYet(t *testing.T) {
 	f.change(author, store.EntryChange{Status: ptr(kind.Read)})
 
 	public, err := f.s.KindsWithSomethingPublic(f.ctx)
-	if err != nil || len(public) != 0 {
+	if err != nil || !slices.Equal(public, []string{kind.Author}) {
 		t.Errorf("public kinds = %v, %v", public, err)
 	}
-	for _, name := range []string{kind.Book, kind.Author} {
-		if k, known := kind.Get(name); !known || k.StatusesShown == nil || len(k.StatusesShown) != 0 {
-			t.Errorf("%s shows %#v, want an empty list", name, k.StatusesShown)
+	for name, want := range map[string][]string{kind.Book: {kind.Reading, kind.Read, kind.Dropped}, kind.Author: {kind.Reading, kind.Read}} {
+		if k, _ := kind.Get(name); !slices.Equal(k.StatusesShown, want) {
+			t.Errorf("%s shows %v, want %v", name, k.StatusesShown, want)
 		}
 	}
 }

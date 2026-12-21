@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
@@ -71,7 +72,7 @@ func (s *Store) SetSleevePhoto(ctx context.Context, itemID int64, side SleeveSid
 		return fmt.Errorf("%w: a sleeve photo needs its original and its display size", ErrInvalid)
 	}
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		if err := requireAlbum(ctx, tx, itemID); err != nil {
+		if err := requireSideOf(ctx, tx, itemID, side); err != nil {
 			return err
 		}
 		key, err := s.keyOf(ctx, tx, itemID)
@@ -92,22 +93,32 @@ func (s *Store) SetSleevePhoto(ctx context.Context, itemID int64, side SleeveSid
 
 func (s *Store) RemoveSleevePhoto(ctx context.Context, itemID int64, side SleeveSide) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		if err := requireAlbum(ctx, tx, itemID); err != nil {
+		if err := requireSideOf(ctx, tx, itemID, side); err != nil {
 			return err
 		}
 		return s.takeSleeveSideOff(ctx, tx, itemID, side, record.Identity{})
 	})
 }
 
-func requireAlbum(ctx context.Context, q queryer, itemID int64) error {
+var sleeveSidesOf = map[string][]SleeveSide{
+	kind.Album:  {SleeveFront, SleeveBack},
+	kind.Book:   {SleeveFront},
+	kind.Author: {SleeveFront},
+}
+
+func requireSide(k kind.Kind, side SleeveSide) error {
+	if !slices.Contains(sleeveSidesOf[k.Name], side) {
+		return fmt.Errorf("%w: a %s has no %s photo", ErrInvalid, k.Name, side)
+	}
+	return nil
+}
+
+func requireSideOf(ctx context.Context, q queryer, itemID int64, side SleeveSide) error {
 	k, err := lookupKind(ctx, q, itemID)
 	if err != nil {
 		return err
 	}
-	if k.Name != kind.Album {
-		return fmt.Errorf("%w: only an album has a sleeve", ErrInvalid)
-	}
-	return nil
+	return requireSide(k, side)
 }
 
 func (s *Store) takeSleeveSideOff(ctx context.Context, tx *sql.Tx, itemID int64, side SleeveSide, keep record.Identity) error {
@@ -155,25 +166,39 @@ func sleeveRecordsOn(ctx context.Context, q queryer, itemID int64, side SleeveSi
 }
 
 func (s *Store) SleeveOf(ctx context.Context, itemID int64) (*Sleeve, error) {
+	sleeves, err := s.sleevesOf(ctx, []int64{itemID})
+	return sleeves[itemID], err
+}
+
+func (s *Store) sleevesOf(ctx context.Context, itemIDs []int64) (map[int64]*Sleeve, error) {
+	sleeves := map[int64]*Sleeve{}
+	if len(itemIDs) == 0 {
+		return sleeves, nil
+	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT r.reading FROM item_identity i
+		SELECT i.item_id, r.reading FROM item_identity i
 		JOIN record_reading r ON r.source = i.source AND r.external_id = i.external_id
 		JOIN record_claim c ON c.source = i.source AND c.external_id = i.external_id
-		WHERE i.item_id = ? AND i.source = ? AND substr(i.external_id, 1, length(?)) = ?
-		ORDER BY c.changed_at, i.external_id`, itemID, record.SourceAP, apSleevePrefix, apSleevePrefix)
+		WHERE i.item_id IN (`+placeholders(len(itemIDs))+`) AND i.source = ? AND substr(i.external_id, 1, length(?)) = ?
+		ORDER BY c.changed_at, i.external_id`, append(int64sAsArgs(itemIDs), record.SourceAP, apSleevePrefix, apSleevePrefix)...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	newestWins := Sleeve{}
 	for rows.Next() {
+		var itemID int64
 		var raw string
-		if err := rows.Scan(&raw); err != nil {
+		if err := rows.Scan(&itemID, &raw); err != nil {
 			return nil, err
 		}
 		var given apSleevePhoto
 		if err := json.Unmarshal([]byte(raw), &given); err != nil {
 			return nil, err
+		}
+		newestWins := sleeves[itemID]
+		if newestWins == nil {
+			newestWins = &Sleeve{}
+			sleeves[itemID] = newestWins
 		}
 		photo := given.Sleeve.SleevePhoto
 		switch given.Sleeve.Side {
@@ -183,10 +208,18 @@ func (s *Store) SleeveOf(ctx context.Context, itemID int64) (*Sleeve, error) {
 			newestWins.Back = &photo
 		}
 	}
-	if err := rows.Err(); err != nil || newestWins == (Sleeve{}) {
-		return nil, err
+	return sleeves, rows.Err()
+}
+
+func (s *Store) attachSleeves(ctx context.Context, ids []int64, byID map[int64]*ItemView) error {
+	sleeves, err := s.sleevesOf(ctx, ids)
+	if err != nil {
+		return err
 	}
-	return &newestWins, nil
+	for id, sleeve := range sleeves {
+		byID[id].Sleeve = sleeve
+	}
+	return nil
 }
 
 type OwnedRelease struct {

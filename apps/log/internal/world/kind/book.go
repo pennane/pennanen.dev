@@ -36,7 +36,7 @@ func init() {
 		DefaultTitle:    "books",
 		Statuses:        []string{Untriaged, Want, Reading, Read, Dropped},
 		StatusesToScore: []string{Reading, Read, Dropped},
-		StatusesShown:   []string{},
+		StatusesShown:   []string{Reading, Read, Dropped},
 		DefaultAxes:     []string{Prestige, Quality},
 		RankedAxis:      Prestige,
 		Fields: []Field{
@@ -76,7 +76,7 @@ func init() {
 		DefaultTitle:    "authors",
 		Statuses:        []string{Untriaged, Want, Reading, Read},
 		StatusesToScore: []string{Reading, Read},
-		StatusesShown:   []string{},
+		StatusesShown:   []string{Reading, Read},
 		DefaultAxes:     []string{Prestige, Quality},
 		RankedAxis:      Prestige,
 		IdentitySource:  record.SourceWikidataAuthor,

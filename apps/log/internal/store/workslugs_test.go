@@ -125,7 +125,7 @@ func TestAnAddressIsFixedBeforeAPublicVersionIsHiddenByAnyWay(t *testing.T) {
 func TestAnAddressIsFixedBeforeTheBookSettingsHideAVersion(t *testing.T) {
 	f := newShelf(t)
 	work := f.work("w")
-	f.version("a", "w")
+	f.change(f.version("a", "w"), store.EntryChange{Visibility: ptr(store.Auto)})
 	f.lookedUp(work)
 	book, _ := kind.Get(kind.Book)
 	settings, err := f.s.KindSettings(f.ctx, book)

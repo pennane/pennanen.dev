@@ -617,3 +617,170 @@ func (s *Store) dropClaimsOf(ctx context.Context, tx *sql.Tx, itemID int64) (edi
 	}
 	return edits, nil
 }
+
+func StaysPrivate(kindName, status string) bool {
+	return kindName == kind.Book && status == kind.Want
+}
+
+func notAWantedBook() (string, []any) {
+	return "NOT (i.kind = ? AND st.status = ?)", []any{kind.Book, kind.Want}
+}
+
+func creditedOnTheItem() (string, []any) {
+	return "(r.type = ? OR (r.type = ? AND i.kind = ?))", []any{kind.LinkBy, kind.LinkWith, kind.Book}
+}
+
+func (s *Store) AuthorsOf(ctx context.Context, bookID int64) ([]int64, error) {
+	return s.itemIDs(ctx, `
+		SELECT to_id FROM relation WHERE from_id = ? AND type IN (?, ?)
+		ORDER BY type = ? DESC, to_id`, bookID, kind.LinkBy, kind.LinkWith, kind.LinkBy)
+}
+
+type BookAddress struct {
+	Slug   string
+	Anchor string
+}
+
+func (s *Store) BookAddresses(ctx context.Context, bookIDs []int64) (map[int64]BookAddress, error) {
+	addresses := map[int64]BookAddress{}
+	if len(bookIDs) == 0 {
+		return addresses, nil
+	}
+	speakers, err := s.publicOrder(ctx, kind.Book, EveryShown)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT r.from_id, w.slug, b.slug FROM relation r
+		JOIN item w ON w.id = r.to_id
+		JOIN item b ON b.id = r.from_id
+		WHERE r.type = ? AND r.from_id IN (`+placeholders(len(bookIDs))+`)`, append([]any{kind.LinkVersionOf}, int64sAsArgs(bookIDs)...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var bookID int64
+		var address BookAddress
+		var own string
+		if err := rows.Scan(&bookID, &address.Slug, &own); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(speakers, bookID) {
+			address.Anchor = own
+		}
+		addresses[bookID] = address
+	}
+	return addresses, rows.Err()
+}
+
+type Contained struct {
+	Work    int64
+	Speaker int64
+}
+
+type PublicBook struct {
+	Work     int64
+	Versions []int64
+	Contents []Contained
+	AlsoIn   []int64
+}
+
+func (s *Store) PublicBookAt(ctx context.Context, workSlug string) (PublicBook, error) {
+	var book PublicBook
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM item WHERE kind = ? AND slug = ?`, kind.Work, workSlug).Scan(&book.Work)
+	if isNoRows(err) {
+		return book, ErrNotFound
+	}
+	if err != nil {
+		return book, err
+	}
+	shown, err := s.readPublicOrder(ctx, kind.Book, EveryShown)
+	if err != nil {
+		return book, err
+	}
+	if book.Versions, err = s.shownVersionsOf(ctx, book.Work, shown); err != nil {
+		return book, err
+	}
+	if len(book.Versions) == 0 {
+		return book, ErrNotFound
+	}
+	if book.Contents, err = s.contentsShownWith(ctx, book.Versions, shown); err != nil {
+		return book, err
+	}
+	book.AlsoIn, err = s.collectionsShownHolding(ctx, book.Work, book.Versions, shown)
+	return book, err
+}
+
+func (s *Store) shownVersionsOf(ctx context.Context, workID int64, shown []int64) ([]int64, error) {
+	versions, err := s.VersionsOf(ctx, workID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(versions, func(id int64) bool { return !slices.Contains(shown, id) }), nil
+}
+
+func (s *Store) contentsShownWith(ctx context.Context, versions, shown []int64) ([]Contained, error) {
+	contents := []Contained{}
+	listed := map[int64]struct{}{}
+	for _, version := range versions {
+		placed, err := s.PlacementOf(ctx, version)
+		if err != nil {
+			return nil, err
+		}
+		for _, workID := range placed.Contains {
+			if _, already := listed[workID]; already {
+				continue
+			}
+			listed[workID] = struct{}{}
+			speaking, err := s.shownVersionsOf(ctx, workID, shown)
+			if err != nil {
+				return nil, err
+			}
+			contained := Contained{Work: workID}
+			if len(speaking) > 0 {
+				contained.Speaker = speaking[0]
+			}
+			contents = append(contents, contained)
+		}
+	}
+	return contents, nil
+}
+
+func (s *Store) collectionsShownHolding(ctx context.Context, workID int64, versions, shown []int64) ([]int64, error) {
+	holders, err := s.itemIDs(ctx, `
+		SELECT from_id FROM relation WHERE type = ? AND to_id = ?
+		UNION SELECT to_id FROM relation WHERE type = ? AND from_id IN (`+placeholders(len(versions))+`)
+		ORDER BY 1`, append([]any{kind.LinkContains, workID, kind.LinkReadIn}, int64sAsArgs(versions)...)...)
+	if err != nil {
+		return nil, err
+	}
+	speakers, err := s.publicOrder(ctx, kind.Book, EveryShown)
+	if err != nil {
+		return nil, err
+	}
+	workOf, err := s.workOfEachVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	chosen := map[int64]int64{}
+	order := []int64{}
+	for _, holder := range holders {
+		if !slices.Contains(shown, holder) {
+			continue
+		}
+		collection := workOf[holder]
+		earlier, seen := chosen[collection]
+		if !seen {
+			order = append(order, collection)
+		}
+		if !seen || (!slices.Contains(speakers, earlier) && slices.Contains(speakers, holder)) {
+			chosen[collection] = holder
+		}
+	}
+	alsoIn := []int64{}
+	for _, collection := range order {
+		alsoIn = append(alsoIn, chosen[collection])
+	}
+	return alsoIn, nil
+}

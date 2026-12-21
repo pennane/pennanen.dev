@@ -234,9 +234,6 @@ func (s *Store) getOne(ctx context.Context, where string, args ...any) (ItemView
 	if v.Relations, err = s.relationsOf(ctx, v.ID); err != nil {
 		return v, err
 	}
-	if v.Sleeve, err = s.SleeveOf(ctx, v.ID); err != nil {
-		return v, err
-	}
 	return v, nil
 }
 
@@ -319,6 +316,9 @@ func (s *Store) queryViews(ctx context.Context, where string, args ...any) ([]It
 		return nil, err
 	}
 	if err := s.attachReadScores(ctx, readings, byID); err != nil {
+		return nil, err
+	}
+	if err := s.attachSleeves(ctx, ids, byID); err != nil {
 		return nil, err
 	}
 	if err := s.attachRanks(ctx, views); err != nil {

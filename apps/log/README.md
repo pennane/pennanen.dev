@@ -77,10 +77,11 @@ Admin routes need `Authorization: Bearer $LOG_ADMIN_TOKEN`.
 | `POST /admin/spotify/connect` | `{code, redirectUri}`; 204 once connected, 400 with Spotify's text when it refuses the code |
 | `POST /admin/backup` | back up now |
 | `POST /admin/images/presign` | `{images: [{name, destination}]}` (one to eight content-addressed names, `<sha256>.<jpg\|png\|webp\|gif>`, going to `shown` or `original`); `[{name, destination, url, contentType}]`: presigned `PUT` URLs into the images bucket, good for 10 minutes; the browser must send that `Content-Type` |
-| `PUT /admin/items/{id}/sleeve/{side}` | `{original, display}`: `original` in the originals bucket, `display` in the images bucket; `DELETE` removes the side |
+| `PUT /admin/items/{id}/sleeve/{side}` | `{original, display}`: `original` in the originals bucket, `display` in the images bucket; `DELETE` removes the side. An album takes `front` and `back`, a book and an author only `front` |
 | `GET /admin/albums/owned` | owned albums with their Discogs artists and titles and their sleeve |
 | `GET /images/{name}` | 301 to the image in the images bucket |
-| `GET /public/items?kind=` | public entries; ranked ones carry `rank: {place, of}` counted among public entries; each carries `proseWords`, not the prose |
+| `GET /public/items?kind=` | public entries; ranked ones carry `rank: {place, of}` counted among public entries; each carries `proseWords`, not the prose. A book is its work once, at its work's slug, with its photo as `sleeve` |
 | `GET /public/items/{kind}/{slug}` | one public entry with its prose |
+| `GET /public/items/book/{work slug}` | the work's speaking version, with `by` (authors; `slug` only when public), `versions` (each shown version, main first, with `anchor`), `contents` (`{title, slug?}`) and `alsoIn` (collections, `anchor` when not their work's speaker). A version's own slug is 404; a wanted book never shows |
 | `GET /public/kinds/{kind}` | `{name, untriaged}` |
 | `GET /public/presentation` | axes, per-kind settings and tag titles |

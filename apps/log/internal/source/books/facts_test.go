@@ -917,6 +917,8 @@ func TestAPublicSlugWinsWhenWorksFold(t *testing.T) {
 		t.Run(public, func(t *testing.T) {
 			l := openLibrary(t)
 			l.imports(plagueRow, read("Rutto", "", "Albert Camus"))
+			l.hide("The Plague")
+			l.hide("Rutto")
 			l.learnsWithoutProblems(strangersToWikidata())
 			l.show(public)
 			l.learnsWithoutProblems(knownCatalogues())

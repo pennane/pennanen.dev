@@ -39,6 +39,26 @@ type PublicItem struct {
 	Pressings   []store.Pressing  `json:"pressings,omitempty"`
 	Sleeve      *PublicSleeve     `json:"sleeve,omitempty"`
 	Editions    []PublicEdition   `json:"editions,omitempty"`
+	Versions    []PublicVersion   `json:"versions,omitempty"`
+	Contents    []PublicContent   `json:"contents,omitempty"`
+	AlsoIn      []PublicWhole     `json:"alsoIn,omitempty"`
+}
+
+type PublicVersion struct {
+	Anchor string            `json:"anchor"`
+	Fields map[string]any    `json:"fields"`
+	Status string            `json:"status"`
+	Scores map[string]string `json:"scores"`
+	Rank   *PublicRank       `json:"rank,omitempty"`
+	Blurb  string            `json:"blurb"`
+	Prose  string            `json:"prose,omitempty"`
+	Takes  []verdict.Take    `json:"takes"`
+	Sleeve *PublicSleeve     `json:"sleeve,omitempty"`
+}
+
+type PublicContent struct {
+	Title string `json:"title"`
+	Slug  string `json:"slug,omitempty"`
 }
 
 type PublicEdition struct {
@@ -65,9 +85,10 @@ const (
 )
 
 type PublicWhole struct {
-	Kind  string `json:"kind"`
-	Slug  string `json:"slug"`
-	Title string `json:"title"`
+	Kind   string `json:"kind"`
+	Slug   string `json:"slug,omitempty"`
+	Anchor string `json:"anchor,omitempty"`
+	Title  string `json:"title"`
 }
 
 type PublicParts struct {
@@ -243,6 +264,9 @@ func (s *Server) entryRule(r *http.Request) (entryRule, error) {
 		return nil, err
 	}
 	return func(kindName, status string, visibility store.Visibility) bool {
+		if store.StaysPrivate(kindName, status) {
+			return false
+		}
 		switch visibility {
 		case store.Public:
 			return true
@@ -315,12 +339,20 @@ func (s *Server) listedPublicItems(r *http.Request, kindName string, among store
 	if err != nil {
 		return nil, err
 	}
+	addresses, err := s.bookAddressesOf(r, shown)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]PublicItem, 0, len(shown))
 	for _, v := range shown {
 		rank, ranked := ranks[v.ID]
 		item := withRank(publicItem(v), rank, ranked)
+		item.Slug = addresses.slugOf(v)
 		item.Order = places[v.ID]
 		item.Place = numberCellOf(kindName, places[v.ID], item.Rank)
+		if photoIsTheirPicture(v.Kind) {
+			item.Sleeve = publicSleeveOf(v.Sleeve)
+		}
 		items = append(items, item)
 	}
 	return items, nil
@@ -337,6 +369,10 @@ func numberCellOf(kindName string, place int, rank *PublicRank) int {
 }
 
 func (s *Server) publicItem(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("kind") == kind.Book {
+		s.publicBook(w, r)
+		return
+	}
 	isPublic, err := s.publicRule(r)
 	if err != nil {
 		respond(w, 0, nil, err)

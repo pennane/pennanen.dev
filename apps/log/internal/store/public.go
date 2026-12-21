@@ -99,15 +99,17 @@ func (s *Store) KindsWithSomethingPublic(ctx context.Context) ([]string, error) 
 }
 
 func (s *Store) KindsMadeBy(ctx context.Context, creatorID int64) ([]string, error) {
+	credited, args := creditedOnTheItem()
 	return s.texts(ctx, `
 		SELECT DISTINCT i.kind FROM relation r JOIN item i ON i.id = r.from_id
-		WHERE r.type = ? AND r.to_id = ? ORDER BY i.kind`, kind.LinkBy, creatorID)
+		WHERE `+credited+` AND r.to_id = ? ORDER BY i.kind`, append(args, creatorID)...)
 }
 
 func (s *Store) MadeOfKind(ctx context.Context, creatorID int64, kindName string) ([]int64, error) {
+	credited, args := creditedOnTheItem()
 	return s.itemIDs(ctx, `
-		SELECT r.from_id FROM relation r JOIN item i ON i.id = r.from_id
-		WHERE r.type = ? AND r.to_id = ? AND i.kind = ? ORDER BY r.from_id`, kind.LinkBy, creatorID, kindName)
+		SELECT DISTINCT r.from_id FROM relation r JOIN item i ON i.id = r.from_id
+		WHERE `+credited+` AND r.to_id = ? AND i.kind = ? ORDER BY r.from_id`, append(args, creatorID, kindName)...)
 }
 
 func (s *Store) CreatorsOf(ctx context.Context, itemID int64) ([]int64, error) {
@@ -137,7 +139,9 @@ func (s *Store) publicWhere(ctx context.Context, kindName string, reach Reach) (
 		return "", nil, err
 	}
 	neverListed, args := notOfANeverListedKind()
-	where := []string{shownItems, neverListed}
+	wanted, wantedArgs := notAWantedBook()
+	where := []string{shownItems, neverListed, wanted}
+	args = append(args, wantedArgs...)
 	if kindName != "" {
 		where, args = append(where, "i.kind = ?"), append(args, kindName)
 	}
