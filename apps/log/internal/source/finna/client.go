@@ -328,14 +328,25 @@ func (r Record) Edition() reading.BookEdition {
 }
 
 var (
-	bracketedNote = regexp.MustCompile(`\s*\[[^\]]*\]`)
-	finnishSuffix = regexp.MustCompile(`(?i)(?:[.,]\s*|\s+)(?:suomi|valikoima)\s*$`)
-	trailingPunct = regexp.MustCompile(`[\s.]+$`)
+	bracketedNote    = regexp.MustCompile(`\s*\[[^\]]*\]`)
+	finnishSuffix    = regexp.MustCompile(`(?i)(?:[.,]\s*|\s+)suomi\s*(?:\([^)]*\))?\s*$`)
+	selectionSuffix  = regexp.MustCompile(`(?i)(?:[.,]\s*|\s+)valikoima\s*$`)
+	spaceBeforeColon = regexp.MustCompile(`\s+:`)
+	trailingPunct    = regexp.MustCompile(`[\s.]+$`)
 )
 
-func cleanOriginalTitle(title string) string {
-	title = bracketedNote.ReplaceAllString(title, "")
+func (r Record) isTranslated() bool {
+	return len(r.translators()) > 0
+}
+
+func (r Record) originalTitle(uniform string) string {
+	title := bracketedNote.ReplaceAllString(uniform, "")
 	title = finnishSuffix.ReplaceAllString(title, "")
+	if selectionSuffix.MatchString(title) && r.isTranslated() {
+		return ""
+	}
+	title = selectionSuffix.ReplaceAllString(title, "")
+	title = spaceBeforeColon.ReplaceAllString(title, ":")
 	return strings.TrimSpace(trailingPunct.ReplaceAllString(title, ""))
 }
 
@@ -343,7 +354,7 @@ func OriginalTitleAmong(records []Record) string {
 	var agreed string
 	for _, r := range records {
 		for _, uniform := range r.UniformTitles {
-			title := cleanOriginalTitle(uniform)
+			title := r.originalTitle(uniform)
 			if title == "" {
 				continue
 			}

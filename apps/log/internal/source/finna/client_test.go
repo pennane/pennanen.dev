@@ -169,6 +169,9 @@ func TestTheOriginalTitleSuffixIsCutOnlyAtTheEnd(t *testing.T) {
 		"Valikoima kertomuksia":             "Valikoima kertomuksia",
 		"Suomi 1917":                        "Suomi 1917",
 		"Into Suomi Station":                "Into Suomi Station",
+		"Martians, go home, suomi (Marsilaiset, menkää kotiin!)": "Martians, go home",
+		"Holzfällen : eine Erregung":                             "Holzfällen: eine Erregung",
+		"White line fever : the autobiography":                   "White line fever: the autobiography",
 	} {
 		records := recordsFrom(t, `[{"title":"x","uniformTitles":["`+uniform+`"]}]`)
 		if got := finna.OriginalTitleAmong(records); got != want {
@@ -331,5 +334,22 @@ func TestARecordFinnaNoLongerHasIsNotFound(t *testing.T) {
 	missing.BaseURL = failing.URL
 	if _, err := missing.Record(context.Background(), "b"); err == nil || errors.Is(err, finna.ErrNoRecord) {
 		t.Errorf("a failing finna: err = %v", err)
+	}
+}
+
+func TestASelectionTitledInFinnishIsNoOriginalTitleOfATranslation(t *testing.T) {
+	for name, c := range map[string]struct {
+		people string
+		want   string
+	}{
+		"translated":     {`{"name":"Borges, Jorge Luis","role":"kirjoittaja"},{"name":"Partanen, Anu","role":"kääntäjä"}`, ""},
+		"not translated": {`{"name":"Kivi, Aleksis","role":"kirjoittaja"}`, "Proosateokset"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			records := recordsFrom(t, `[{"title":"Kertomukset","languages":["fin"],"uniformTitles":["Proosateokset. Valikoima"],"nonPresenterAuthors":[`+c.people+`]}]`)
+			if got := finna.OriginalTitleAmong(records); got != c.want {
+				t.Errorf("original title = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
