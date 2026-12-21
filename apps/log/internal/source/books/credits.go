@@ -51,7 +51,7 @@ func settleCredits(ctx context.Context, w *store.BookWriter, bookID int64, autho
 }
 
 func CreditsFromRecord(listed []string, found finna.Record) (reading.BookCredits, CreditsState) {
-	credits, state := CreditsFromWriters(listed, found.Writers())
+	credits, state := CreditsFromWriters(listed, slices.Concat(found.Writers(), found.PeopleWithoutARole()))
 	if state == CreditsUnclear || !matchesAnyOf(found.LeadingWriters(), credits.Main) {
 		return reading.BookCredits{}, CreditsUnclear
 	}

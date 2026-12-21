@@ -246,6 +246,10 @@ func (r Record) Writers() []string {
 	if named := r.namedWriters(); len(named) > 0 {
 		return named
 	}
+	return r.PeopleWithoutARole()
+}
+
+func (r Record) PeopleWithoutARole() []string {
 	translators := r.translators()
 	return r.peopleWhere(func(c contributor) bool {
 		return c.hasAnyRole(roleNone) && !isAmong(translators, personName(c.Name))

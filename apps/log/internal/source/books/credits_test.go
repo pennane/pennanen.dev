@@ -71,10 +71,12 @@ func TestCreditsFromARecordWithoutRolesNeedItsFirstPerson(t *testing.T) {
 		people string
 		main   string
 	}{
-		"the writer first":               {[]string{"Eero Ahmavaara", "Edgar Allan Poe"}, `{"name":"Poe, Edgar Allan"},{"name":"Vuorisalo, Pauli"}`, "Edgar Allan Poe"},
-		"only the translator recognised": {[]string{"Ovid", "Alpo Rönty"}, `{"name":"Publius Ovidius Naso"},{"name":"Rönty, Alpo"}`, ""},
-		"a translator before them":       {[]string{"Ovid", "Alpo Rönty"}, `{"name":"Toinen, Teppo","role":"kääntäjä"},{"name":"Rönty, Alpo"}`, ""},
-		"a named writer anywhere":        {[]string{"Eero Ahmavaara", "Edgar Allan Poe"}, `{"name":"Vuorisalo, Pauli"},{"name":"Poe, Edgar Allan","role":"kirjoittaja"}`, "Edgar Allan Poe"},
+		"the writer first":                                       {[]string{"Eero Ahmavaara", "Edgar Allan Poe"}, `{"name":"Poe, Edgar Allan"},{"name":"Vuorisalo, Pauli"}`, "Edgar Allan Poe"},
+		"only the translator recognised":                         {[]string{"Ovid", "Alpo Rönty"}, `{"name":"Publius Ovidius Naso"},{"name":"Rönty, Alpo"}`, ""},
+		"a translator before them":                               {[]string{"Ovid", "Alpo Rönty"}, `{"name":"Toinen, Teppo","role":"kääntäjä"},{"name":"Rönty, Alpo"}`, ""},
+		"a named writer anywhere":                                {[]string{"Eero Ahmavaara", "Edgar Allan Poe"}, `{"name":"Vuorisalo, Pauli"},{"name":"Poe, Edgar Allan","role":"kirjoittaja"}`, "Edgar Allan Poe"},
+		"a listed person without a role beside the named writer": {[]string{"Janiss Garza", "Lemmy Kilmister"}, `{"name":"Kilmister, Lemmy"},{"name":"Garza, Janiss","role":"kirjoittaja"},{"name":"Parpola, Inka","role":"kääntäjä"}`, ""},
+		"a listed translator beside the named writer":            {[]string{"Inka Parpola", "Janiss Garza"}, `{"name":"Kilmister, Lemmy"},{"name":"Garza, Janiss","role":"kirjoittaja"},{"name":"Parpola, Inka","role":"kääntäjä"}`, "Janiss Garza"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var found finna.Record
