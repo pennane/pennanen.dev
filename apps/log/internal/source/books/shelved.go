@@ -8,14 +8,14 @@ type Site struct {
 }
 
 type ShelvedBook struct {
-	Title       string
-	Authors     []string
-	Translators []string
-	ISBN        string
-	Format      reading.Format
-	Shelf       reading.Shelf
-	Rating      *float64
-	Review      string
-	LastRead    string
-	DateAdded   string
+	Title       string         `json:"title"`
+	Authors     []string       `json:"authors,omitempty"`
+	Translators []string       `json:"translators,omitempty"`
+	ISBN        string         `json:"isbn,omitempty"`
+	Format      reading.Format `json:"format,omitempty"`
+	Shelf       reading.Shelf  `json:"shelf"`
+	Rating      *float64       `json:"rating,omitempty"`
+	Review      string         `json:"review,omitempty"`
+	LastRead    string         `json:"lastRead,omitempty"`
+	DateAdded   string         `json:"dateAdded,omitempty"`
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/pennane/pennanen.dev/apps/log/internal/record/reading"
 	"github.com/pennane/pennanen.dev/apps/log/internal/rule"
 	"github.com/pennane/pennanen.dev/apps/log/internal/sleeves"
+	"github.com/pennane/pennanen.dev/apps/log/internal/source/books"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/discogs"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/igdb"
 	"github.com/pennane/pennanen.dev/apps/log/internal/source/letterboxd"
@@ -127,7 +128,7 @@ func run() error {
 	defer database.Close()
 	records := record.New(database, reading.ReadRecord, reading.ReadersVersion)
 	derived := world.New(database, records)
-	st := store.New(database, records, derived, []rule.Proposer{letterboxd.Proposer, spotify.Proposer, steam.Proposer, discogs.Proposer})
+	st := store.New(database, records, derived, []rule.Proposer{letterboxd.Proposer, spotify.Proposer, steam.Proposer, discogs.Proposer, books.ShelfProposer, books.AuthorProposer})
 
 	notifier := &revalidate.Notifier{
 		URL:      os.Getenv("REVALIDATE_URL"),
