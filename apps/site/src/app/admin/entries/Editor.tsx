@@ -29,6 +29,7 @@ import type {
   StatusChoice,
   Visibility
 } from '../../../lib/log/types'
+import { SLEEVE_SIDES_OF } from '../../../lib/log/types'
 import {
   DECIDED_BY_NOBODY,
   SET_BY_AP,
@@ -154,13 +155,14 @@ export const Editor = ({
   const [book, setBook] = useState(initialBook)
   const saves = useSaveQueue()
   const placing = placingOf(book?.page, itemId)
+  const sleeveSides = SLEEVE_SIDES_OF[kind.name]
 
   const save = (label: string, change: EntryChange) => {
     onChange(change)
     saves.enqueue(label, () => changeEntry(itemId, change))
   }
 
-  const presence = presenceOf({ status, visibility }, kind.statusesShown)
+  const presence = presenceOf({ status, visibility }, kind)
 
   const saveProse = (markdown: string) => {
     if (markdown === prose) return
@@ -294,9 +296,14 @@ export const Editor = ({
 
       {book && <BookEditor bookId={itemId} book={book} onBook={setBook} onOpen={onOpen} />}
 
-      {kind.name === ALBUM && (
-        <Section label="sleeve">
-          <SleeveEditor itemId={itemId} initial={sleeve} enqueue={saves.enqueue} />
+      {sleeveSides && (
+        <Section label={kind.name === ALBUM ? 'sleeve' : 'photo'}>
+          <SleeveEditor
+            itemId={itemId}
+            sides={sleeveSides}
+            initial={sleeve}
+            enqueue={saves.enqueue}
+          />
         </Section>
       )}
 

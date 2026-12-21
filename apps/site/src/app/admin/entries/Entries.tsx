@@ -106,7 +106,6 @@ export const Entries = ({
   const [panel, setPanel] = useState<Panel>(
     initiallyOpen === undefined ? CLOSED : { state: 'loading', id: initiallyOpen }
   )
-  const statusesShown = kind.statusesShown
 
   const choose = (change: Partial<Filter>) => {
     const next = { ...filter, ...change }
@@ -257,7 +256,7 @@ export const Entries = ({
                 </div>
                 <VisibilitySwitch
                   visibility={entry.visibility}
-                  presence={presenceOf(entry, statusesShown)}
+                  presence={presenceOf(entry, kind)}
                   onChange={(visibility) => changeVisibility(entry, visibility)}
                 />
               </li>

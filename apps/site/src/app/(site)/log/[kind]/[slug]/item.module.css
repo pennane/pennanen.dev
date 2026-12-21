@@ -561,3 +561,65 @@
     animation-duration: 1ms !important;
   }
 }
+
+.titleLine {
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.titleYear {
+  color: var(--foreground-secondary);
+  font-weight: 400;
+}
+
+.plainCover {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex-shrink: 0;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  padding: 0.6rem 0.5rem;
+  border: 1px solid var(--line-color);
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.plainCover[data-place='page'] {
+  width: 7rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.plainCover[data-place='tile'] {
+  width: 100%;
+  height: 100%;
+  padding: 0.25rem;
+  font-size: 0.5rem;
+  line-height: 1.1;
+  color: #ddd;
+  border-color: transparent;
+}
+
+.plainCoverTitle {
+  font-weight: 600;
+}
+
+.plainCoverAuthor {
+  opacity: 0.75;
+}
+
+.version {
+  scroll-margin-top: 1rem;
+}
+
+.version:target h3 {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.alsoIn {
+  font-size: 0.95rem;
+  color: var(--foreground-secondary);
+}

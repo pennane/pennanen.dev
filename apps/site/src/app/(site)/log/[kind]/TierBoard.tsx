@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { itemPath, type ListedItem } from '../../../../lib/log/present'
 import type { Axis } from '../../../../lib/log/types'
+import { PlainCover } from './[slug]/PlainCover'
 import { tierColour } from './tierColours'
 import styles from './tiers.module.css'
 import { tiersOf } from './view'
@@ -11,6 +12,12 @@ import { tiersOf } from './view'
 const WITHOUT_HOVER = '(hover: none)'
 
 type Caption = 'shown' | 'hidden'
+
+const TileFace = ({ item }: { item: ListedItem }) => {
+  if (item.tile) return <img src={item.tile.url} alt="" loading="lazy" />
+  if (item.cover) return <PlainCover cover={item.cover} place="tile" />
+  return <span className={styles.titleTile}>{item.title}</span>
+}
 
 const Tile = ({
   item,
@@ -28,7 +35,7 @@ const Tile = ({
     <Link
       href={itemPath(item) + search}
       className={styles.tile}
-      data-shape={picture?.shape}
+      data-shape={picture?.shape ?? (item.cover && 'tall')}
       data-caption={caption}
       aria-label={item.title}
       onClick={(event) => {
@@ -37,11 +44,7 @@ const Tile = ({
         onReveal()
       }}
     >
-      {picture ? (
-        <img src={picture.url} alt="" loading="lazy" />
-      ) : (
-        <span className={styles.titleTile}>{item.title}</span>
-      )}
+      <TileFace item={item} />
       <span className={styles.caption}>{item.title}</span>
     </Link>
   )

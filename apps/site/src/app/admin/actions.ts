@@ -5,7 +5,7 @@ import { requireAdmin } from '../../lib/admin/require-admin'
 import { LogApiError, logAdmin } from '../../lib/log/admin-api'
 import { publicImageURL, storedImageURL } from '../../lib/log/images'
 import { LOG_CACHE_TAG } from '../../lib/log/public-api'
-import { itemPath, textField } from '../../lib/log/present'
+import { adminItemPath, textField } from '../../lib/log/present'
 import { BOOK_EXPORT_FIELD, LETTERBOXD_EXPORT_FIELD, STORYGRAPH } from '../../lib/log/syncs'
 import type {
   AddedBook,
@@ -150,7 +150,7 @@ const subjectOf = async (item: ItemView): Promise<EntrySubject> => {
     itemId: item.id,
     title: textField(item.verdicts.values, 'title') ?? item.slug,
     cover: coverOf(item),
-    publicPath: `/log/${item.kind}/${item.slug}`,
+    publicPath: adminItemPath(item),
     entry: item.entry,
     dismissedAt: item.dismissedAt,
     lastPlayed: lastPlayedOf(item),
@@ -228,7 +228,7 @@ export async function findItemLinks(query: string): Promise<ItemLink[]> {
     .slice(0, ITEM_LINKS_SHOWN)
     .map((item) => ({
       title: textField(item.verdicts.values, 'title') ?? item.slug,
-      href: itemPath(item)
+      href: adminItemPath(item)
     }))
 }
 

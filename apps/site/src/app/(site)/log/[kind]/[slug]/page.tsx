@@ -14,7 +14,6 @@ import {
   kindTitle,
   pageFieldsOf,
   playHistoryLine,
-  shownTake,
   statusLabel,
   statusUsedAs,
   textField,
@@ -22,11 +21,14 @@ import {
   titleOf,
   toListed,
   trackListeningOf,
-  formatPartialDate
+  formatPartialDate,
+  listField,
+  TITLE_LINE_FIELDS
 } from '../../../../../lib/log/present'
 import {
   logPublic,
   type PublicItem,
+  type PublicPage,
   type PublicParts,
   type PublicWorks
 } from '../../../../../lib/log/public-api'
@@ -34,7 +36,6 @@ import { storedImageURL } from '../../../../../lib/log/images'
 import type { Presentation } from '../../../../../lib/log/types'
 import { baseUrl } from '../../../../sitemap'
 import { ItemList } from '../../components/ItemRow'
-import { Prose } from '../../components/Prose'
 import { ScoreParts } from '../../components/Scores'
 import { Tags } from '../../components/Tags'
 import logStyles from '../../components/log.module.css'
@@ -43,6 +44,9 @@ import { KindLink, Neighbours } from './InView'
 import { Listening, type ListenedPart } from './Listening'
 import styles from './item.module.css'
 import { TurningSleeve } from './TurningSleeve'
+import { BookTitles, NamedList } from './BookTitles'
+import { AlsoIn, BookCover, Contents, FactList, Versions } from './Versions'
+import { OutsideTakes, Visions } from './Writing'
 import { mapTracklists, type EditionLabel, type Tracklists } from './tracklists'
 
 type Params = Promise<{ kind: string; slug: string }>
@@ -167,32 +171,6 @@ const tracklistsOf = (item: PublicItem): Tracklists<Part> | undefined => {
   return undefined
 }
 
-const PARAGRAPH_BREAK = /\n\s*\n/
-
-const OutsideTakes = ({ item }: { item: PublicItem }) => {
-  const takes = item.takes.map(shownTake).filter((take) => take.marks.length > 0 || take.text)
-  if (takes.length === 0) return null
-  return (
-    <>
-      {takes.map((take) => (
-        <section key={take.source} className={styles.take}>
-          <Stack gap={Gap.medium} alignItems="stretch">
-            <header>
-              <WrapInBox>
-                <h3>{take.source}</h3>
-              </WrapInBox>
-            </header>
-            {take.marks.length > 0 && <p className={styles.takeMarks}>{take.marks.join(' ')}</p>}
-            {take.text?.split(PARAGRAPH_BREAK).map((paragraph, i) => (
-              <p key={i}>{paragraph}</p>
-            ))}
-          </Stack>
-        </section>
-      ))}
-    </>
-  )
-}
-
 const lengthOf = (fields: Record<string, unknown>) => {
   const seconds = fields.duration
   return typeof seconds === 'number' ? clockOf(seconds) : undefined
@@ -293,18 +271,61 @@ const Works = ({ works, presentation }: { works: PublicWorks; presentation: Pres
   )
 }
 
-const Visions = ({ prose }: { prose: string }) => (
-  <section>
-    <Stack gap={Gap.large} alignItems="stretch">
-      <header>
-        <WrapInBox>
-          <h3>visions</h3>
-        </WrapInBox>
-      </header>
-      <Prose markdown={prose} />
-    </Stack>
-  </section>
-)
+const BOOK = 'book'
+
+const SHOWN_IN_THE_TITLES = [...TITLE_LINE_FIELDS, 'authors', 'translators']
+
+type PageShape = 'thing' | 'one-version' | 'versions'
+
+const pageShapeOf = (item: PublicPage): PageShape => {
+  if (item.kind !== BOOK) return 'thing'
+  return item.versions.length > 1 ? 'versions' : 'one-version'
+}
+
+const ByLine = ({ item }: { item: PublicPage }) =>
+  item.by.length > 0 || item.partOf ? (
+    <MetaLine>
+      {item.by.length > 0 && (
+        <MetaItem>
+          by
+          <NamedList names={item.by} />
+        </MetaItem>
+      )}
+      {item.partOf && (
+        <MetaItem>
+          from
+          <Link href={itemPath(item.partOf)}>{item.partOf.title || item.partOf.slug}</Link>
+        </MetaItem>
+      )}
+    </MetaLine>
+  ) : null
+
+const Titles = ({ item, shape }: { item: PublicPage; shape: PageShape }) => {
+  if (shape === 'thing')
+    return (
+      <>
+        <h1>{titleOf(item)}</h1>
+        <ByLine item={item} />
+      </>
+    )
+  return (
+    <BookTitles
+      fields={item.fields}
+      by={item.by}
+      translators={shape === 'one-version' ? listField(item.fields, 'translators') : []}
+    />
+  )
+}
+
+const factsOf = (item: PublicPage, shape: PageShape, presentation: Presentation) => {
+  const facts = pageFieldsOf(item, presentation)
+  if (shape === 'thing') return facts
+  if (shape === 'versions') return []
+  return facts.filter(({ key }) => !SHOWN_IN_THE_TITLES.includes(key))
+}
+
+const photoIsTheirPicture = (presentation: Presentation, kind: string) =>
+  (presentation.pictures[kind] ?? []).length === 0
 
 export default async function ItemPage({ params }: { params: Params }) {
   const item = await findItem(params)
@@ -313,15 +334,19 @@ export default async function ItemPage({ params }: { params: Params }) {
     logPublic.items(item.kind),
     logPublic.presentation()
   ])
+  const shape = pageShapeOf(item)
   const picture = bannerOf(presentation, item)
-  const sleeve = shownSleeveOf(item.sleeve)
+  const sleeve = photoIsTheirPicture(presentation, item.kind)
+    ? undefined
+    : shownSleeveOf(item.sleeve)
   const place = {
     kind: item.kind,
     slug: item.slug,
     items: listed.map((other) => toListed(other, presentation))
   }
-  const extras = pageFieldsOf(item, presentation)
+  const extras = factsOf(item, shape, presentation)
   const tracklists = tracklistsOf(item)
+  const ownWriting = shape !== 'versions'
 
   return (
     <article>
@@ -338,9 +363,13 @@ export default async function ItemPage({ params }: { params: Params }) {
             </span>
           </nav>
           <Neighbours place={place} spot="top" />
-          <div className={styles.heading} data-shape={sleeve ? 'square' : picture?.shape}>
-            {sleeve && <Sleeve sleeve={sleeve} />}
-            {!sleeve && picture && (
+          <div
+            className={styles.heading}
+            data-shape={shape === 'thing' ? (sleeve ? 'square' : picture?.shape) : 'tall'}
+          >
+            {shape !== 'thing' && <BookCover fields={item.fields} photo={item.sleeve.front} />}
+            {shape === 'thing' && sleeve && <Sleeve sleeve={sleeve} />}
+            {shape === 'thing' && !sleeve && picture && (
               <Image
                 className={styles.picture}
                 alt=""
@@ -352,50 +381,17 @@ export default async function ItemPage({ params }: { params: Params }) {
               />
             )}
             <Stack>
-              <h1>{titleOf(item)}</h1>
-              {(item.by.length > 0 || item.partOf) && (
-                <MetaLine>
-                  {item.by.length > 0 && (
-                    <MetaItem>
-                      by
-                      <span>
-                        {item.by.map((creator, i) => (
-                          <span key={itemPath(creator)}>
-                            {i > 0 && ', '}
-                            <Link href={itemPath(creator)}>{creator.title || creator.slug}</Link>
-                          </span>
-                        ))}
-                      </span>
-                    </MetaItem>
-                  )}
-                  {item.partOf && (
-                    <MetaItem>
-                      from
-                      <Link href={itemPath(item.partOf)}>
-                        {item.partOf.title || item.partOf.slug}
-                      </Link>
-                    </MetaItem>
-                  )}
-                </MetaLine>
-              )}
-              {item.blurb && <Lede>{item.blurb}</Lede>}
-              <Facts item={item} presentation={presentation} />
+              <Titles item={item} shape={shape} />
+              {ownWriting && item.blurb && <Lede>{item.blurb}</Lede>}
+              {ownWriting && <Facts item={item} presentation={presentation} />}
               {item.pressings.length > 0 && <Pressings pressings={item.pressings} />}
+              <AlsoIn collections={item.alsoIn} />
             </Stack>
           </div>
         </Stack>
       </header>
       <Tags tags={item.tags} />
-      {extras.length > 0 && (
-        <dl className={styles.fields}>
-          {extras.map(({ key, name, value }) => (
-            <div key={key}>
-              <dt>{name}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <FactList facts={extras} />
       {item.playHistory ? (
         <Listening
           history={item.playHistory}
@@ -411,8 +407,16 @@ export default async function ItemPage({ params }: { params: Params }) {
           ))}
         </>
       )}
-      <OutsideTakes item={item} />
-      {item.prose.trim() && <Visions prose={item.prose} />}
+      {shape === 'versions' && (
+        <Versions
+          versions={item.versions}
+          presentation={presentation}
+          shownElsewhere={SHOWN_IN_THE_TITLES}
+        />
+      )}
+      <Contents contents={item.contents} />
+      {ownWriting && <OutsideTakes takes={item.takes} />}
+      {ownWriting && item.prose.trim() && <Visions prose={item.prose} />}
       <Neighbours place={place} spot="bottom" />
     </article>
   )

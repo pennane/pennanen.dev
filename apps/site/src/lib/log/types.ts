@@ -235,11 +235,18 @@ export type ItemView = {
   takes: TakeView[]
   relations?: Relation[]
   sleeve?: Sleeve
+  workSlug?: string
 }
 
 export const SLEEVE_SIDES = ['front', 'back'] as const
 
 export type SleeveSide = (typeof SLEEVE_SIDES)[number]
+
+export const SLEEVE_SIDES_OF: Partial<Record<string, readonly SleeveSide[]>> = {
+  album: SLEEVE_SIDES,
+  book: ['front'],
+  author: ['front']
+}
 
 export type SleevePhoto = { original: string; display: string }
 
