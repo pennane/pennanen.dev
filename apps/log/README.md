@@ -56,6 +56,11 @@ Admin routes need `Authorization: Bearer $LOG_ADMIN_TOKEN`.
 | `PUT /admin/items/{id}/igdb/none` | IGDB has no match; never asked again |
 | `GET`/`POST /admin/sync/igdb` | match Steam games by app id: status / start |
 | `GET`/`POST /admin/sync/steam` | sync status / start |
+| `POST /admin/books/import/{site}` | the site's CSV as the body, at most 8 MB (`storygraph` is the only site; another is 404): the sync report `{name: "book-import", state, counts, problems}`; a file the reader refuses is 400 with its message and a larger one 413, neither changing anything |
+| `GET /admin/books/held` | rows the import held back, `[{id, reason, title, authors, isbn, format, shelf, candidates: [{itemId, title, row: {title, isbn, format, authors}, shown: {title, isbn, format, authors}}]}]`; `reason` is `probable-swap` or `fits-several`; `row` is what the site's row said, `shown` what the book shows now |
+| `POST /admin/books/held/{id}` | `{decision: "same-entry", itemId}` (one of the row's candidates) or `{decision: "another-version"}`; 204; an unknown decision, a field that does not belong to it or a book that is not a candidate is 422, a row already decided 404 |
+| `GET /admin/books/unclear-authors` | `[{itemId, title, names}]`: books whose row names no author or several, with no credits settled by ap or a catalogue; dismissed books left out |
+| `PUT /admin/books/{id}/credits` | `{main, with}`: credits settled by ap for every version of the work, then the author rule runs; answers `{main, with, settledBy}`; an empty main name or a person named twice is 422, an item that is not a book 422 |
 | `GET /admin/spotify` | `{connection}`: `not-configured`, `not-connected` or `connected` |
 | `GET /admin/spotify/authorize?redirect_uri=&state=` | `{url}` to send the browser to on Spotify |
 | `POST /admin/spotify/connect` | `{code, redirectUri}`; 204 once connected, 400 with Spotify's text when it refuses the code |
