@@ -150,6 +150,7 @@ type PublicKind struct {
 	Untriaged int                 `json:"untriaged"`
 	Timeline  *store.KindTimeline `json:"timeline,omitempty"`
 	Genres    *store.ArtistGenres `json:"genres,omitempty"`
+	ToRead    int                 `json:"toRead,omitempty"`
 }
 
 const withTimeline = "timeline"
@@ -187,7 +188,12 @@ func (s *Server) publicKind(w http.ResponseWriter, r *http.Request) {
 	if slices.Contains(asked, withGenres) && k.Name == kind.Artist {
 		genres, err = s.Store.ArtistGenres(r.Context())
 	}
-	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Untriaged: untriaged, Timeline: listened, Genres: genres}, err)
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	toRead, err := s.countToRead(r, k)
+	respond(w, http.StatusOK, PublicKind{Name: k.Name, Shown: shown, Untriaged: untriaged, Timeline: listened, Genres: genres, ToRead: toRead}, err)
 }
 
 type Presentation struct {

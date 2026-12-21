@@ -39,6 +39,7 @@ func init() {
 		StatusesShown:   []string{Reading, Read, Dropped},
 		DefaultAxes:     []string{Prestige, Quality},
 		RankedAxis:      Prestige,
+		Wanting:         WantedIsAReadingList,
 		Fields: []Field{
 			{Name: FieldTitle, Type: Text, SourcesBestFirstAfterAP: []string{record.SourceBookEdition, record.SourceStoryGraph}},
 			inheritedFromTheWork(FieldEnglishTitle, Text),

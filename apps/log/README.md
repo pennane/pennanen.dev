@@ -83,5 +83,6 @@ Admin routes need `Authorization: Bearer $LOG_ADMIN_TOKEN`.
 | `GET /public/items?kind=` | public entries; ranked ones carry `rank: {place, of}` counted among public entries; each carries `proseWords`, not the prose. A book is its work once, at its work's slug, with its photo as `sleeve` |
 | `GET /public/items/{kind}/{slug}` | one public entry with its prose |
 | `GET /public/items/book/{work slug}` | the work's speaking version, with `by` (authors; `slug` only when public), `versions` (each shown version, main first, with `anchor`), `contents` (`{title, slug?}`) and `alsoIn` (collections, `anchor` when not their work's speaker). A version's own slug is 404; a wanted book never shows |
-| `GET /public/kinds/{kind}` | `{name, untriaged}` |
+| `GET /public/kinds/{kind}` | `{name, shown, untriaged}`, and `toRead` for books: how many works are on the reading list |
+| `GET /public/kinds/{kind}/to-read` | `{items:[{fields, by, known?}]}` for a kind whose wants are a reading list (books), 404 for the rest. One row per work, newest decision first, then heading. `fields` hold only title, english_title, original_title and first_published; `by` is `{title, slug?}` with a slug only for an author who is public anyway; `known` is the work's page when another version shows |
 | `GET /public/presentation` | axes, per-kind settings and tag titles |

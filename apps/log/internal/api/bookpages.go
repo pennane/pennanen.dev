@@ -129,6 +129,18 @@ func (s *Server) publicAuthorsOf(r *http.Request, bookID int64) ([]PublicWhole, 
 	if err != nil {
 		return nil, err
 	}
+	names, err := s.publicNamesOfAuthors(r, isPublic, bookID)
+	if err != nil {
+		return nil, err
+	}
+	named := []PublicWhole{}
+	for _, name := range names {
+		named = append(named, PublicWhole{Kind: kind.Author, Title: name.Title, Slug: name.Slug})
+	}
+	return named, nil
+}
+
+func (s *Server) publicNamesOfAuthors(r *http.Request, isPublic publicRule, bookID int64) ([]PublicName, error) {
 	authorIDs, err := s.Store.AuthorsOf(r.Context(), bookID)
 	if err != nil {
 		return nil, err
@@ -137,15 +149,15 @@ func (s *Server) publicAuthorsOf(r *http.Request, bookID int64) ([]PublicWhole, 
 	if err != nil {
 		return nil, err
 	}
-	named := []PublicWhole{}
+	names := []PublicName{}
 	for _, author := range authors.in(authorIDs) {
-		whole := PublicWhole{Kind: author.Kind, Title: verdict.Title(author.Verdicts)}
+		name := PublicName{Title: verdict.Title(author.Verdicts)}
 		if isPublic(author) {
-			whole.Slug = author.Slug
+			name.Slug = author.Slug
 		}
-		named = append(named, whole)
+		names = append(names, name)
 	}
-	return named, nil
+	return names, nil
 }
 
 func (s *Server) publicContentsOf(r *http.Request, contents []store.Contained) ([]PublicContent, error) {

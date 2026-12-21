@@ -48,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /public/items", s.whenServing(s.publicItems))
 	mux.HandleFunc("GET /public/items/{kind}/{slug}", s.whenServing(s.publicItem))
 	mux.HandleFunc("GET /public/kinds/{kind}", s.whenServing(s.publicKind))
+	mux.HandleFunc("GET /public/kinds/{kind}/to-read", s.whenServing(s.publicToRead))
 	mux.HandleFunc("GET /public/presentation", s.whenServing(s.publicPresentation))
 	mux.HandleFunc("GET /images/{name}", s.serveImage)
 

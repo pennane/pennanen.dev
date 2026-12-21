@@ -75,7 +75,15 @@ type Kind struct {
 	Listing          Listing            `json:"-"`
 	Leading          Leading            `json:"-"`
 	DefaultListening *ListeningSettings `json:"-"`
+	Wanting          Wanting            `json:"-"`
 }
+
+type Wanting int
+
+const (
+	WantedStaysPrivate Wanting = iota
+	WantedIsAReadingList
+)
 
 type Listing int
 

@@ -817,3 +817,78 @@ func (s *Store) authorsShownThroughTheirBooks(ctx context.Context) (string, []an
 		AND ar.from_id IN (` + placeholders(len(books)) + `)))`,
 		append([]any{kind.Author, Public, kind.LinkBy, kind.LinkWith}, int64sAsArgs(books)...), nil
 }
+
+type WantedWork struct {
+	Speaker   int64
+	Shown     int64
+	DecidedAt string
+}
+
+func (s *Store) ReadingList(ctx context.Context) ([]WantedWork, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT i.id, coalesce(st.decided_at, '') FROM item i
+		JOIN entry e ON e.item_id = i.id
+		JOIN entry_status st ON st.item_id = i.id
+		WHERE i.kind = ? AND st.status = ? AND e.visibility <> ? AND `+shownItems+`
+		ORDER BY coalesce(st.decided_at, '') DESC, i.id`, kind.Book, kind.Want, Private)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	wanted := []int64{}
+	decidedAt := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var at string
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		wanted, decidedAt[id] = append(wanted, id), at
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return s.oneWantedRowPerWork(ctx, wanted, decidedAt)
+}
+
+func (s *Store) oneWantedRowPerWork(ctx context.Context, wantedNewestFirst []int64, decidedAt map[int64]string) ([]WantedWork, error) {
+	workOf, err := s.workOfEachVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := s.readPublicOrder(ctx, kind.Book, EveryShown)
+	if err != nil {
+		return nil, err
+	}
+	list := []WantedWork{}
+	listed := map[int64]struct{}{}
+	for _, id := range wantedNewestFirst {
+		workID, hasWork := workOf[id]
+		if _, already := listed[workID]; already && hasWork {
+			continue
+		}
+		row := WantedWork{Speaker: id, DecidedAt: decidedAt[id]}
+		if hasWork {
+			listed[workID] = struct{}{}
+			if row, err = s.rowOfWantedWork(ctx, workID, wantedNewestFirst, shown, row); err != nil {
+				return nil, err
+			}
+		}
+		list = append(list, row)
+	}
+	return list, nil
+}
+
+func (s *Store) rowOfWantedWork(ctx context.Context, workID int64, wanted, shown []int64, row WantedWork) (WantedWork, error) {
+	versions, err := s.VersionsOf(ctx, workID)
+	if err != nil {
+		return row, err
+	}
+	if i := slices.IndexFunc(versions, func(v int64) bool { return slices.Contains(wanted, v) }); i >= 0 {
+		row.Speaker = versions[i]
+	}
+	if i := slices.IndexFunc(versions, func(v int64) bool { return slices.Contains(shown, v) }); i >= 0 {
+		row.Shown = versions[i]
+	}
+	return row, nil
+}
