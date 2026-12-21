@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/api"
@@ -340,5 +341,17 @@ func TestACoAuthorsPageListsTheBook(t *testing.T) {
 	coAuthor := b.page("author", "max-brod")
 	if len(coAuthor.Works) != 1 || len(coAuthor.Works[0].Items) != 1 || coAuthor.Works[0].Items[0].Slug != b.slugOf(b.workOf(diaries)) {
 		t.Errorf("works = %+v", coAuthor.Works)
+	}
+}
+
+func TestAdminNamesTheAddressOfABooksWork(t *testing.T) {
+	b := newBooksServer(t)
+	main := b.typed("Muodonmuutos", "Franz Kafka")
+	second := b.versionOf("The Metamorphosis", main)
+	for _, path := range []string{fmt.Sprintf("/admin/items/%d", second), "/admin/items?q=metamorphosis"} {
+		body := b.get(path)
+		if want := fmt.Sprintf(`"workSlug":%q`, b.slugOf(b.workOf(main))); !strings.Contains(body, want) {
+			t.Errorf("%s lacks %s: %s", path, want, body)
+		}
 	}
 }

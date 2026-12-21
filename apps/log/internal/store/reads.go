@@ -321,6 +321,9 @@ func (s *Store) queryViews(ctx context.Context, where string, args ...any) ([]It
 	if err := s.attachSleeves(ctx, ids, byID); err != nil {
 		return nil, err
 	}
+	if err := s.attachWorkSlugs(ctx, ids, byID); err != nil {
+		return nil, err
+	}
 	if err := s.attachRanks(ctx, views); err != nil {
 		return nil, err
 	}
