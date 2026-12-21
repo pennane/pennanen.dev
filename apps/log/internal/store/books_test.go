@@ -699,7 +699,7 @@ func TestAKnownBookTellsWhatItsRowSaidAndWhatApChose(t *testing.T) {
 	f.put(record.SourceBookVersion, "storygraph:k1", reading.BookVersion{Work: "book-work:w1"})
 
 	f.wantKnownBooks(store.KnownBook{
-		ItemID: book, Rows: storyGraphRow("k1"),
+		ItemID: book, Key: storyGraphRow("k1")[0], Rows: storyGraphRow("k1"),
 		RowISBN: "9780141185132", RowTitle: "The Plague", RowAuthors: []string{"Stuart Gilbert", "Albert Camus"}, RowFormat: reading.FormatPrint,
 		ISBN: "9789511234562", Title: "Rutto", Format: reading.FormatAudio,
 		Authors: []string{"Albert Camus", "A. Friend"},
@@ -712,7 +712,7 @@ func TestAGuessedBookIsKnownByItsRowAlone(t *testing.T) {
 	book := f.put(record.SourceStoryGraph, "k1", reading.BookSiteRow{Title: "Korppi", ISBN: "9789511234562", Authors: []string{"Eero Ahmavaara", "Edgar Allan Poe"}})
 
 	f.wantKnownBooks(store.KnownBook{
-		ItemID: book, Rows: storyGraphRow("k1"), RowISBN: "9789511234562", RowTitle: "Korppi",
+		ItemID: book, Key: storyGraphRow("k1")[0], Rows: storyGraphRow("k1"), RowISBN: "9789511234562", RowTitle: "Korppi",
 		RowAuthors: []string{"Eero Ahmavaara", "Edgar Allan Poe"}, Title: "Korppi",
 	})
 }
@@ -729,7 +729,7 @@ func TestABookWithoutARowOfTheSiteIsKnownWithoutOne(t *testing.T) {
 	}
 	f.put(record.SourceBookCredits, key.String(), reading.BookCredits{Main: "Franz Kafka", SettledBy: reading.SettledByAP})
 
-	f.wantKnownBooks(store.KnownBook{ItemID: byHand, Title: "Linna", Authors: []string{"Franz Kafka"}})
+	f.wantKnownBooks(store.KnownBook{ItemID: byHand, Key: key, Title: "Linna", Authors: []string{"Franz Kafka"}})
 }
 
 func TestKnownBooksKeepDismissedOnesAndLeaveOutWorksAndAuthors(t *testing.T) {

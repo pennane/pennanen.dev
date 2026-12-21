@@ -355,6 +355,7 @@ func (s *Store) workOfEachVersion(ctx context.Context) (map[int64]int64, error) 
 
 type KnownBook struct {
 	ItemID     int64
+	Key        record.Identity
 	Rows       []record.Identity
 	RowISBN    string
 	RowTitle   string
@@ -393,7 +394,9 @@ func (s *Store) KnownBooks(ctx context.Context, rowSource string) ([]KnownBook, 
 func (s *Store) booksAsShown(ctx context.Context) ([]KnownBook, error) {
 	book, _ := kind.Get(kind.Book)
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.id, coalesce(v.verdicts, '{}') FROM item i
+		SELECT i.id, coalesce(v.verdicts, '{}'), (
+			SELECT k.source || ':' || k.external_id FROM item_identity k WHERE k.item_id = i.id ORDER BY k.id LIMIT 1)
+		FROM item i
 		LEFT JOIN item_verdict v ON v.item_id = i.id
 		WHERE i.kind = ? ORDER BY i.id`, kind.Book)
 	if err != nil {
@@ -403,9 +406,13 @@ func (s *Store) booksAsShown(ctx context.Context) ([]KnownBook, error) {
 	known := []KnownBook{}
 	for rows.Next() {
 		var itemID int64
-		var stored string
-		if err := rows.Scan(&itemID, &stored); err != nil {
+		var stored, storedKey string
+		if err := rows.Scan(&itemID, &stored, &storedKey); err != nil {
 			return nil, err
+		}
+		key, err := record.ParseIdentity(storedKey)
+		if err != nil {
+			return nil, fmt.Errorf("key of item %d: %w", itemID, err)
 		}
 		shown, err := verdict.DecodeVerdicts(book, json.RawMessage(stored))
 		if err != nil {
@@ -414,6 +421,7 @@ func (s *Store) booksAsShown(ctx context.Context) ([]KnownBook, error) {
 		authors, _ := shown.Values["authors"].([]string)
 		known = append(known, KnownBook{
 			ItemID:  itemID,
+			Key:     key,
 			ISBN:    text(shown.Values, "isbn"),
 			Title:   text(shown.Values, kind.FieldTitle),
 			Authors: authors,
