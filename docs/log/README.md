@@ -25,11 +25,13 @@ Five layers, each reading only those below ([ADR 3](./adr/0003-the-layered-model
 - **IGDB** — game identity, titles, dates, genres, developers, pictures.
 - **TMDB** — film and series identity, credits, pictures.
 - **Letterboxd** — ap's films: diary, ratings, watchlist; export ZIP for the rest.
+- **StoryGraph** — ap's books: shelves, ratings, reviews; CSV upload.
+- **Finna, Wikidata, Open Library** — book editions, titles and authors ([ADR 20](./adr/0020-books-are-versions-of-works.md)).
 - **Spotify** — top lists, plays, saved albums; artists, albums, tracks.
 
 ## Later
 
-`want` beyond films · `person` kind · tabletop · wine · books · offline support.
+`want` beyond films · `person` kind · tabletop · wine · offline support.
 
 The ADRs were rewritten and renumbered on 2026-11-15; the old set is in git
 history (`git log -- docs/log/adr`).
