@@ -433,12 +433,21 @@ func TestAddingFromFinnaGivesAChosenEditionWithItsWriterAndTranslator(t *testing
 	}
 }
 
-func TestAddingFromOpenLibraryTakesItsFirstAuthorOnly(t *testing.T) {
+func TestAddingFromOpenLibraryTakesItsAuthorOnlyWhenItListsOne(t *testing.T) {
 	b := newBooksServer(t)
 	b.knowCatalogues()
-	taru := b.added(`{"ref":"open-library:/books/OL2M"}`)
+	lord := b.added(`{"ref":"open-library:/books/OL1M"}`)
+	if authors := b.shown(lord)["authors"]; !reflect.DeepEqual(authors, []string{"J. R. R. Tolkien"}) {
+		t.Errorf("authors of one = %v", authors)
+	}
+	b.wantUnchangedBy("an edition of several authors", func() {
+		if code, body := call(t, b.srv, "POST", "/admin/items/from-book", token, `{"ref":"open-library:/books/OL2M"}`); code != http.StatusUnprocessableEntity {
+			t.Errorf("several authors: %d %s", code, body)
+		}
+	})
+	taru := b.added(`{"ref":"open-library:/books/OL2M","author":"J. R. R. Tolkien"}`)
 	if authors := b.shown(taru)["authors"]; !reflect.DeepEqual(authors, []string{"J. R. R. Tolkien"}) {
-		t.Errorf("authors = %v", authors)
+		t.Errorf("authors typed = %v", authors)
 	}
 	if page := b.edition(taru); page.Edition.ChosenOn != "open-library" || page.Edition.ISBN != "9510271845" {
 		t.Errorf("edition = %+v", page.Edition)
@@ -1028,7 +1037,7 @@ func TestEveryWriteAsksNoCatalogueWhileHoldingTheBooks(t *testing.T) {
 	}
 }
 
-func TestFactsAreLookedUpAfterAnAddAnEditionAndAWorkChange(t *testing.T) {
+func TestFactsAreLookedUpAfterAnAddAnEditionAConfirmationAndAWorkChange(t *testing.T) {
 	b := newBooksServer(t)
 	b.knowCatalogues()
 	started := make(chan struct{}, 8)
@@ -1039,6 +1048,8 @@ func TestFactsAreLookedUpAfterAnAddAnEditionAndAWorkChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.importFile(storyGraphFile(storyGraphRow("Linna", "Franz Kafka", kafkaISBN, "read")))
+	linna := b.idOf("Linna")
 	b.serve(facts)
 	wantStarted := func(after string) {
 		t.Helper()
@@ -1057,4 +1068,6 @@ func TestFactsAreLookedUpAfterAnAddAnEditionAndAWorkChange(t *testing.T) {
 	wantStarted("an edition from a catalogue")
 	b.work(taru, `{"decision":"separate"}`)
 	wantStarted("a work change")
+	b.put(fmt.Sprintf("/admin/books/%d/edition", linna), `{"confirm":"suggested"}`, http.StatusOK)
+	wantStarted("a confirmed edition")
 }
