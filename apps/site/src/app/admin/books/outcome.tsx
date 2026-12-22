@@ -22,15 +22,16 @@ export const useOutcome = () => {
     setOutcome({ state: 'saving' })
     try {
       const answered = await save()
-      if ('saved' in answered) {
-        setOutcome({
-          state: 'done',
-          said: typeof said === 'string' ? said : said(answered.saved),
-          problems: problemsOf(answered.saved)
-        })
-        return answered.saved
+      if ('refused' in answered) {
+        setOutcome({ state: 'refused', error: answered.refused, problems: answered.problems })
+        return undefined
       }
-      setOutcome({ state: 'refused', error: answered.refused, problems: answered.problems })
+      setOutcome({
+        state: 'done',
+        said: typeof said === 'string' ? said : said(answered.saved),
+        problems: problemsOf(answered.saved)
+      })
+      return answered.saved
     } catch (error) {
       setOutcome({ state: 'refused', error: String(error), problems: [] })
     }
