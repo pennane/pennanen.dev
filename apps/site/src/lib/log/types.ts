@@ -360,7 +360,12 @@ export type EditionPage = {
   alsoIn: BookNamed[]
 }
 
-export const SHARED_TITLE_FIELDS = ['english_title', 'original_title', 'first_published'] as const
+export const SHARED_TITLE_FIELDS = [
+  'title',
+  'english_title',
+  'original_title',
+  'first_published'
+] as const
 
 export type SharedTitleField = (typeof SHARED_TITLE_FIELDS)[number]
 

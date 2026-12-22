@@ -237,13 +237,14 @@ const Edition = ({
 }
 
 const SHARED_TITLES: { field: SharedTitleField; label: string; placeholder: string }[] = [
+  { field: 'title', label: 'title', placeholder: 'title of this version, as the edition has it' },
   { field: 'english_title', label: 'english title', placeholder: 'english title' },
   { field: 'original_title', label: 'original title', placeholder: 'original title' },
   { field: 'first_published', label: 'first year', placeholder: 'first year, as 1915' }
 ]
 
 const sharedBy = (versions: number) =>
-  versions > 1 ? `titles, shared by its ${versions} versions` : 'titles of the work'
+  versions > 1 ? `titles, all but the first shared by its ${versions} versions` : 'titles'
 
 const WorkTitles = ({
   bookId,
@@ -261,7 +262,7 @@ const WorkTitles = ({
     const draft = drafts[field]?.trim() ?? ''
     if (isBusy(outcome) || draft === (saved[field] ?? '')) return
     const titles = await run(
-      `${label} saved on the work`,
+      `${label} saved`,
       () => changeSharedTitles(bookId, { [field]: draft === '' ? null : draft }),
       () => NOTHING_TO_SAY
     )
