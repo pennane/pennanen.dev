@@ -346,7 +346,7 @@ func (s *Store) ChangeOverride(ctx context.Context, itemID int64, changes map[st
 			return fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
 	}
-	return s.inTxThenPropose(ctx, func(tx *sql.Tx) error {
+	write := func(tx *sql.Tx) error {
 		changesOf, err := s.whereChangesLive(ctx, tx, k, itemID, changes)
 		if err != nil {
 			return err
@@ -357,7 +357,19 @@ func (s *Store) ChangeOverride(ctx context.Context, itemID int64, changes map[st
 			}
 		}
 		return nil
-	})
+	}
+	if !feedsEveryRule(k) {
+		if err := s.inTx(ctx, write); err != nil {
+			return err
+		}
+		s.proposeFollowing(ctx, []int64{itemID})
+		return nil
+	}
+	return s.inTxThenPropose(ctx, write)
+}
+
+func feedsEveryRule(k kind.Kind) bool {
+	return !slices.Contains([]string{kind.Book, kind.Work, kind.Author}, k.Name)
 }
 
 func (s *Store) whereChangesLive(ctx context.Context, q queryer, k kind.Kind, itemID int64, changes map[string]any) (map[int64]map[string]any, error) {
