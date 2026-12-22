@@ -111,7 +111,11 @@ const KINDS_WITH_TITLE_LINES = new Set([BOOK])
 
 const KINDS_WITH_A_PLAIN_COVER = new Set([BOOK])
 
-export type PlainCoverText = { title: string; author: string | undefined }
+export type PlainCoverText = {
+  title: string
+  author: string | undefined
+  picture: string | undefined
+}
 
 const authorsLine = (fields: Fields) => listField(fields, 'authors').join(', ') || undefined
 
@@ -124,11 +128,22 @@ const subtitleOf = (item: PublicItem) => {
 const titlesOf = (item: PublicItem) =>
   TITLE_FIELDS.flatMap((key) => textField(item.fields, key) ?? [])
 
+const openLibraryCoverOf = (isbn: string) => `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg`
+
+const catalogueCoverOf = (fields: Fields) => {
+  const isbn = textField(fields, 'isbn')
+  return isbn ? openLibraryCoverOf(isbn) : undefined
+}
+
 export const plainCoverOf = (
   item: Pick<PublicItem, 'kind' | 'fields'>
 ): PlainCoverText | undefined =>
   KINDS_WITH_A_PLAIN_COVER.has(item.kind)
-    ? { title: textField(item.fields, 'title') ?? '', author: authorsLine(item.fields) }
+    ? {
+        title: textField(item.fields, 'title') ?? '',
+        author: authorsLine(item.fields),
+        picture: catalogueCoverOf(item.fields)
+      }
     : undefined
 
 const PHOTO_SHAPE: Shape = 'tall'
@@ -274,8 +289,13 @@ export type ListedItem = {
 
 export type RowFact = { key: string; name: string; value: string }
 
+const COVER_SHAPE: Shape = 'tall'
+
 export const bannerShapeOf = (items: ListedItem[]) =>
-  items.flatMap((item) => (item.banner ? [item.banner.shape] : []))[0]
+  items.flatMap((item) => {
+    if (item.banner) return [item.banner.shape]
+    return item.cover ? [COVER_SHAPE] : []
+  })[0]
 
 const asFieldValue = (value: unknown): FieldValue | undefined => {
   if (typeof value === 'string') return value === '' ? undefined : value

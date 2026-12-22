@@ -9,11 +9,23 @@ import {
   type ListedItem
 } from '../../../../lib/log/present'
 import type { Axis } from '../../../../lib/log/types'
+import { PlainCover } from './[slug]/PlainCover'
 import styles from './table.module.css'
 import { tierColour } from './tierColours'
 import { axisKey, divisionIndex, type Column, type Sort } from './view'
 
 const META_COLUMN_WIDTH = '4.75rem'
+
+const META_COLUMNS_BESIDE_THE_TITLE = 3
+
+const metaPlaceFor = (metaColumns: Column[]) =>
+  metaColumns.length > META_COLUMNS_BESIDE_THE_TITLE ? 'below' : 'beside'
+
+const Thumb = ({ item }: { item: ListedItem }) => {
+  if (item.banner) return <img src={item.banner.url} alt="" loading="lazy" />
+  if (item.cover) return <PlainCover cover={item.cover} place="thumb" />
+  return null
+}
 
 const shownValue = (column: Column, item: ListedItem) => {
   const value = column.valueOf(item)
@@ -44,7 +56,8 @@ const gridFor = (axes: Axis[], metaColumns: Column[]) =>
   ({
     ...(axes.length > 0 && { '--axis-columns': axes.map(axisWidth).join(' ') }),
     ...(metaColumns.length > 0 && {
-      '--meta-columns': `repeat(${metaColumns.length}, ${META_COLUMN_WIDTH})`
+      '--meta-columns': `repeat(${metaColumns.length}, ${META_COLUMN_WIDTH})`,
+      '--meta-column-width': META_COLUMN_WIDTH
     })
   }) as CSSProperties
 
@@ -124,6 +137,7 @@ export const ItemTable = ({
       className={styles.table}
       style={gridFor(axes, metaColumns)}
       data-shape={bannerShapeOf(items)}
+      data-meta={metaPlaceFor(metaColumns)}
     >
       <div className={`${styles.row} ${styles.head}`}>
         <Heading column={rank} sort={sort} onSort={onSort} className={styles.rank} />
@@ -150,7 +164,7 @@ export const ItemTable = ({
               tabIndex={-1}
               aria-hidden
             >
-              {item.banner && <img src={item.banner.url} alt="" loading="lazy" />}
+              <Thumb item={item} />
             </Link>
             <Link href={itemPath(item) + search} className={styles.title}>
               {item.title}

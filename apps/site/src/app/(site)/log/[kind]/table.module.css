@@ -79,6 +79,10 @@
   background: var(--line-color);
 }
 
+.thumb:empty {
+  background: none;
+}
+
 .thumb img {
   display: block;
   width: 100%;
@@ -129,6 +133,32 @@
 .nothing {
   padding: 1rem 0;
   color: var(--foreground-secondary);
+}
+
+.table[data-meta='below'] .row {
+  grid-template-columns:
+    2rem var(--thumb-column, 3.5rem) minmax(0, 1fr)
+    var(--axis-columns,);
+  row-gap: 0.1rem;
+}
+
+.table[data-meta='below'] .thumb {
+  grid-row: span 2;
+}
+
+.table[data-meta='below'] :is(.head, .row) .meta {
+  display: flex;
+  gap: 0.75rem;
+  grid-column: 3 / -1;
+  font-size: 0.75rem;
+}
+
+.table[data-meta='below'] .meta > * {
+  flex: 0 0 var(--meta-column-width);
+}
+
+.table[data-meta='below'] .head > span:empty {
+  grid-row: span 2;
 }
 
 @media (max-width: 520px) {
