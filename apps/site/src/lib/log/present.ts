@@ -74,12 +74,19 @@ const comparableTitle = (title: string) =>
     .trim()
     .replace(LEADING_ARTICLE, '')
 
+const SUBTITLE = /\s*(?::|\s[-–—]\s).*$/
+
+const formsOf = (title: string) => [
+  comparableTitle(title),
+  comparableTitle(title.replace(SUBTITLE, ''))
+]
+
 export const titleLinesOf = (fields: Record<string, unknown>): TitleLines => {
   const heading = textField(fields, 'title') ?? ''
-  const shown = [comparableTitle(heading)]
+  const shown = formsOf(heading)
   const unlessShown = (title: string | undefined) => {
     if (title === undefined || shown.includes(comparableTitle(title))) return undefined
-    shown.push(comparableTitle(title))
+    shown.push(...formsOf(title))
     return title
   }
   const english = unlessShown(textField(fields, 'english_title'))
