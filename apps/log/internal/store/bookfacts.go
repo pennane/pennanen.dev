@@ -382,7 +382,9 @@ func (s *Store) AcceptWorkTitles(ctx context.Context, workID int64) error {
 	if len(accepted) == 0 {
 		return nil
 	}
-	return s.ChangeOverride(ctx, workID, accepted)
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		return s.changeOverride(ctx, tx, workID, accepted)
+	})
 }
 
 func requireAWork(ctx context.Context, q queryer, itemID int64) error {
