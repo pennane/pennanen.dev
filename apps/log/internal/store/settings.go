@@ -328,7 +328,7 @@ func DefaultKindSettings(k kind.Kind) KindSettings {
 		AxesWithoutColumns: []string{},
 		AxesWithoutRows:    []string{},
 		FieldUses:          uses,
-		StatusUses:         slices.Clone(kind.FieldUses),
+		StatusUses:         slices.Clone(kind.StatusUses),
 		FieldNames:         map[string]string{},
 		Overview:           Overview{Sort: AutoSort, Count: DefaultOverviewCount, Place: OnLogPage},
 		ListedPlaysCounted: kind.FieldPlays,
@@ -565,8 +565,8 @@ func validPublicSettings(k kind.Kind, settings KindSettings) error {
 		}
 	}
 	for _, use := range settings.StatusUses {
-		if !slices.Contains(kind.FieldUses, use) {
-			return fmt.Errorf("%w: a status is used as one of %v, not %q", ErrInvalid, kind.FieldUses, use)
+		if !slices.Contains(kind.StatusUses, use) {
+			return fmt.Errorf("%w: a status is used as one of %v, not %q", ErrInvalid, kind.StatusUses, use)
 		}
 	}
 	for key := range settings.FieldNames {

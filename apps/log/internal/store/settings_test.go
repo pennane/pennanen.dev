@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -206,5 +207,30 @@ func TestTheTimelineDefaultViewIsOnlyForKindsThatListen(t *testing.T) {
 	movieSettings.DefaultView = store.TimelineView
 	if _, err := s.SetKindSettings(ctx, movie, movieSettings); !errors.Is(err, store.ErrInvalid) {
 		t.Errorf("a movie took the timeline view: %v", err)
+	}
+}
+
+func TestAFieldCanMakeTheBylineButTheStatusCannot(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	book, _ := kind.Get(kind.Book)
+	settings, err := s.KindSettings(ctx, book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(settings.StatusUses, kind.BylineUse) {
+		t.Errorf("status uses = %v, want no byline", settings.StatusUses)
+	}
+	settings.FieldUses["authors"] = []kind.FieldUse{kind.BylineUse}
+	saved, err := s.SetKindSettings(ctx, book, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(saved.FieldUses["authors"], []kind.FieldUse{kind.BylineUse}) {
+		t.Errorf("authors uses = %v, want byline", saved.FieldUses["authors"])
+	}
+	saved.StatusUses = append(saved.StatusUses, kind.BylineUse)
+	if _, err := s.SetKindSettings(ctx, book, saved); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("the status became a byline: %v", err)
 	}
 }
