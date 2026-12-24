@@ -37,9 +37,10 @@ division, against [ADR 8](./0008-scoring.md).
   listing. A page of items is cut from it. The `#` cell shows the place for
   every kind, and "of N" counts listed items. Rank is an input to the order,
   and no page shows it.
-- Inside every tier division, on any axis, entries keep their listing
-  order. The overview takes the first entries of the listing, unless the
-  kind has an overview sort set in admin.
+- Inside every tier division, entries keep their listing order, except on
+  an axis that reads a rating: there they follow the rating, best first,
+  then the title. The overview takes the first entries of the listing,
+  unless the kind has an overview sort set in admin.
 - Every public response is built from listing entries, which only the
   listing module makes. An invariant test checks that every item a public
   response names is listed.

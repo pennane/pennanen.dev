@@ -58,7 +58,18 @@ export type ViewDefaults = {
 const isOffered = (modes: Mode[], text: string | null): text is Mode =>
   modes.some((mode) => mode === text)
 
-export const rankedFirst = (axis: string) => (axis === PRESTIGE ? byRank : byTitle)
+const readValueOf = (reading: Reading, item: ListedItem) => {
+  const value = item.values[`${reading.source}.${reading.field}`]
+  return typeof value === 'number' ? value : Number.NEGATIVE_INFINITY
+}
+
+const byReadValue = (reading: Reading) => (a: ListedItem, b: ListedItem) =>
+  readValueOf(reading, b) - readValueOf(reading, a) || byTitle(a, b)
+
+export const rankedFirst = (axis: Axis) => {
+  if (axis.key === PRESTIGE) return byRank
+  return axis.reading ? byReadValue(axis.reading) : byTitle
+}
 
 export const divisionIndex = (axis: Axis, item: ListedItem) => {
   const at = axis.divisions.findIndex((division) => division.key === item.scores[axis.key])
@@ -544,7 +555,7 @@ export const overviewSort = (
 }
 
 export const tiersOf = (items: ListedItem[], axis: Axis) => {
-  const order = rankedFirst(axis.key)
+  const order = rankedFirst(axis)
   return axis.divisions.map((division) => ({
     division,
     items: items.filter((item) => item.scores[axis.key] === division.key).toSorted(order)
