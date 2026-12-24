@@ -19,6 +19,7 @@ import type {
 import {
   DEFAULT_VIEWS,
   FIELD_USES,
+  STATUS_USES,
   OVERVIEW_PLACES,
   READ_FROM_BY_SORT,
   type OverviewPlace,
@@ -343,7 +344,7 @@ export const KindSettingsForm = ({
         hint="where the status word shows; it doesn't change what's public"
       >
         <div className={editor.chips}>
-          {FIELD_USES.map((use) => (
+          {STATUS_USES.map((use) => (
             <button
               key={use}
               type="button"

@@ -24,6 +24,10 @@
   background: var(--line-color);
 }
 
+.thumb:empty {
+  background: none;
+}
+
 .thumb img {
   display: block;
   width: 100%;

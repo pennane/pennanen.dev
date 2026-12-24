@@ -1,12 +1,9 @@
-import Image from 'next/image'
 import Link from 'next/link'
 import { bannerShapeOf, itemPath, statusLabel, type ListedItem } from '../../../../lib/log/present'
 import { Scores } from './Scores'
 import { Tags } from './Tags'
+import { Thumb } from './Thumb'
 import styles from './log.module.css'
-
-const THUMB_WIDTH = 96
-const THUMB_HEIGHT = 45
 
 export const ItemRow = ({ item }: { item: ListedItem }) => (
   <li className={styles.row}>
@@ -17,16 +14,14 @@ export const ItemRow = ({ item }: { item: ListedItem }) => (
       tabIndex={-1}
       aria-hidden
     >
-      {item.banner && (
-        <Image alt="" src={item.banner.url} width={THUMB_WIDTH} height={THUMB_HEIGHT} unoptimized />
-      )}
+      <Thumb item={item} />
     </Link>
     <div className={styles.rowBody}>
       <Link href={itemPath(item)}>
         <h4>{item.title}</h4>
       </Link>
       {item.subtitle && <p className={styles.rowSubtitle}>{item.subtitle}</p>}
-      <p className={styles.rowMeta}>
+      <div className={styles.rowMeta}>
         {item.listedStatus && (
           <span className={styles.status}>{statusLabel(item.listedStatus)}</span>
         )}
@@ -37,8 +32,8 @@ export const ItemRow = ({ item }: { item: ListedItem }) => (
             <span className={styles.word}>{fact.value}</span>
           </span>
         ))}
-      </p>
-      <Tags tags={item.tags} />
+        <Tags tags={item.tags} />
+      </div>
     </div>
   </li>
 )

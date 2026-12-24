@@ -4,13 +4,14 @@ import type {
   Axis,
   DismissalChange,
   FieldUse,
+  StatusUse,
   KindSettings,
   Picture,
   Presentation,
   PublicField,
   Shape
 } from './types'
-import { FIELD_USES } from './types'
+import { STATUS_USES } from './types'
 
 export type Rank = { place: number; of: number }
 
@@ -81,14 +82,18 @@ const formsOf = (title: string) => [
   comparableTitle(title.replace(SUBTITLE, ''))
 ]
 
-export const titleLinesOf = (fields: Record<string, unknown>): TitleLines => {
-  const heading = textField(fields, 'title') ?? ''
+const notYetShownBeside = (heading: string) => {
   const shown = formsOf(heading)
-  const unlessShown = (title: string | undefined) => {
+  return (title: string | undefined) => {
     if (title === undefined || shown.includes(comparableTitle(title))) return undefined
     shown.push(...formsOf(title))
     return title
   }
+}
+
+export const titleLinesOf = (fields: Record<string, unknown>): TitleLines => {
+  const heading = textField(fields, 'title') ?? ''
+  const unlessShown = notYetShownBeside(heading)
   const english = unlessShown(textField(fields, 'english_title'))
   const original = unlessShown(textField(fields, 'original_title'))
   return { heading, ...(english && { english }), ...(original && { original }) }
@@ -107,8 +112,6 @@ export const firstYearOf = (fields: Fields) => {
 
 const BOOK = 'book'
 
-const KINDS_WITH_TITLE_LINES = new Set([BOOK])
-
 const KINDS_WITH_A_PLAIN_COVER = new Set([BOOK])
 
 export type PlainCoverText = {
@@ -119,10 +122,13 @@ export type PlainCoverText = {
 
 const authorsLine = (fields: Fields) => listField(fields, 'authors').join(', ') || undefined
 
-const subtitleOf = (item: PublicItem) => {
-  if (!KINDS_WITH_TITLE_LINES.has(item.kind)) return undefined
-  const line = [titleLinesOf(item.fields).english, authorsLine(item.fields)].filter(Boolean)
-  return line.length > 0 ? line.join(' · ') : undefined
+const bylineOf = (item: PublicItem, presentation: Presentation) => {
+  const unlessShown = notYetShownBeside(titleOf(item))
+  const parts = fieldsUsedAs(presentation, item.kind, 'byline').flatMap((field) => {
+    const value = fieldValueOf(item, field)
+    return value === undefined ? [] : (unlessShown(formatFieldValue(field, value)) ?? [])
+  })
+  return parts.length > 0 ? parts.join(' · ') : undefined
 }
 
 const titlesOf = (item: PublicItem) =>
@@ -316,7 +322,7 @@ export const toListed = (item: PublicItem, presentation: Presentation): ListedIt
   kind: item.kind,
   slug: item.slug,
   title: titleOf(item),
-  subtitle: subtitleOf(item),
+  subtitle: bylineOf(item, presentation),
   titles: titlesOf(item),
   cover: plainCoverOf(item),
   banner: bannerOf(presentation, item),
@@ -360,8 +366,8 @@ export const fieldName = (settings: KindSettings | undefined, field: PublicField
   settings?.fieldNames[field.key] ??
   [field.take && sourceName(field.take), field.name.replaceAll('_', ' ')].filter(Boolean).join(' ')
 
-export const statusUsedAs = (settings: KindSettings | undefined, use: FieldUse) =>
-  (settings?.statusUses ?? FIELD_USES).includes(use)
+export const statusUsedAs = (settings: KindSettings | undefined, use: StatusUse) =>
+  (settings?.statusUses ?? STATUS_USES).includes(use)
 
 export const usesOf = (settings: KindSettings | undefined, field: PublicField) =>
   settings?.fieldUses[field.key] ?? field.defaultUses

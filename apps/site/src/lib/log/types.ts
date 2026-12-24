@@ -45,9 +45,13 @@ export const DEFAULT_VIEWS = ['auto', 'tiers', 'list', 'timeline'] as const
 
 export type DefaultView = (typeof DEFAULT_VIEWS)[number]
 
-export const FIELD_USES = ['filter', 'column', 'page', 'row'] as const
+export const FIELD_USES = ['filter', 'column', 'page', 'row', 'byline'] as const
 
 export type FieldUse = (typeof FIELD_USES)[number]
+
+export const STATUS_USES = ['filter', 'column', 'page', 'row'] as const satisfies FieldUse[]
+
+export type StatusUse = (typeof STATUS_USES)[number]
 
 export const FIELD_TYPES = [
   'text',
@@ -136,7 +140,7 @@ export type KindSettings = {
   axesWithoutColumns: string[]
   axesWithoutRows: string[]
   fieldUses: Record<string, FieldUse[]>
-  statusUses: FieldUse[]
+  statusUses: StatusUse[]
   fieldNames: Record<string, string>
   overview: Overview
   listedFromPlays: number

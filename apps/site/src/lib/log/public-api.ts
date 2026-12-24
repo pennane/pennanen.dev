@@ -7,6 +7,7 @@ import {
   DEFAULT_VIEWS,
   FIELD_TYPES,
   FIELD_USES,
+  STATUS_USES,
   OVERVIEW_PLACES,
   PLAYS_COUNTED,
   QUIETNESSES,
@@ -363,7 +364,7 @@ const presentationSchema = z.object({
       axesWithoutColumns: z.array(z.string()).catch([]),
       axesWithoutRows: z.array(z.string()).catch([]),
       fieldUses: z.record(z.array(z.enum(FIELD_USES))).catch({}),
-      statusUses: z.array(z.enum(FIELD_USES)).catch([...FIELD_USES]),
+      statusUses: z.array(z.enum(STATUS_USES)).catch([...STATUS_USES]),
       fieldNames: z.record(z.string()).catch({}),
       overview: z
         .object({
