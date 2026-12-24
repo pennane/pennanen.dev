@@ -1,7 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"math"
+	"slices"
 	"sync"
 
 	"github.com/pennane/pennanen.dev/apps/log/internal/platform/db"
@@ -35,6 +38,9 @@ func (s *Store) publicOrder(ctx context.Context, kindName string, reach Reach) (
 	}
 	order, err := s.readPublicOrder(ctx, kindName, reach)
 	if err == nil {
+		order, err = s.rankedFirst(ctx, kindName, order)
+	}
+	if err == nil {
 		order, err = s.oneVersionPerWork(ctx, kindName, reach, order)
 	}
 	if err != nil {
@@ -56,6 +62,26 @@ func (s *Store) readPublicOrder(ctx context.Context, kindName string, reach Reac
 		LEFT JOIN item_verdict v ON v.item_id = i.id
 		WHERE `+where+`
 		ORDER BY `+leadingOf(kindName)+unrankedOrderOf(kindName)+` DESC, `+tieBreakOf(kindName), args...)
+}
+
+func (s *Store) rankedFirst(ctx context.Context, kindName string, order []int64) ([]int64, error) {
+	k, known := kind.Get(kindName)
+	if !known || k.Leading != kind.ScoredLead {
+		return order, nil
+	}
+	ranks, err := s.ranksOf(ctx, k)
+	if err != nil {
+		return nil, err
+	}
+	rankOf := func(id int64) int {
+		if rank, ranked := ranks[id]; ranked {
+			return rank
+		}
+		return math.MaxInt
+	}
+	ranked := slices.Clone(order)
+	slices.SortStableFunc(ranked, func(a, b int64) int { return cmp.Compare(rankOf(a), rankOf(b)) })
+	return ranked, nil
 }
 
 func tieBreakOf(kindName string) string {

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -345,7 +344,7 @@ func (s *Server) listedPublicItems(r *http.Request, kindName string, among store
 	if err != nil {
 		return nil, err
 	}
-	places, err := s.publicPlaces(r, kindName, among, ranks)
+	places, err := s.publicPlaces(r, kindName, among)
 	if err != nil {
 		return nil, err
 	}
@@ -588,7 +587,7 @@ func publicTakes(takes []store.TakeView) []verdict.Take {
 	return public
 }
 
-func (s *Server) publicPlaces(r *http.Request, kindName string, among store.Among, ranks map[int64]PublicRank) (map[int64]int, error) {
+func (s *Server) publicPlaces(r *http.Request, kindName string, among store.Among) (map[int64]int, error) {
 	k, known := kind.Get(kindName)
 	if !known || k.Leading != kind.MostMeasuredLeads {
 		among = store.Everything
@@ -597,22 +596,11 @@ func (s *Server) publicPlaces(r *http.Request, kindName string, among store.Amon
 	if err != nil {
 		return nil, err
 	}
-	ordered := slices.Clone(order)
-	if known && k.Leading == kind.ScoredLead {
-		slices.SortStableFunc(ordered, func(a, b int64) int { return cmp.Compare(rankPlaceOf(ranks, a), rankPlaceOf(ranks, b)) })
-	}
-	places := make(map[int64]int, len(ordered))
-	for i, id := range ordered {
+	places := make(map[int64]int, len(order))
+	for i, id := range order {
 		places[id] = i + 1
 	}
 	return places, nil
-}
-
-func rankPlaceOf(ranks map[int64]PublicRank, id int64) int {
-	if rank, ranked := ranks[id]; ranked {
-		return rank.Place
-	}
-	return math.MaxInt
 }
 
 const dayLength = len("2006-01-02")

@@ -1,6 +1,6 @@
 # 19. A kind has one listing
 
-**Status:** accepted · 2026-12-21 · target: not built yet
+**Status:** accepted · 2026-12-21 · target: partly built. Pages are cut from an order that leads with rank; the listing module is not built yet
 
 ## Context
 

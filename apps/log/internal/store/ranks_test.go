@@ -2,11 +2,14 @@ package store_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
+	"strconv"
 	"testing"
 
+	"github.com/pennane/pennanen.dev/apps/log/internal/record"
 	"github.com/pennane/pennanen.dev/apps/log/internal/store"
 	"github.com/pennane/pennanen.dev/apps/log/internal/world/kind"
 )
@@ -119,5 +122,35 @@ func TestDivisionsMustExistAndStayWhileUsed(t *testing.T) {
 	game, _ := kind.Get("game")
 	if _, err := s.SetKindSettings(ctx, game, store.KindSettings{Title: "games", Axes: []string{kind.Prestige}}); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("game dropped an axis in use: %v", err)
+	}
+}
+
+func TestPublicOrderLeadsWithApsRankWhateverTheirPlaytime(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	played := map[string]int{"Long Played": 90000, "Briefly Loved": 60}
+	ids := map[string]int64{}
+	for i, title := range []string{"Long Played", "Briefly Loved"} {
+		appid := strconv.Itoa(i + 1)
+		id, err := s.CreateItemFromSource(ctx, "game", title, record.SourceSteam, appid,
+			json.RawMessage(`{"appid":`+appid+`,"name":"`+title+`","playtime_forever":`+strconv.Itoa(played[title])+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[title] = id
+	}
+	if err := s.ChangeEntry(ctx, ids["Long Played"], inTier("a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ChangeEntry(ctx, ids["Briefly Loved"], inTier("s")); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := s.PublicItems(ctx, "game", store.Listed, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 1 || first[0].ID != ids["Briefly Loved"] {
+		t.Errorf("first public game = %v, want the one ranked first", first)
 	}
 }
