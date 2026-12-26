@@ -302,9 +302,11 @@ const UNTIL_THE_LOG_SAYS_IT_CHANGED = false
 
 const ANSWERS_WHILE_THE_LOG_RESTARTS = [502, 503, 504]
 
-const ASK_AGAIN_AFTER_MS = 5_000
+const ASK_AGAIN_AFTER_MS = 2_000
 
-const ASKS_BEFORE_GIVING_UP = 30
+const ASKS_BEFORE_GIVING_UP = 2
+
+const ANSWER_WITHIN_MS = 10_000
 
 const askLog = (path: string) =>
   fetch(requiredEnv('LOG_API_URL') + path, {
@@ -314,13 +316,30 @@ const askLog = (path: string) =>
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+class LogTooSlow extends Error {}
+
+const askLogBriefly = async (path: string) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const tooSlow = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new LogTooSlow(`log api ${path} took over ${ANSWER_WITHIN_MS} ms`)),
+      ANSWER_WITHIN_MS
+    )
+  })
+  try {
+    return await Promise.race([askLog(path), tooSlow])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 const fetchPublic = async (path: string, asksLeft = ASKS_BEFORE_GIVING_UP): Promise<Response> => {
   const lastAsk = asksLeft <= 1
   try {
-    const response = await askLog(path)
+    const response = await askLogBriefly(path)
     if (lastAsk || !ANSWERS_WHILE_THE_LOG_RESTARTS.includes(response.status)) return response
   } catch (error) {
-    if (lastAsk) throw error
+    if (lastAsk || error instanceof LogTooSlow) throw error
   }
   await pause(ASK_AGAIN_AFTER_MS)
   return fetchPublic(path, asksLeft - 1)
