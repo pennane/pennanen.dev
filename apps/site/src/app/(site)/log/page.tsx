@@ -44,7 +44,7 @@ export default async function LogPage() {
                 all {count} {title}
               </A>
             </header>
-            <ItemList items={items.slice(0, shown)} />
+            <ItemList items={items.slice(0, shown)} loading="when-seen" />
           </Stack>
         </section>
       ))}

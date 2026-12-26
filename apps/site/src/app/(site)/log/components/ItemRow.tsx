@@ -3,12 +3,15 @@ import { Scores } from './Scores'
 import { Tags } from './Tags'
 import { Thumb } from './Thumb'
 import styles from './log.module.css'
-import { ItemLink } from './ItemLink'
+import { ItemLink, type ItemLoading } from './ItemLink'
 
-export const ItemRow = ({ item }: { item: ListedItem }) => (
+type ItemRowProps = { item: ListedItem; loading?: ItemLoading }
+
+export const ItemRow = ({ item, loading }: ItemRowProps) => (
   <li className={styles.row}>
     <ItemLink
       href={itemPath(item)}
+      loading={loading}
       className={styles.thumb}
       data-shape={item.banner?.shape}
       tabIndex={-1}
@@ -17,7 +20,7 @@ export const ItemRow = ({ item }: { item: ListedItem }) => (
       <Thumb item={item} />
     </ItemLink>
     <div className={styles.rowBody}>
-      <ItemLink href={itemPath(item)}>
+      <ItemLink href={itemPath(item)} loading={loading}>
         <h4>{item.title}</h4>
       </ItemLink>
       {item.subtitle && <p className={styles.rowSubtitle}>{item.subtitle}</p>}
@@ -38,10 +41,12 @@ export const ItemRow = ({ item }: { item: ListedItem }) => (
   </li>
 )
 
-export const ItemList = ({ items }: { items: ListedItem[] }) => (
+type ItemListProps = { items: ListedItem[]; loading?: ItemLoading }
+
+export const ItemList = ({ items, loading }: ItemListProps) => (
   <ul className={styles.list} data-shape={bannerShapeOf(items)}>
     {items.map((item) => (
-      <ItemRow key={`${item.kind}/${item.slug}`} item={item} />
+      <ItemRow key={`${item.kind}/${item.slug}`} item={item} loading={loading} />
     ))}
   </ul>
 )
