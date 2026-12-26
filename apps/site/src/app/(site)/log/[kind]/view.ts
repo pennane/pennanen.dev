@@ -41,6 +41,8 @@ type ReadableParams = { get: (name: string) => string | null }
 
 const PARAMS = { mode: 'view', axis: 'axis', sort: 'sort', direction: 'order', query: 'q' }
 
+export const VIEW_PARAMS = Object.values(PARAMS)
+
 const REVERSED = 'reverse'
 
 const VALUE_SEPARATOR = ','

@@ -1,6 +1,5 @@
 import { fieldsUsedAs, statusUsedAs, type ListedItem } from '../../../../lib/log/present'
-import type { Axis, KindSettings, PublicField } from '../../../../lib/log/types'
-import { usePresentation, useTagTitle } from '../components/PresentationContext'
+import type { Axis, KindSettings, Presentation, PublicField } from '../../../../lib/log/types'
 import {
   axisKey,
   columnAxes,
@@ -31,29 +30,38 @@ export type Setup = {
   defaults: ViewDefaults
 }
 
-export const useKindAxes = (kind: string): Axis[] => {
-  const { axes, kinds } = usePresentation()
-  return (kinds[kind]?.axes ?? []).flatMap((key) => axes.filter((axis) => axis.key === key))
+export const kindAxes = ({ axes, kinds }: Presentation, kind: string): Axis[] =>
+  (kinds[kind]?.axes ?? []).flatMap((key) => axes.filter((axis) => axis.key === key))
+
+const facetsAmong = (items: ListedItem[], kind: string, presentation: Presentation) => {
+  const settings: KindSettings | undefined = presentation.kinds[kind]
+  return facetsFor({
+    axes: kindAxes(presentation, kind),
+    statuses: settings?.statusesShown ?? [],
+    tagTitle: (tag) => presentation.tagTitles[tag],
+    fields: fieldsUsedAs(presentation, kind, 'filter'),
+    settings,
+    items
+  })
 }
 
-export const useSetup = (items: ListedItem[], kind: string, listened: Listened): Setup => {
-  const presentation = usePresentation()
-  const tagTitle = useTagTitle()
+export const facetKeys = (presentation: Presentation, kind: string) =>
+  facetsAmong([], kind, presentation).map((facet) => facet.key)
+
+export const setupOf = (
+  presentation: Presentation,
+  items: ListedItem[],
+  kind: string,
+  listened: Listened
+): Setup => {
   const settings: KindSettings | undefined = presentation.kinds[kind]
-  const axes = useKindAxes(kind)
+  const axes = kindAxes(presentation, kind)
   const tiers = tierAxes(axes, settings)
   const listedAxes = columnAxes(axes, settings)
   const modes = modesOffered(tiers, listened)
   const unlistedAxisKeys = new Set(axes.filter((axis) => !listedAxes.includes(axis)).map(axisKey))
   const fields = presentation.fields[kind] ?? []
-  const facets = facetsFor({
-    axes,
-    statuses: settings?.statusesShown ?? [],
-    tagTitle,
-    fields: fieldsUsedAs(presentation, kind, 'filter'),
-    settings,
-    items
-  }).filter(
+  const facets = facetsAmong(items, kind, presentation).filter(
     (facet) =>
       splitsItems(facet, items) && (facet.key !== STATUS || statusUsedAs(settings, 'filter'))
   )

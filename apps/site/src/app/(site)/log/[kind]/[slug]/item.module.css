@@ -62,6 +62,10 @@
   font-size: 0.875rem;
 }
 
+.neighbours[data-items='loading'] {
+  min-height: 1lh;
+}
+
 .neighboursTop {
 }
 

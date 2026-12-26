@@ -10,7 +10,11 @@ export type EveryItem =
   | { state: 'loaded'; items: ListedItem[] }
   | { state: 'failed'; retry: () => void }
 
-const loads = new Map<string, Promise<ListedItem[]>>()
+type Loads = Map<string, Promise<ListedItem[]>>
+
+const loads: Loads = new Map()
+
+const firstLoads: Loads = new Map()
 
 const NOT_FOUND = 404
 
@@ -56,14 +60,20 @@ const fetchEvery = async (kind: string, count: number) => {
   return onceEach(loaded.flat())
 }
 
-const loadEvery = (kind: string, count: number) => {
-  const known = loads.get(kind)
+const loadOnce = (into: Loads, kind: string, fetchItems: () => Promise<ListedItem[]>) => {
+  const known = into.get(kind)
   if (known) return known
-  const load = fetchEvery(kind, count)
-  load.catch(() => loads.delete(kind))
-  loads.set(kind, load)
+  const load = fetchItems()
+  load.catch(() => into.delete(kind))
+  into.set(kind, load)
   return load
 }
+
+const loadEvery = (kind: string, count: number) =>
+  loadOnce(loads, kind, () => fetchEvery(kind, count))
+
+const loadKnownOrFirst = (kind: string) =>
+  loads.get(kind) ?? loadOnce(firstLoads, kind, () => fetchChunk(kind, 0))
 
 export const useEveryItem = (kind: string, count: number, scope: Scope): EveryItem => {
   const [every, setEvery] = useState<EveryItem>({ state: 'waiting' })
@@ -79,4 +89,21 @@ export const useEveryItem = (kind: string, count: number, scope: Scope): EveryIt
     return () => left.abort()
   }, [kind, count, scope, attempt])
   return every
+}
+
+export type ViewedItems =
+  { state: 'loading' } | { state: 'loaded'; items: ListedItem[] } | { state: 'failed' }
+
+export const useViewedItems = (kind: string): ViewedItems => {
+  const [viewed, setViewed] = useState<ViewedItems>({ state: 'loading' })
+  useEffect(() => {
+    const left = new AbortController()
+    const settle = (next: ViewedItems) => left.signal.aborted || setViewed(next)
+    settle({ state: 'loading' })
+    loadKnownOrFirst(kind)
+      .then((items) => settle({ state: 'loaded', items }))
+      .catch(() => settle({ state: 'failed' }))
+    return () => left.abort()
+  }, [kind])
+  return viewed
 }

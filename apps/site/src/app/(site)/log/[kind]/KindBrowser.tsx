@@ -13,7 +13,8 @@ import { Pager, type Paging } from './Pager'
 import { TierBoard } from './TierBoard'
 import { StepSwitch, TimelineChart } from './TimelineChart'
 import { Toolbar } from './Toolbar'
-import { useSetup, type Setup } from './setup'
+import type { Setup } from './setup'
+import { useSetup } from './useSetup'
 import { filterItems, parseView, scopeOf, searchFor, sortItems, type Mode, type View } from './view'
 
 const MODE_LABELS: Record<Mode, string> = {

@@ -48,6 +48,7 @@ import { TurningSleeve } from './TurningSleeve'
 import { BookTitles, NamedList } from './BookTitles'
 import { AlsoIn, BookCover, Contents, FactList, Versions } from './Versions'
 import { OutsideTakes, Visions } from './Writing'
+import { placeOf } from './neighbours'
 import { mapTracklists, type EditionLabel, type Tracklists } from './tracklists'
 import { ItemLink } from '../../components/ItemLink'
 
@@ -346,11 +347,11 @@ export default async function ItemPage({ params }: { params: Params }) {
   const sleeve = photoIsTheirPicture(presentation, item.kind)
     ? undefined
     : shownSleeveOf(item.sleeve)
-  const place = {
-    kind: item.kind,
-    slug: item.slug,
-    items: listed.map((other) => toListed(other, presentation))
-  }
+  const place = placeOf(
+    presentation,
+    listed.map((other) => toListed(other, presentation)),
+    { kind: item.kind, slug: item.slug }
+  )
   const extras = factsOf(item, shape, presentation)
   const tracklists = tracklistsOf(item)
   const ownWriting = shape !== 'versions'
@@ -364,7 +365,7 @@ export default async function ItemPage({ params }: { params: Params }) {
             <span className={logStyles.divider} aria-hidden>
               /
             </span>
-            <KindLink place={place} title={kindTitle(presentation, item.kind)} />
+            <KindLink kind={item.kind} title={kindTitle(presentation, item.kind)} />
             <span className={logStyles.divider} aria-hidden>
               /
             </span>
