@@ -1,21 +1,31 @@
 'use client'
 
-import { useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
-import { LISTED_AT_MOST, pagesOf } from '../../../../lib/log/paging'
+import { LOADED_AT_MOST, pageIn, pagesOf } from '../../../../lib/log/paging'
 import type { ListedItem } from '../../../../lib/log/present'
 import type { GenreTree, Timeline } from '../../../../lib/log/types'
 import { useEveryItem, type EveryItem, type Scope } from './everyItem'
 import { GenreBand } from './GenreBand'
 import { ItemTable } from './ItemTable'
 import styles from './kind.module.css'
-import { Pager, type Paging } from './Pager'
+import { pageAt, Pager, type Paging } from './Pager'
 import { TierBoard } from './TierBoard'
 import { StepSwitch, TimelineChart } from './TimelineChart'
 import { Toolbar } from './Toolbar'
 import type { Setup } from './setup'
 import { useSetup } from './useSetup'
-import { filterItems, parseView, scopeOf, searchFor, sortItems, type Mode, type View } from './view'
+import {
+  filterItems,
+  listsTheSame,
+  parseView,
+  scopeOf,
+  searchFor,
+  sortItems,
+  type Mode,
+  type Sort,
+  type View
+} from './view'
 
 const MODE_LABELS: Record<Mode, string> = {
   tiers: 'tiers',
@@ -53,6 +63,7 @@ type Listing = {
   items: ListedItem[]
   tiered: ListedItem[]
   shown: number
+  sort: Sort
   paging: Paging
   timeline?: Timeline
   genres?: GenreTree
@@ -66,8 +77,13 @@ const withTiered = (items: ListedItem[], tiered: ListedItem[]) => {
 const countOf = (filtered: number, of: number) =>
   filtered === of ? `${of}` : `${filtered} of ${of}`
 
-const pageIn = (items: ListedItem[], page: number) =>
-  items.slice((page - 1) * LISTED_AT_MOST, page * LISTED_AT_MOST)
+const FIRST_LOADED = `the first ${LOADED_AT_MOST}`
+
+const countWithin = (filtered: number, whole: number, shown: number) => {
+  if (shown <= LOADED_AT_MOST) return countOf(filtered, whole)
+  const searched = `${FIRST_LOADED} of ${shown}`
+  return filtered === whole ? searched : `${filtered} of ${searched}`
+}
 
 const pagingWithin = (paging: Paging, count: number): Paging => {
   const pages = pagesOf(count)
@@ -76,15 +92,26 @@ const pagingWithin = (paging: Paging, count: number): Paging => {
 
 const loadedItems = (every: EveryItem) => (every.state === 'loaded' ? every.items : undefined)
 
-const Progress = ({ every, count, shown }: { every: EveryItem; count: string; shown: number }) => {
-  switch (every.state) {
-    case 'loading':
-      return <>{`${count} on this page, looking through all ${shown}…`}</>
+const wholeOf = (listing: Listing, every: EveryItem) =>
+  listing.shown <= listing.items.length ? listing.items : loadedItems(every)
+
+type Look = { state: 'done' } | { state: 'looking' } | { state: 'failed'; retry: () => void }
+
+const lookOf = (whole: ListedItem[] | undefined, every: EveryItem): Look => {
+  if (whole) return { state: 'done' }
+  return every.state === 'failed' ? every : { state: 'looking' }
+}
+
+const Progress = ({ look, count, shown }: { look: Look; count: string; shown: number }) => {
+  const reach = shown > LOADED_AT_MOST ? `${FIRST_LOADED} of ${shown}` : `all ${shown}`
+  switch (look.state) {
+    case 'looking':
+      return <>{`looking through ${reach}…`}</>
     case 'failed':
       return (
         <>
-          {`${count} on this page, the rest did not load. `}
-          <button type="button" className={styles.retry} onClick={every.retry}>
+          {`could not look through ${reach}. `}
+          <button type="button" className={styles.retry} onClick={look.retry}>
             try again
           </button>
         </>
@@ -114,23 +141,24 @@ const Browser = ({
   onInterest: () => void
 }) => {
   const { tiers, listedAxes, facets, searched, sorts, columns, defaults } = setup
-  const every = loadedItems(everyItem)
+  const whole = wholeOf(listing, everyItem)
   const search = searchFor(view, defaults)
   const axis = tiers.find((a) => a.key === view.axis) ?? tiers[0]
   const mode = view.mode
-  const listedEvery = mode === 'list' && scope === 'every' ? every : undefined
-  const items = mode === 'tiers' ? listing.tiered : (listedEvery ?? listing.items)
-  const offered = mode === 'list' ? (every ?? listing.items) : listing.tiered
+  const asksForWhole = mode === 'list' && scope === 'every'
+  const look: Look = asksForWhole ? lookOf(whole, everyItem) : { state: 'done' }
+  const listedWhole = asksForWhole ? whole : undefined
+  const items = mode === 'tiers' ? listing.tiered : (listedWhole ?? listing.items)
+  const offered = mode === 'list' ? (whole ?? listing.items) : listing.tiered
   const filtered = filterItems(items, view, facets, searched)
-  const sorted = sortItems(filtered, view.sort, sorts)
-  const paging = listedEvery ? pagingWithin(listing.paging, filtered.length) : listing.paging
-  const rows = listedEvery ? pageIn(sorted, paging.page) : sorted
-  const unfiltered = mode === 'list' && filtered.length === items.length
-  const count = unfiltered
-    ? `${listedEvery?.length ?? listing.shown}`
-    : countOf(filtered.length, items.length)
-  const progress: EveryItem =
-    mode === 'list' && scope === 'every' ? everyItem : { state: 'waiting' }
+  const paging = listedWhole ? pagingWithin(listing.paging, filtered.length) : listing.paging
+  const rows = listedWhole
+    ? pageIn(sortItems(filtered, view.sort, sorts), paging.page)
+    : listing.items
+  const listCount = listedWhole
+    ? countWithin(filtered.length, listedWhole.length, listing.shown)
+    : `${listing.shown}`
+  const count = mode === 'list' ? listCount : countOf(filtered.length, items.length)
   return (
     <div className={styles.browser}>
       <div className={styles.bar}>
@@ -165,7 +193,7 @@ const Browser = ({
             onInterest={mode === 'list' ? onInterest : () => undefined}
           />
           <p className={styles.count}>
-            <Progress every={progress} count={count} shown={listing.shown} />
+            <Progress look={look} count={count} shown={listing.shown} />
           </p>
         </>
       )}
@@ -178,14 +206,16 @@ const Browser = ({
       {mode === 'tiers' && axis && <TierBoard items={filtered} axis={axis} search={search} />}
       {mode === 'list' && <Pager {...paging} search={search} />}
       {mode === 'list' && (
-        <ItemTable
-          items={rows}
-          axes={listedAxes}
-          columns={columns}
-          sort={view.sort}
-          search={search}
-          onSort={(sort) => onChange({ ...view, sort })}
-        />
+        <div className={styles.rows} data-look={look.state} aria-busy={look.state === 'looking'}>
+          <ItemTable
+            items={rows}
+            axes={listedAxes}
+            columns={columns}
+            sort={view.sort}
+            search={search}
+            onSort={(sort) => onChange({ ...view, sort })}
+          />
+        </div>
       )}
       {mode === 'list' && <Pager {...paging} search={search} />}
     </div>
@@ -195,10 +225,19 @@ const Browser = ({
 export const KindBrowser = (listing: Listing) => {
   const { kind } = listing.paging
   const params = useSearchParams()
+  const pathname = usePathname()
+  const askedPage = pageAt(pathname)
   const pageSetup = useSetup(withTiered(listing.items, listing.tiered), kind, listing)
-  const scope = scopeOf(params, parseView(params, pageSetup.defaults).mode)
+  const scope: Scope =
+    askedPage === listing.paging.page
+      ? scopeOf(params, parseView(params, pageSetup.defaults).mode)
+      : 'every'
   const [interest, setInterest] = useState<Scope>('page')
-  const everyItem = useEveryItem(kind, listing.shown, scope === 'every' ? scope : interest)
+  const everyItem = useEveryItem(
+    kind,
+    listing.shown,
+    listing.shown <= listing.items.length ? 'page' : scope === 'every' ? scope : interest
+  )
   const everySetup = useSetup(
     withTiered(loadedItems(everyItem) ?? listing.items, listing.tiered),
     kind,
@@ -206,18 +245,18 @@ export const KindBrowser = (listing: Listing) => {
   )
   const setup = {
     ...everySetup,
-    defaults: { ...pageSetup.defaults, facets: everySetup.facets }
+    defaults: { ...pageSetup.defaults, sort: listing.sort, facets: everySetup.facets }
   }
   const view = parseView(params, setup.defaults)
   const change = (next: View) =>
     window.history.replaceState(
       null,
       '',
-      `${window.location.pathname}${searchFor(next, setup.defaults)}`
+      `${listsTheSame(view, next) ? pathname : listing.paging.base}${searchFor(next, setup.defaults)}`
     )
   return (
     <Browser
-      listing={listing}
+      listing={{ ...listing, paging: { ...listing.paging, page: askedPage } }}
       everyItem={everyItem}
       scope={scope}
       setup={setup}
@@ -232,7 +271,12 @@ export const KindBrowser = (listing: Listing) => {
 const NO_PARAMS = new URLSearchParams()
 
 export const DefaultBoard = (listing: Listing) => {
-  const setup = useSetup(withTiered(listing.items, listing.tiered), listing.paging.kind, listing)
+  const pageSetup = useSetup(
+    withTiered(listing.items, listing.tiered),
+    listing.paging.kind,
+    listing
+  )
+  const setup = { ...pageSetup, defaults: { ...pageSetup.defaults, sort: listing.sort } }
   return (
     <Browser
       listing={listing}

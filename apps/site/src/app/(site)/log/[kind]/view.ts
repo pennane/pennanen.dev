@@ -20,6 +20,7 @@ import type {
   Timeline
 } from '../../../../lib/log/types'
 import type { Scope } from './everyItem'
+import { byRangeStart, holdsNumber, isNumberChoice, rangeLabel, rangeValue } from './numberRange'
 
 export const MODES = ['tiers', 'list', 'timeline', 'genres'] as const
 
@@ -115,6 +116,7 @@ export type Facet = {
   labelOf: (value: string) => string
   order: (a: Counted, b: Counted) => number
   accepts: (value: string) => boolean
+  holds?: (item: ListedItem, value: string) => boolean
 }
 
 export type Counted = { value: string; count: number }
@@ -122,8 +124,6 @@ export type Counted = { value: string; count: number }
 const anyValue = () => true
 
 const alphabetical = (a: string, b: string) => a.localeCompare(b)
-
-const numerically = (a: string, b: string) => Number(a) - Number(b)
 
 const byValue = (compare: (a: string, b: string) => number) => (a: Counted, b: Counted) =>
   compare(a.value, b.value)
@@ -154,6 +154,10 @@ const dateFacet = (field: PublicField, name: string, items: ListedItem[]): Facet
       if (!year) return []
       return [byYear ? String(year) : decadeOf(year)]
     },
+    holds: (item, value) => {
+      const year = yearOf(textIn(item.values[field.key]))
+      return year !== undefined && [String(year), decadeOf(year)].includes(value)
+    },
     labelOf: (value) => value,
     order: byValue(alphabetical),
     accepts: anyValue
@@ -172,43 +176,29 @@ const numberFacet = (field: PublicField, name: string, items: ListedItem[]): Fac
   const numbers = items
     .flatMap((item) => numberIn(item.values[field.key]) ?? [])
     .toSorted((a, b) => a - b)
-  const distinct = [...new Set(numbers)]
-  if (distinct.length <= DISTINCT_NUMBERS_LISTED) {
-    return {
-      key: field.key,
-      name,
-      valuesOf: (item) => {
-        const n = numberIn(item.values[field.key])
-        return n === undefined ? [] : [String(n)]
-      },
-      labelOf: (value) => formatNumber(field, Number(value)),
-      order: byValue(numerically),
-      accepts: anyValue
-    }
-  }
-  const bounds = [
-    ...new Set(BAND_QUANTILES.map((q) => rounded(numbers[Math.floor(q * numbers.length)])))
-  ]
-  const bandOf = (n: number) => {
+  const eachListed = new Set(numbers).size <= DISTINCT_NUMBERS_LISTED
+  const bounds = eachListed
+    ? []
+    : [...new Set(BAND_QUANTILES.map((q) => rounded(numbers[Math.floor(q * numbers.length)])))]
+  const valueOf = (n: number) => {
+    if (eachListed) return String(n)
     const at = bounds.findIndex((bound) => n < bound)
-    return at === -1 ? bounds.length : at
-  }
-  const shown = (n: number) => formatNumber(field, n)
-  const labelOf = (band: number) => {
-    if (band === 0) return `under ${shown(bounds[0])}`
-    if (band === bounds.length) return `${shown(bounds[band - 1])} +`
-    return `${shown(bounds[band - 1])}–${shown(bounds[band])}`
+    return rangeValue(bounds, at === -1 ? bounds.length : at)
   }
   return {
     key: field.key,
     name,
     valuesOf: (item) => {
       const n = numberIn(item.values[field.key])
-      return n === undefined ? [] : [String(bandOf(n))]
+      return n === undefined ? [] : [valueOf(n)]
     },
-    labelOf: (value) => labelOf(Number(value)),
-    order: byValue(numerically),
-    accepts: anyValue
+    holds: (item, value) => {
+      const n = numberIn(item.values[field.key])
+      return n !== undefined && holdsNumber(value, n)
+    },
+    labelOf: (value) => rangeLabel(value, (n) => formatNumber(field, n)),
+    order: byValue(byRangeStart),
+    accepts: isNumberChoice
   }
 }
 
@@ -394,6 +384,11 @@ export const scopeOf = (params: { keys: () => Iterable<string> }, mode: Mode): S
     ? 'every'
     : 'page'
 
+const SAME = JSON.stringify
+
+export const listsTheSame = (a: View, b: View) =>
+  a.query === b.query && SAME(a.sort) === SAME(b.sort) && SAME(a.chosen) === SAME(b.chosen)
+
 export const searchFor = (view: View, defaults: ViewDefaults) => {
   const query = new URLSearchParams()
   if (view.mode !== defaults.mode) query.set(PARAMS.mode, view.mode)
@@ -427,7 +422,9 @@ const matchesQuery = (query: string, searched: PublicField[]) => {
 }
 
 const matchesFacet = (facet: Facet, chosen: string[] | undefined) => (item: ListedItem) =>
-  !chosen || chosen.length === 0 || facet.valuesOf(item).some((value) => chosen.includes(value))
+  !chosen ||
+  chosen.length === 0 ||
+  chosen.some((value) => facet.holds?.(item, value) ?? facet.valuesOf(item).includes(value))
 
 export const filterItems = (
   items: ListedItem[],
@@ -524,7 +521,7 @@ export const sortItems = (items: ListedItem[], sort: Sort, columns: Column[]) =>
   })
 }
 
-const AUTO_SORT = ''
+export const AUTO_SORT = ''
 
 const ENOUGH_VALUES = 0.5
 

@@ -48,6 +48,7 @@ import { TurningSleeve } from './TurningSleeve'
 import { BookTitles, NamedList } from './BookTitles'
 import { AlsoIn, BookCover, Contents, FactList, Versions } from './Versions'
 import { OutsideTakes, Visions } from './Writing'
+import { listingStart } from '../listing'
 import { placeOf } from './neighbours'
 import { mapTracklists, type EditionLabel, type Tracklists } from './tracklists'
 import { ItemLink } from '../../components/ItemLink'
@@ -338,20 +339,16 @@ const photoIsTheirPicture = (presentation: Presentation, kind: string) =>
 export default async function ItemPage({ params }: { params: Params }) {
   const item = await findItem(params)
   if (!item) notFound()
-  const [listed, presentation] = await Promise.all([
-    logPublic.items(item.kind),
-    logPublic.presentation()
-  ])
+  const presentation = await logPublic.presentation()
   const shape = pageShapeOf(item)
   const picture = bannerOf(presentation, item)
   const sleeve = photoIsTheirPicture(presentation, item.kind)
     ? undefined
     : shownSleeveOf(item.sleeve)
-  const place = placeOf(
-    presentation,
-    listed.map((other) => toListed(other, presentation)),
-    { kind: item.kind, slug: item.slug }
-  )
+  const place = placeOf(presentation, await listingStart(presentation, item.kind), {
+    kind: item.kind,
+    slug: item.slug
+  })
   const extras = factsOf(item, shape, presentation)
   const tracklists = tracklistsOf(item)
   const ownWriting = shape !== 'versions'

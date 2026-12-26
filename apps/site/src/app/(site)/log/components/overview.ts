@@ -1,7 +1,7 @@
 import { logPublic } from '../../../../lib/log/public-api'
-import { kindTitle, publicKinds, toListed, type ListedItem } from '../../../../lib/log/present'
+import { kindTitle, publicKinds, type ListedItem } from '../../../../lib/log/present'
 import type { Presentation } from '../../../../lib/log/types'
-import { overviewSort, sortItems, sortsFor } from '../[kind]/view'
+import { listingStart } from '../[kind]/listing'
 
 export type KindOverview = {
   kind: string
@@ -16,19 +16,14 @@ export const kindOverview = async (
   kind: string
 ): Promise<KindOverview> => {
   const settings = presentation.kinds[kind]
-  const fields = presentation.fields[kind] ?? []
-  const axes = settings.axes.flatMap((key) => presentation.axes.filter((a) => a.key === key))
-  const [listed, { shown: count }] = await Promise.all([
-    logPublic.items(kind),
+  const [{ items }, { shown: count }] = await Promise.all([
+    listingStart(presentation, kind),
     logPublic.kind(kind)
   ])
-  const items = listed.map((item) => toListed(item, presentation))
-  const sorts = sortsFor(axes, fields, settings)
-  const sort = overviewSort(items, axes, sorts, settings)
   return {
     kind,
     title: kindTitle(presentation, kind),
-    items: sortItems(items, { by: sort.key, direction: 'forward' }, sorts),
+    items,
     count,
     shown: settings.overview.count
   }

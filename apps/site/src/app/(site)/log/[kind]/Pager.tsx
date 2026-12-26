@@ -10,6 +10,10 @@ export const pageOf = (page: string) => {
     : undefined
 }
 
+const PAGE_IN_PATH = /\/page\/(\d+)$/
+
+export const pageAt = (pathname: string) => Number(PAGE_IN_PATH.exec(pathname)?.[1] ?? 1)
+
 export const pageHref = (base: string, page: number) => (page === 1 ? base : `${base}/page/${page}`)
 
 export type Paging = { kind: string; base: string; page: number; pages: number }

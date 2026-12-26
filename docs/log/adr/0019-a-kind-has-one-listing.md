@@ -34,7 +34,9 @@ division, against [ADR 8](./0008-scoring.md).
   - Artists, albums and tracks are led by their unranked order alone,
     listening or plays. ap's prestige does not move them.
 - Pages, counts, tier lists, the overview and the timeline read the
-  listing. A page of items is cut from it. The `#` cell shows the place for
+  listing. A page of items is cut from it, except for a kind with an overview
+  sort: the site sorts its whole listing by that sort first and then cuts the
+  page. A kind over 500 listed items keeps the listing order. The `#` cell shows the place for
   every kind, and "of N" counts listed items. Rank is an input to the order,
   and no page shows it.
 - Inside every tier division, entries keep their listing order, except on

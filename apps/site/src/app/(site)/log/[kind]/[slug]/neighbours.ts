@@ -1,16 +1,8 @@
-import { LISTED_AT_MOST } from '../../../../../lib/log/paging'
 import { itemPath, type ListedItem } from '../../../../../lib/log/present'
 import type { Presentation } from '../../../../../lib/log/types'
+import type { Listing } from '../listing'
 import { facetKeys, setupOf } from '../setup'
-import {
-  orderIn,
-  parseView,
-  scopeOf,
-  searchFor,
-  VIEW_PARAMS,
-  type View,
-  type ViewDefaults
-} from '../view'
+import { orderIn, parseView, searchFor, VIEW_PARAMS, type ViewDefaults } from '../view'
 
 type Neighbour = { title: string; href: string }
 
@@ -38,23 +30,14 @@ const beside = (ordered: ListedItem[], slug: string, search: string): Neighbouri
 
 export const placeOf = (
   presentation: Presentation,
-  items: ListedItem[],
+  { items, sort }: Listing,
   { kind, slug }: Pick<Place, 'kind' | 'slug'>
 ): Place => {
   const setup = setupOf(presentation, items, kind, {})
-  const { mode, sort } = setup.defaults
-  const ordered = orderIn(items, parseView(NOTHING_ASKED, setup.defaults), setup)
+  const { mode } = setup.defaults
+  const ordered = orderIn(items, parseView(NOTHING_ASKED, { ...setup.defaults, sort }), setup)
   return { kind, slug, byDefault: beside(ordered, slug, ''), defaults: { mode, sort } }
 }
-
-const pageWith = (items: ListedItem[], slug: string) => {
-  const at = items.findIndex((item) => item.slug === slug)
-  const start = Math.floor(Math.max(at, 0) / LISTED_AT_MOST) * LISTED_AT_MOST
-  return items.slice(start, start + LISTED_AT_MOST)
-}
-
-const itemsShownWith = (items: ListedItem[], slug: string, view: View, params: URLSearchParams) =>
-  view.mode === 'list' && scopeOf(params, view.mode) === 'page' ? pageWith(items, slug) : items
 
 export const neighboursInView = (
   presentation: Presentation,
@@ -66,11 +49,7 @@ export const neighboursInView = (
   const setup = setupOf(presentation, items, kind, {})
   const defaults = { ...setup.defaults, mode, sort }
   const view = parseView(params, defaults)
-  return beside(
-    orderIn(itemsShownWith(items, slug, view, params), view, setup),
-    slug,
-    searchFor(view, defaults)
-  )
+  return beside(orderIn(items, view, setup), slug, searchFor(view, defaults))
 }
 
 export const viewSearch = (presentation: Presentation, kind: string, params: ReadableParams) => {

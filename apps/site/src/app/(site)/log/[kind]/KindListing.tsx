@@ -9,6 +9,7 @@ import type { Presentation } from '../../../../lib/log/types'
 import { Prose } from '../components/Prose'
 import logStyles from '../components/log.module.css'
 import { DefaultBoard, KindBrowser } from './KindBrowser'
+import { listingPage } from './listing'
 import { pageHref } from './Pager'
 
 const listingBase = (kind: string) => `/log/${kind}`
@@ -19,8 +20,8 @@ const listeningWanted = (presentation: Presentation, kind: string): ListeningWan
 export const KindListing = async ({ kind, page }: { kind: string; page: number }) => {
   const presentation = await logPublic.presentation()
   if (!isPublicKind(presentation, kind)) notFound()
-  const [listed, tieredItems, counted] = await Promise.all([
-    logPublic.items(kind, page),
+  const [{ items, sort }, tieredItems, counted] = await Promise.all([
+    listingPage(presentation, kind, page),
     logPublic.tiered(kind),
     logPublic.kind(kind, listeningWanted(presentation, kind))
   ])
@@ -29,7 +30,6 @@ export const KindListing = async ({ kind, page }: { kind: string; page: number }
   if (page > pages) notFound()
   const title = kindTitle(presentation, kind)
   const description = presentation.kinds[kind]?.description.trim() ?? ''
-  const items = listed.map((item) => toListed(item, presentation))
   const tiered = tieredItems.map((item) => toListed(item, presentation))
   const base = listingBase(kind)
   const paging = { kind, base, page, pages }
@@ -62,6 +62,7 @@ export const KindListing = async ({ kind, page }: { kind: string; page: number }
             <DefaultBoard
               items={items}
               tiered={tiered}
+              sort={sort}
               shown={shown}
               paging={paging}
               timeline={counted.timeline}
@@ -72,6 +73,7 @@ export const KindListing = async ({ kind, page }: { kind: string; page: number }
           <KindBrowser
             items={items}
             tiered={tiered}
+            sort={sort}
             shown={shown}
             paging={paging}
             timeline={counted.timeline}
