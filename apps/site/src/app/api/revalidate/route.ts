@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache'
 import { after } from 'next/server'
 import { z } from 'zod'
 import { requiredEnv } from '../../../lib/log/env'
-import { publicKinds } from '../../../lib/log/present'
+import { kindsWithListPage } from '../../../lib/log/present'
 import { LOG_CACHE_TAG, logPublic } from '../../../lib/log/public-api'
 
 const bodySchema = z.object({ tags: z.array(z.string().min(1)).min(1) })
@@ -17,7 +17,7 @@ const carriesSecret = (request: Request) => {
 }
 
 const warmLog = async (origin: string) => {
-  const kinds = publicKinds(await logPublic.presentation())
+  const kinds = kindsWithListPage(await logPublic.presentation())
   const paths = ['/log', ...kinds.map((kind) => `/log/${kind}`)]
   await Promise.allSettled(paths.map((path) => fetch(origin + path)))
 }

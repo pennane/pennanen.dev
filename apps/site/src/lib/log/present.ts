@@ -31,6 +31,12 @@ export const publicKinds = (presentation: Presentation) =>
 export const isPublicKind = (presentation: Presentation, kind: string) =>
   Object.hasOwn(presentation.kinds, kind)
 
+export const hasListPage = (presentation: Presentation, kind: string) =>
+  isPublicKind(presentation, kind) && presentation.kinds[kind].overview.place !== 'nowhere'
+
+export const kindsWithListPage = (presentation: Presentation) =>
+  publicKinds(presentation).filter((kind) => hasListPage(presentation, kind))
+
 export const takeValues = (takes: Takes, source: string) =>
   takes.find((take) => take.source === source)?.values ?? {}
 

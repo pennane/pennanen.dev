@@ -218,7 +218,8 @@ const PLAYS_COUNTED_LABELS: Record<PlaysCounted, string> = {
 
 const PLACE_LABELS: Record<OverviewPlace, string> = {
   'log-page': 'on the log page',
-  'own-page': 'only on its own page'
+  'own-page': 'only on its own page',
+  nowhere: 'nowhere, only its items have pages'
 }
 
 const AUTO_SORT = ''
@@ -473,7 +474,7 @@ export const KindSettingsForm = ({
 
       <Section
         label="log page"
-        hint="whether the kind has a section on the log page, what it and the list start sorted by, and how many the section shows"
+        hint="where the kind is listed, what it and the list start sorted by, and how many the section shows"
       >
         <div className={styles.row}>
           <select

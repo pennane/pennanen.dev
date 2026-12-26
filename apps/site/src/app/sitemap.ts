@@ -1,5 +1,5 @@
 import { crawlersSkip } from '../lib/log/crawling'
-import { itemPath, publicKinds } from '../lib/log/present'
+import { itemPath, kindsWithListPage, publicKinds } from '../lib/log/present'
 import { logPublic } from '../lib/log/public-api'
 import { getProjects } from '../lib/projects'
 import { getBlogPosts } from './(site)/entries/lib'
@@ -25,7 +25,9 @@ export default async function sitemap() {
     lastModified: formatDateForSitemap(project.date)
   }))
 
-  const kinds = publicKinds(await logPublic.presentation())
+  const presentation = await logPublic.presentation()
+  const kinds = publicKinds(presentation)
+  const listedKinds = kindsWithListPage(presentation)
 
   const logItems = (
     await Promise.all(
@@ -39,12 +41,14 @@ export default async function sitemap() {
     }))
 
   const withReadingList = (
-    await Promise.all(kinds.map(async (kind) => ({ kind, counted: await logPublic.kind(kind) })))
+    await Promise.all(
+      listedKinds.map(async (kind) => ({ kind, counted: await logPublic.kind(kind) }))
+    )
   ).filter(({ counted }) => counted.toRead > 0)
 
   const logRoutes = [
     '/log',
-    ...kinds.map((kind) => `/log/${kind}`),
+    ...listedKinds.map((kind) => `/log/${kind}`),
     ...withReadingList.map(({ kind }) => `/log/${kind}/to-read`)
   ]
 

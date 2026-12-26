@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { logPublic } from '../../../../lib/log/public-api'
-import { isPublicKind } from '../../../../lib/log/present'
+import { hasListPage } from '../../../../lib/log/present'
 import { baseUrl } from '../../../sitemap'
 import { kindOverview } from '../components/overview'
 import { kindSummary } from '../components/summaries'
@@ -15,7 +15,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { kind } = await params
   const presentation = await logPublic.presentation()
-  if (!isPublicKind(presentation, kind)) return {}
+  if (!hasListPage(presentation, kind)) return {}
   const overview = await kindOverview(presentation, kind)
   const title = `${overview.title} as ap saw them`
   const description = kindSummary(presentation, overview)

@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { Gap, Stack } from '../../../../../components/Stack'
 import {
   firstYearOf,
-  isPublicKind,
+  hasListPage,
   kindTitle,
   namedPath,
   titleLinesOf
@@ -82,7 +82,7 @@ export default async function ToReadPage({ params }: { params: Params }) {
         <span className={logStyles.divider} aria-hidden>
           /
         </span>
-        {isPublicKind(presentation, kind) && (
+        {hasListPage(presentation, kind) && (
           <>
             <Link href={`/log/${kind}`}>{title}</Link>
             <span className={logStyles.divider} aria-hidden>

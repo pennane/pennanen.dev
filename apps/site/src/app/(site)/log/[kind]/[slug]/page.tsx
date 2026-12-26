@@ -9,6 +9,7 @@ import { WrapInBox } from '../../../../../components/WrapInBox'
 import {
   bannerOf,
   clockOf,
+  hasListPage,
   isPublicKind,
   itemPath,
   kindTitle,
@@ -336,6 +337,11 @@ const factsOf = (item: PublicPage, shape: PageShape, presentation: Presentation)
 const photoIsTheirPicture = (presentation: Presentation, kind: string) =>
   (presentation.pictures[kind] ?? []).length === 0
 
+const placeInList = async (presentation: Presentation, { kind, slug }: PublicPage) =>
+  hasListPage(presentation, kind)
+    ? placeOf(presentation, await listingStart(presentation, kind), { kind, slug })
+    : undefined
+
 export default async function ItemPage({ params }: { params: Params }) {
   const item = await findItem(params)
   if (!item) notFound()
@@ -345,10 +351,7 @@ export default async function ItemPage({ params }: { params: Params }) {
   const sleeve = photoIsTheirPicture(presentation, item.kind)
     ? undefined
     : shownSleeveOf(item.sleeve)
-  const place = placeOf(presentation, await listingStart(presentation, item.kind), {
-    kind: item.kind,
-    slug: item.slug
-  })
+  const place = await placeInList(presentation, item)
   const extras = factsOf(item, shape, presentation)
   const tracklists = tracklistsOf(item)
   const ownWriting = shape !== 'versions'
@@ -362,12 +365,16 @@ export default async function ItemPage({ params }: { params: Params }) {
             <span className={logStyles.divider} aria-hidden>
               /
             </span>
-            <KindLink kind={item.kind} title={kindTitle(presentation, item.kind)} />
+            {place ? (
+              <KindLink kind={item.kind} title={kindTitle(presentation, item.kind)} />
+            ) : (
+              <span>{kindTitle(presentation, item.kind)}</span>
+            )}
             <span className={logStyles.divider} aria-hidden>
               /
             </span>
           </nav>
-          <Neighbours place={place} spot="top" />
+          {place && <Neighbours place={place} spot="top" />}
           <div
             className={styles.heading}
             data-shape={shape === 'thing' ? (sleeve ? 'square' : picture?.shape) : 'tall'}
@@ -422,7 +429,7 @@ export default async function ItemPage({ params }: { params: Params }) {
       <Contents contents={item.contents} />
       {ownWriting && <OutsideTakes takes={item.takes} />}
       {ownWriting && item.prose.trim() && <Visions prose={item.prose} />}
-      <Neighbours place={place} spot="bottom" />
+      {place && <Neighbours place={place} spot="bottom" />}
     </article>
   )
 }

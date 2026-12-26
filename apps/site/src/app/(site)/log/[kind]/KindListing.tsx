@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Gap, Stack } from '../../../../components/Stack'
 import { pagesOf } from '../../../../lib/log/paging'
-import { isPublicKind, kindTitle, toListed } from '../../../../lib/log/present'
+import { hasListPage, kindTitle, toListed } from '../../../../lib/log/present'
 import { logPublic, type ListeningWant } from '../../../../lib/log/public-api'
 import type { Presentation } from '../../../../lib/log/types'
 import { Prose } from '../components/Prose'
@@ -19,7 +19,7 @@ const listeningWanted = (presentation: Presentation, kind: string): ListeningWan
 
 export const KindListing = async ({ kind, page }: { kind: string; page: number }) => {
   const presentation = await logPublic.presentation()
-  if (!isPublicKind(presentation, kind)) notFound()
+  if (!hasListPage(presentation, kind)) notFound()
   const [{ items, sort }, tieredItems, counted] = await Promise.all([
     listingPage(presentation, kind, page),
     logPublic.tiered(kind),

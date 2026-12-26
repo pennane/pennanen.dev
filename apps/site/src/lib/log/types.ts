@@ -84,7 +84,7 @@ export type PictureField = { key: string; shape: Shape }
 
 export type Picture = { url: string; shape: Shape }
 
-export const OVERVIEW_PLACES = ['log-page', 'own-page'] as const
+export const OVERVIEW_PLACES = ['log-page', 'own-page', 'nowhere'] as const
 
 export type OverviewPlace = (typeof OVERVIEW_PLACES)[number]
 

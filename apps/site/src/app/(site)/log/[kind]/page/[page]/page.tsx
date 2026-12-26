@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { logPublic } from '../../../../../../lib/log/public-api'
-import { isPublicKind, kindTitle } from '../../../../../../lib/log/present'
+import { hasListPage, kindTitle } from '../../../../../../lib/log/present'
 import { baseUrl } from '../../../../../sitemap'
 import { KindListing } from '../../KindListing'
 import { pageOf } from '../../Pager'
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { kind, page } = await params
   const presentation = await logPublic.presentation()
   const number = pageOf(page)
-  if (!isPublicKind(presentation, kind) || number === undefined) return {}
+  if (!hasListPage(presentation, kind) || number === undefined) return {}
   const title = `${kindTitle(presentation, kind)} as ap saw them, page ${number}`
   return {
     metadataBase: new URL(baseUrl),

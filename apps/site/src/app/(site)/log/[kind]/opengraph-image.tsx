@@ -1,4 +1,4 @@
-import { isPublicKind } from '../../../../lib/log/present'
+import { hasListPage } from '../../../../lib/log/present'
 import { logPublic } from '../../../../lib/log/public-api'
 import { ogCard, ogSize } from '../components/ogCard'
 import { kindOverview, postersOf } from '../components/overview'
@@ -11,7 +11,7 @@ export const alt = 'One kind of thing in the log of things as ap saw them'
 export default async function OpenGraphImage({ params }: { params: Promise<{ kind: string }> }) {
   const { kind } = await params
   const presentation = await logPublic.presentation()
-  if (!isPublicKind(presentation, kind)) {
+  if (!hasListPage(presentation, kind)) {
     return ogCard({
       title: 'things as ap saw them',
       blurb: undefined,
