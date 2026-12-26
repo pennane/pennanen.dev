@@ -486,6 +486,10 @@ func TestPublicFieldsComeFromTheKindAndPrivateOnesNeverShow(t *testing.T) {
 		t.Errorf("movie settings: %d %s", status, body)
 	}
 	track := `{"title":"tracks","statusesShown":["listened"],"axes":["prestige"],"statusUses":["filter"],"overview":{"count":5,"place":"own-page"}}`
+	nowhere := strings.Replace(track, "own-page", "nowhere", 1)
+	if status, body := call(t, srv, "PUT", "/admin/settings/kinds/track", token, nowhere); status != http.StatusOK || !strings.Contains(body, `"place":"nowhere"`) {
+		t.Errorf("track listed nowhere = %d %s", status, body)
+	}
 	if status, body := call(t, srv, "PUT", "/admin/settings/kinds/track", token, track); status != http.StatusOK || !strings.Contains(body, `"statusUses":["filter"]`) || !strings.Contains(body, `"place":"own-page"`) {
 		t.Errorf("track settings: %d %s", status, body)
 	}

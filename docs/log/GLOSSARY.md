@@ -129,6 +129,7 @@ entry, which were never built._
 
 **Link** — `from, to, type, origin`, plus a position for ordered types. The
 graph of items. _Replaces relation, part and mention._
+
 - **by** — an album is by its **main artist**, the first one credited.
   Spotify's "Various Artists" is never a main artist.
 - **with** — every other artist credited on an album.
@@ -217,6 +218,7 @@ item is kept so syncs don't bring it back, but never shows. _Replaces the
 `formative`. Nest with a slash: `favorite/all-time`. What an item _is_
 (`co-op`) is a field, not a tag. A tag is there by ap's **tag choice** or a
 proposal's, whichever word is newest.
+
 - `another-shot` — ap wants to try it again, whatever its status.
 - `idled` — a game ap ran for trading cards, whether or not ap also played it.
 
@@ -370,7 +372,9 @@ count of listed items. The `#` column shows it for every kind. A filter or
 search does not renumber it.
 
 **Overview** — the log's front page: the first entries of each kind's
-listing, unless the kind has an overview sort set in admin.
+listing, unless the kind has an overview sort set in admin. Admin also sets
+where a kind is listed: on the front page, only on its own page, or nowhere.
+A kind listed nowhere has no list page; its items keep theirs.
 
 **Picture** — a field that is an image, with a **shape**: `tall` (a poster
 or box art), `wide` (a Steam cover, a film's backdrop) or `square` (an
@@ -491,6 +495,7 @@ Ratings, likes and reviews are `letterboxd-take`.
 
 **Spotify** — music, nightly. Top lists (each stored when it changes), a
 top lists checked row per day, plays, saves and unsaves are observations.
+
 - Every artist ever in a top-artist list, the main artist of every saved
   album, and every artist credited on a played track, Various Artists aside,
   is logged. An artist is `listening` while it is in the 4-week list current

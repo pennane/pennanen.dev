@@ -111,9 +111,10 @@ type OverviewPlace string
 const (
 	OnLogPage OverviewPlace = "log-page"
 	OnOwnPage OverviewPlace = "own-page"
+	Nowhere   OverviewPlace = "nowhere"
 )
 
-var OverviewPlaces = []OverviewPlace{OnLogPage, OnOwnPage}
+var OverviewPlaces = []OverviewPlace{OnLogPage, OnOwnPage, Nowhere}
 
 const (
 	AutoSort        = ""
