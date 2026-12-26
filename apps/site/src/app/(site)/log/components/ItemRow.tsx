@@ -1,13 +1,13 @@
-import Link from 'next/link'
 import { bannerShapeOf, itemPath, statusLabel, type ListedItem } from '../../../../lib/log/present'
 import { Scores } from './Scores'
 import { Tags } from './Tags'
 import { Thumb } from './Thumb'
 import styles from './log.module.css'
+import { ItemLink } from './ItemLink'
 
 export const ItemRow = ({ item }: { item: ListedItem }) => (
   <li className={styles.row}>
-    <Link
+    <ItemLink
       href={itemPath(item)}
       className={styles.thumb}
       data-shape={item.banner?.shape}
@@ -15,11 +15,11 @@ export const ItemRow = ({ item }: { item: ListedItem }) => (
       aria-hidden
     >
       <Thumb item={item} />
-    </Link>
+    </ItemLink>
     <div className={styles.rowBody}>
-      <Link href={itemPath(item)}>
+      <ItemLink href={itemPath(item)}>
         <h4>{item.title}</h4>
-      </Link>
+      </ItemLink>
       {item.subtitle && <p className={styles.rowSubtitle}>{item.subtitle}</p>}
       <div className={styles.rowMeta}>
         {item.listedStatus && (

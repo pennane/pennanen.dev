@@ -1,15 +1,15 @@
-import Link from 'next/link'
 import Markdown, { type Components } from 'react-markdown'
 import { readImageWidth } from '../../../../lib/log/image-width'
 import { publicImageURL } from '../../../../lib/log/images'
 import styles from './log.module.css'
+import { ItemLink } from './ItemLink'
 
 const isOnSite = (href: string) => href.startsWith('/') && !href.startsWith('//')
 
 const components: Components = {
   a: ({ href = '', children }) =>
     isOnSite(href) ? (
-      <Link href={href}>{children}</Link>
+      <ItemLink href={href}>{children}</ItemLink>
     ) : (
       <a href={href} target="_blank" rel="noreferrer">
         {children}

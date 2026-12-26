@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from 'react'
 import type { Timeline, TimelineMonth } from '../../../../lib/log/types'
 import styles from './timeline.module.css'
@@ -23,6 +22,7 @@ import {
   type Step,
   type Stint
 } from './timeline'
+import { ItemLink } from '../components/ItemLink'
 
 const TOP = 10
 const ROW = 26
@@ -366,7 +366,11 @@ const Panel = ({
                 <i className={styles.swatch} style={{ background: PALETTE[rank] }} />
                 {rank + 1}
               </button>
-              {item ? <Link href={`/log/${kind}/${item.slug}`}>{item.title}</Link> : <span />}
+              {item ? (
+                <ItemLink href={`/log/${kind}/${item.slug}`}>{item.title}</ItemLink>
+              ) : (
+                <span />
+              )}
               <span className={styles.plays}>
                 {standing.plays.toFixed(counting.digits)} {counting.unit}
               </span>

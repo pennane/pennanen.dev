@@ -14,6 +14,7 @@ import { baseUrl } from '../../../../sitemap'
 import logStyles from '../../components/log.module.css'
 import { NamedList } from '../[slug]/BookTitles'
 import styles from './toRead.module.css'
+import { ItemLink } from '../../components/ItemLink'
 
 type Params = Promise<{ kind: string }>
 
@@ -57,9 +58,9 @@ const WantedRow = ({ book }: { book: WantedBook }) => {
       {book.known && (
         <span className={styles.meta}>
           another version is read:{' '}
-          <Link href={namedPath({ kind: book.known.kind, slug: book.known.slug })}>
+          <ItemLink href={namedPath({ kind: book.known.kind, slug: book.known.slug })}>
             {book.known.title}
-          </Link>
+          </ItemLink>
         </span>
       )}
     </li>

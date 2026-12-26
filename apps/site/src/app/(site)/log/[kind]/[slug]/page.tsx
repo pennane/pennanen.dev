@@ -49,6 +49,7 @@ import { BookTitles, NamedList } from './BookTitles'
 import { AlsoIn, BookCover, Contents, FactList, Versions } from './Versions'
 import { OutsideTakes, Visions } from './Writing'
 import { mapTracklists, type EditionLabel, type Tracklists } from './tracklists'
+import { ItemLink } from '../../components/ItemLink'
 
 type Params = Promise<{ kind: string; slug: string }>
 
@@ -182,7 +183,7 @@ type Part = PublicParts['items'][number]
 const PartTitle = ({ part }: { part: Part }) => {
   const title = textField(part.fields, 'title')
   if (part.slug === undefined) return <span>{title}</span>
-  return <Link href={itemPath({ kind: part.kind, slug: part.slug })}>{title}</Link>
+  return <ItemLink href={itemPath({ kind: part.kind, slug: part.slug })}>{title}</ItemLink>
 }
 
 const PartFacts = ({ part }: { part: Part }) => (
@@ -297,7 +298,7 @@ const ByLine = ({ item }: { item: PublicPage }) =>
       {item.partOf && (
         <MetaItem>
           from
-          <Link href={itemPath(item.partOf)}>{item.partOf.title || item.partOf.slug}</Link>
+          <ItemLink href={itemPath(item.partOf)}>{item.partOf.title || item.partOf.slug}</ItemLink>
         </MetaItem>
       )}
     </MetaLine>

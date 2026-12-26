@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useState, type CSSProperties } from 'react'
 import { publicImageURL } from '../../../../lib/log/images'
@@ -8,6 +7,7 @@ import { itemPath } from '../../../../lib/log/present'
 import type { GenreTree } from '../../../../lib/log/types'
 import styles from './genres.module.css'
 import { blocksIn, focusOf, isLabelled, pathTo, shareText, type Block } from './genres'
+import { ItemLink } from '../components/ItemLink'
 
 const GENRE_PARAM = 'genre'
 
@@ -115,14 +115,17 @@ export const GenreBand = ({ kind, tree }: { kind: string; tree: GenreTree }) => 
                 return (
                   artist && (
                     <li key={id}>
-                      <Link href={itemPath({ kind, slug: artist.slug })} className={styles.artist}>
+                      <ItemLink
+                        href={itemPath({ kind, slug: artist.slug })}
+                        className={styles.artist}
+                      >
                         <span className={styles.thumb}>
                           {artist.picture && (
                             <img src={publicImageURL(artist.picture)} alt="" loading="lazy" />
                           )}
                         </span>
                         {artist.title}
-                      </Link>
+                      </ItemLink>
                     </li>
                   )
                 )

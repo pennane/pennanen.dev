@@ -1,9 +1,9 @@
-import Link from 'next/link'
 import { MetaItem, MetaLine } from '../../../../../components/MetaLine'
 import { Stack } from '../../../../../components/Stack'
 import { firstYearOf, listField, namedPath, titleLinesOf } from '../../../../../lib/log/present'
 import type { PublicNamed } from '../../../../../lib/log/public-api'
 import styles from './item.module.css'
+import { ItemLink } from '../../components/ItemLink'
 
 type YearAfter = 'original' | 'english' | 'heading'
 
@@ -14,7 +14,9 @@ export const Named = ({ named }: { named: PublicNamed }) =>
   named.slug === undefined ? (
     <span>{named.title}</span>
   ) : (
-    <Link href={namedPath({ ...named, slug: named.slug })}>{named.title || named.slug}</Link>
+    <ItemLink href={namedPath({ ...named, slug: named.slug })}>
+      {named.title || named.slug}
+    </ItemLink>
   )
 
 export const NamedList = ({ names }: { names: PublicNamed[] }) => (

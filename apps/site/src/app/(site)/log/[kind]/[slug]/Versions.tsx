@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { Lede, MetaLine } from '../../../../../components/MetaLine'
 import { Gap, Stack } from '../../../../../components/Stack'
 import { WrapInBox } from '../../../../../components/WrapInBox'
@@ -19,6 +18,7 @@ import { NamedList } from './BookTitles'
 import { PlainCover } from './PlainCover'
 import { OutsideTakes, Visions } from './Writing'
 import styles from './item.module.css'
+import { ItemLink } from '../../components/ItemLink'
 
 const BOOK = 'book'
 
@@ -130,7 +130,9 @@ export const Contents = ({ contents }: { contents: PublicContent[] }) =>
               {content.slug === undefined ? (
                 <span>{content.title}</span>
               ) : (
-                <Link href={itemPath({ kind: BOOK, slug: content.slug })}>{content.title}</Link>
+                <ItemLink href={itemPath({ kind: BOOK, slug: content.slug })}>
+                  {content.title}
+                </ItemLink>
               )}
             </li>
           ))}

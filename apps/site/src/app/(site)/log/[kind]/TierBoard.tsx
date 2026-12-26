@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useState } from 'react'
 import { itemPath, type ListedItem } from '../../../../lib/log/present'
 import type { Axis } from '../../../../lib/log/types'
@@ -8,6 +7,7 @@ import { PlainCover } from './[slug]/PlainCover'
 import { tierColour } from './tierColours'
 import styles from './tiers.module.css'
 import { tiersOf } from './view'
+import { ItemLink } from '../components/ItemLink'
 
 const WITHOUT_HOVER = '(hover: none)'
 
@@ -32,7 +32,7 @@ const Tile = ({
 }) => {
   const picture = item.tile
   return (
-    <Link
+    <ItemLink
       href={itemPath(item) + search}
       className={styles.tile}
       data-shape={picture?.shape ?? (item.cover && 'tall')}
@@ -46,7 +46,7 @@ const Tile = ({
     >
       <TileFace item={item} />
       <span className={styles.caption}>{item.title}</span>
-    </Link>
+    </ItemLink>
   )
 }
 

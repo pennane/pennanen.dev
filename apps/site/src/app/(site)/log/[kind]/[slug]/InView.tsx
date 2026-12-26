@@ -7,6 +7,7 @@ import { itemPath, type ListedItem } from '../../../../../lib/log/present'
 import { useSetup } from '../setup'
 import { orderIn, parseView, searchFor } from '../view'
 import styles from './item.module.css'
+import { ItemLink } from '../../components/ItemLink'
 
 type ReadableParams = { get: (name: string) => string | null }
 
@@ -69,14 +70,14 @@ const NeighboursIn = ({
   return (
     <nav className={`${styles.neighbours} ${NEIGHBOURS_PLACES[spot]}`}>
       {previous && (
-        <Link href={previous.href} rel="prev" className={styles.previous}>
+        <ItemLink href={previous.href} rel="prev" className={styles.previous}>
           ← {previous.title}
-        </Link>
+        </ItemLink>
       )}
       {next && (
-        <Link href={next.href} rel="next" className={styles.next}>
+        <ItemLink href={next.href} rel="next" className={styles.next}>
           {next.title} →
-        </Link>
+        </ItemLink>
       )}
     </nav>
   )

@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import {
   bannerShapeOf,
@@ -13,6 +12,7 @@ import { Thumb } from '../components/Thumb'
 import styles from './table.module.css'
 import { tierColour } from './tierColours'
 import { axisKey, divisionIndex, type Column, type Sort } from './view'
+import { ItemLink } from '../components/ItemLink'
 
 const META_COLUMN_WIDTH = '4.75rem'
 
@@ -151,7 +151,7 @@ export const ItemTable = ({
         {items.map((item) => (
           <li key={item.slug} className={styles.row}>
             <span className={styles.rank}>{item.place ?? item.rank?.place}</span>
-            <Link
+            <ItemLink
               href={itemPath(item) + search}
               className={styles.thumb}
               data-shape={item.banner?.shape}
@@ -159,11 +159,11 @@ export const ItemTable = ({
               aria-hidden
             >
               <Thumb item={item} />
-            </Link>
-            <Link href={itemPath(item) + search} className={styles.title}>
+            </ItemLink>
+            <ItemLink href={itemPath(item) + search} className={styles.title}>
               {item.title}
               {item.subtitle && <span className={styles.subtitle}>{item.subtitle}</span>}
-            </Link>
+            </ItemLink>
             {axes.map((axis) => (
               <AxisCell key={axis.key} axis={axis} item={item} />
             ))}
