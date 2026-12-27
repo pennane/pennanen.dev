@@ -10,11 +10,7 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
     Embed,
     a: (props) => {
       const linkOnSamePage = props.href?.startsWith('#')
-      return linkOnSamePage ? (
-        <A {...props} />
-      ) : (
-        <A rel="noopener noreferrer" target="_blank" {...props} />
-      )
+      return linkOnSamePage ? <A {...props} /> : <A target="_blank" {...props} />
     }
   }
 }

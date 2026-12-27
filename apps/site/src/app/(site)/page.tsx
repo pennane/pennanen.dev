@@ -34,18 +34,18 @@ export default async function Page() {
 
           <p>
             Writing code that cannot break. Currently building large-scale integrated systems at{' '}
-            <A href="https://hoxhunt.com/" rel="noreferrer" target="_blank">
+            <A href="https://hoxhunt.com/" target="_blank">
               Hoxhunt
             </A>
             .
           </p>
           <p>
             Pursuing Master&apos;s in Software and Service Engineering at{' '}
-            <A href="https://www.aalto.fi/en" rel="noreferrer" target="_blank">
+            <A href="https://www.aalto.fi/en" target="_blank">
               Aalto University
             </A>
             . B.Eng. in Information Technology from{' '}
-            <A href="https://www.metropolia.fi/en" rel="noreferrer" target="_blank">
+            <A href="https://www.metropolia.fi/en" target="_blank">
               Metropolia
             </A>
             .

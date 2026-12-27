@@ -14,7 +14,7 @@ export default function Privacy() {
       <h1>{'privacy'}</h1>
       <p>
         I count page views to see which of my projects get used. The counter is{' '}
-        <A href="https://www.goatcounter.com/" rel="noreferrer" target="_blank">
+        <A href="https://www.goatcounter.com/" target="_blank">
           GoatCounter
         </A>
         , running on my own server in Germany.
@@ -30,14 +30,14 @@ export default function Privacy() {
       <p>Some projects also count when they are used, for example when a song is played.</p>
       <p>
         Opening{' '}
-        <A href="https://stats.pennanen.dev/ignore-me" rel="noreferrer" target="_blank">
+        <A href="https://stats.pennanen.dev/ignore-me" target="_blank">
           this link
         </A>{' '}
         stops the counting in that browser. It saves one cookie to remember that.
       </p>
       <p>
         Any questions, ask on{' '}
-        <A href="https://github.com/pennane" rel="noreferrer" target="_blank">
+        <A href="https://github.com/pennane" target="_blank">
           GitHub
         </A>
         .

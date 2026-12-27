@@ -11,7 +11,7 @@ const components: Components = {
     isOnSite(href) ? (
       <ItemLink href={href}>{children}</ItemLink>
     ) : (
-      <a href={href} target="_blank" rel="noreferrer">
+      <a href={href} target="_blank">
         {children}
       </a>
     ),

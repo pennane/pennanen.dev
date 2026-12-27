@@ -53,7 +53,6 @@ const Navbar = () => {
             <NavItem>
               <Link
                 href="https://github.com/pennane"
-                rel="noopener noreferrer"
                 target="_blank"
                 className={styles.brand}
                 aria-label="Visit Arttu Pennanen's GitHub profile"
@@ -70,7 +69,6 @@ const Navbar = () => {
             <NavItem>
               <Link
                 href="https://www.linkedin.com/in/arttu-pennanen/"
-                rel="noopener noreferrer"
                 target="_blank"
                 className={styles.brand}
                 aria-label="Visit Arttu Pennanen's LinkedIn profile"

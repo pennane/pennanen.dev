@@ -46,7 +46,7 @@ export const MetaLink = ({
   return (
     <span className={styles.item}>
       <Icon size={14} aria-hidden />
-      <A href={href} {...(external && { rel: 'noreferrer', target: '_blank' })}>
+      <A href={href} {...(external && { target: '_blank' })}>
         {label}
         {external && (
           <ArrowUpRight className={styles.arrow} size={12} strokeWidth={2.5} aria-hidden />

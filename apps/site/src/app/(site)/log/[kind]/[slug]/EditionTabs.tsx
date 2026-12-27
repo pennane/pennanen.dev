@@ -45,7 +45,7 @@ export const EditionTabs = ({
                 {edition.year && <span>{edition.year}</span>}
                 {edition.link && (
                   <span>
-                    <a href={edition.link} rel="noreferrer" target="_blank">
+                    <a href={edition.link} target="_blank">
                       Spotify ↗
                     </a>
                   </span>

@@ -233,7 +233,7 @@ export const Editor = ({
       <h1 className={styles.title}>{title}</h1>
       <p className={styles.where}>
         {presence === 'shown' ? (
-          <a href={publicPath} target="_blank" rel="noreferrer">
+          <a href={publicPath} target="_blank">
             shown at {publicPath}
           </a>
         ) : (
@@ -757,7 +757,7 @@ const TMDBMatch = ({
         {tmdb === undefined ? (
           'no match'
         ) : (
-          <a href={tmdbPage(tmdb)} target="_blank" rel="noreferrer">
+          <a href={tmdbPage(tmdb)} target="_blank">
             matched to tmdb {tmdb.tmdbType} {tmdb.tmdbId}
           </a>
         )}
