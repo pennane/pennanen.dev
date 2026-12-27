@@ -27,6 +27,14 @@ export default function Privacy() {
         The counter does not use cookies. The country is looked up from the IP address, which is not
         saved.
       </p>
+      <p>Some projects also count when they are used, for example when a song is played.</p>
+      <p>
+        Opening{' '}
+        <A href="https://stats.pennanen.dev/ignore-me" rel="noreferrer" target="_blank">
+          this link
+        </A>{' '}
+        stops the counting in that browser. It saves one cookie to remember that.
+      </p>
       <p>
         Any questions, ask on{' '}
         <A href="https://github.com/pennane" rel="noreferrer" target="_blank">
